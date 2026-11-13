@@ -15,6 +15,7 @@ Supported One UI Versions:
 * **One UI 7**
 * **One UI 8**
 * **One UI 8.5**
+* **One UI 9.0**
 
 > 💡 **Note:** **KryptonROM** is *not* locked to one specific base per One UI version. We work with different Samsung bases depending on the device target and the goal of each build.
 
@@ -24,10 +25,14 @@ Supported One UI Versions:
 
 We utilize and port multiple compatible Samsung device bases, including:
 
-* **Galaxy S21 FE**
-* **Galaxy S23 FE**
+* **Galaxy A34**
 * **Galaxy A73**
+* **Galaxy S21 FE**
+* **Galaxy S21**
+* **Galaxy S23 FE**
+* **Galaxy S23**
 * **Galaxy S23 Ultra**
+* **Galaxy S26 Ultra**
 * **Stock Samsung Base Firmware**
 * *And other cross-compatible bases...*
 
