@@ -452,6 +452,19 @@ jobs:
           if [ -z "$CPU_ABILIST" ]; then
             CPU_ABILIST="$(GET_PROP "$FIRM_DIR/$TARGET_DEVICE" product ro.product.cpu.abilist)"
           fi
+
+          if [ "$ROM_NAME" = "ZineROM" ] && [ "$ROM_VERSION" = "3.3.5" ]; then
+            if [ "$TARGET_DEVICE" != "SM-S711B" ]; then
+              echo "ZineROM 3.3.5 is restricted to the Galaxy S23 FE donor (SM-S711B)." >&2
+              exit 1
+            fi
+            if [ "$ANDROID_VERSION" != "17" ] || [ "$ONE_UI_VERSION" != "90000" ]; then
+              echo "Refusing to label this build One UI 9: expected Android 17 and ro.build.version.oneui=90000; got Android '${ANDROID_VERSION:-Unknown}', One UI '${ONE_UI_VERSION:-Unknown}'." >&2
+              exit 1
+            fi
+            echo "Verified donor metadata: Galaxy S23 FE, Android 17, One UI 9 (90000)."
+          fi
+
           {
             printf 'ANDROID_VERSION=%s\n' "${ANDROID_VERSION:-Unknown}"
             printf 'ONE_UI_VERSION=%s\n' "${ONE_UI_VERSION:-Unknown}"
@@ -507,6 +520,16 @@ jobs:
         run: |
           echo "BUILD_TIME=$(TZ='Egypt' date '+%Y-%m-%d %I:%M:%S %p')" | tee -a "$GITHUB_ENV"
           ZIP_NAME="${ROM_NAME}_${PORTED_DEVICE_MODEL}_V${ROM_VERSION}.zip"
+          if [ "$ROM_NAME" = "ZineROM" ] && [ "$ROM_VERSION" = "3.3.5" ] && [ "$TARGET_DEVICE" = "SM-S711B" ]; then
+            case "$STOCK_DEVICE" in
+              SM-A155F) ZIP_NAME="ZineROM_OneUI9_A15_4G.zip" ;;
+              SM-A156E) ZIP_NAME="ZineROM_OneUI9_A15_5G.zip" ;;
+              SM-A165F) ZIP_NAME="ZineROM_OneUI9_A16_4G.zip" ;;
+              SM-A245F) ZIP_NAME="ZineROM_OneUI9_A24.zip" ;;
+              SM-A256E) ZIP_NAME="ZineROM_OneUI9_A25_5G.zip" ;;
+              SM-A536B) ZIP_NAME="ZineROM_OneUI9_A53_5G.zip" ;;
+            esac
+          fi
           ZIP_PATH="$OUT_DIR/$ZIP_NAME"
 
           if [ "$COMPRESS_IMG_TO_XZ" = "true" ] || [ "$COMPRESS_IMG_TO_XZ" = "True" ]; then
