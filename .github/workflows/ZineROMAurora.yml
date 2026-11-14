@@ -18,7 +18,7 @@ on:
         description: "ROM version used in the on-device build ID, ZIP filename, and release"
         required: true
         type: string
-        default: "3.2.4"
+        default: "3.3.5"
 
       STOCK_DEVICE:
         description: "Select a QuantumROM stock-device profile (A52s5G and SM-X216B are kept from this repo)."
@@ -104,8 +104,8 @@ on:
         type: string
         default: "SM-S711B"
 
-      TARGET_DEVICE_CSC_OR_DOWNLOAD_LINK:
-        description: "Input target device CSC code or direct SamFW download link"
+      TARGET_DEVICE_CSC:
+        description: "Three-character Samsung CSC/region code; firmware is acquired only through Samloader"
         required: true
         default: ""
 
@@ -135,6 +135,12 @@ on:
         type: boolean
         default: false
 
+      BUILD_A52S_RECOVERY_INSTALLER:
+        description: "Build a separate raw-image TWRP installer when A52s5G is selected"
+        required: true
+        type: boolean
+        default: true
+
       DEBLOAT_ROM:
         description: "Debloat downloaded ROM"
         required: true
@@ -158,6 +164,18 @@ on:
         required: true
         type: boolean
         default: true
+
+      ADD_ZINEROM_INFO_APP:
+        description: "Preinstall the ZineROM Info app"
+        required: true
+        type: boolean
+        default: true
+
+      ADD_ZINDEX_APP:
+        description: "Preinstall ZinDeX (grants WRITE_SECURE_SETTINGS as a privileged app)"
+        required: true
+        type: boolean
+        default: false
 
       PATCH_FLAG_SECURE:
         description: "Bypass screenshot and screen record detection"
@@ -202,7 +220,7 @@ jobs:
           echo "ROM_VERSION=${{ inputs.ROM_VERSION }}" | tee -a "$GITHUB_ENV"
           echo "STOCK_DEVICE=${{ inputs.STOCK_DEVICE }}" | tee -a "$GITHUB_ENV"
           echo "TARGET_DEVICE=${{ inputs.TARGET_DEVICE }}" | tee -a "$GITHUB_ENV"
-          echo "TARGET_DEVICE_CSC_OR_DOWNLOAD_LINK=${{ inputs.TARGET_DEVICE_CSC_OR_DOWNLOAD_LINK }}" | tee -a "$GITHUB_ENV"
+          echo "TARGET_DEVICE_CSC=${{ inputs.TARGET_DEVICE_CSC }}" | tee -a "$GITHUB_ENV"
           echo "TARGET_FW_VERSION=${{ inputs.TARGET_FW_VERSION }}" | tee -a "$GITHUB_ENV"
 
           echo "BUILD_DSU_SINGLE_IMG=${{ inputs.BUILD_DSU_SINGLE_IMG }}" | tee -a "$GITHUB_ENV"
@@ -211,12 +229,15 @@ jobs:
           echo "ADD_CHINA_SMART_MANAGER=${{ inputs.ADD_CHINA_SMART_MANAGER }}" | tee -a "$GITHUB_ENV"
           echo "ADD_SAMSUNG_FLAGSHIP_APPS=${{ inputs.ADD_SAMSUNG_FLAGSHIP_APPS }}" | tee -a "$GITHUB_ENV"
           echo "ADD_CUSTOM_FEATURES=${{ inputs.ADD_CUSTOM_FEATURES }}" | tee -a "$GITHUB_ENV"
+          echo "ADD_ZINEROM_INFO_APP=${{ inputs.ADD_ZINEROM_INFO_APP }}" | tee -a "$GITHUB_ENV"
+          echo "ADD_ZINDEX_APP=${{ inputs.ADD_ZINDEX_APP }}" | tee -a "$GITHUB_ENV"
           echo "PATCH_FLAG_SECURE=${{ inputs.PATCH_FLAG_SECURE }}" | tee -a "$GITHUB_ENV"
           echo "PATCH_SECURE_FOLDER=${{ inputs.PATCH_SECURE_FOLDER }}" | tee -a "$GITHUB_ENV"
           echo "PATCH_BLUETOOTH_LIBRARY=${{ inputs.PATCH_BLUETOOTH_LIBRARY }}" | tee -a "$GITHUB_ENV"
 
           echo "OUTPUT_FILESYSTEM=${{ inputs.OUTPUT_FILESYSTEM }}" | tee -a "$GITHUB_ENV"
           echo "COMPRESS_IMG_TO_XZ=${{ inputs.COMPRESS_IMG_TO_XZ }}" | tee -a "$GITHUB_ENV"
+          echo "BUILD_A52S_RECOVERY_INSTALLER=${{ inputs.BUILD_A52S_RECOVERY_INSTALLER }}" | tee -a "$GITHUB_ENV"
 
       - name: Validate STOCK_DEVICE - ${{ inputs.STOCK_DEVICE }}
         run: |
@@ -263,11 +284,8 @@ jobs:
         run: |
           sudo apt update
           sudo apt install -y p7zip-full lz4 liblz4-1 liblz4-dev libzstd1 libzstd-dev build-essential android-sdk-libsparse-utils \
-              f2fs-tools fuse2fs fuse e2fsprogs python3 python3-pip zipalign unzip openjdk-21-jdk jq perl xxd kmod erofs-utils curl wget
+              f2fs-tools fuse2fs fuse e2fsprogs python3 python3-pip zipalign zip unzip openjdk-21-jdk jq perl xxd kmod erofs-utils curl wget
           sudo modprobe f2fs || true
-          git clone https://github.com/SN-Abdullah-Al-Noman/GoFileDownloader.git
-          cd GoFileDownloader
-          pip install -r requirements.txt
           mkdir -p FW WORK OUT
 
       - name: Setup Loop Devices
@@ -277,27 +295,21 @@ jobs:
             sudo mknod -m 0660 /dev/loop$i b 7 $i 2>/dev/null || true
           done
 
+      - name: Run installer and optional-app regression tests
+        run: |
+          bash tests/test_a52s_installer.sh
+          bash tests/test_optional_apps.sh
+          bash tests/test_samloader_only.sh
+
       - name: Download firmware ▶️ ${{ inputs.TARGET_DEVICE }}
         run: |
           source "$(pwd)/scripts/QuantumRom.sh"
-          DOWNLOAD_FIRMWARE "$TARGET_DEVICE" "$TARGET_DEVICE_CSC_OR_DOWNLOAD_LINK" "$FIRM_DIR" "$TARGET_FW_VERSION"
+          DOWNLOAD_FIRMWARE "$TARGET_DEVICE" "$TARGET_DEVICE_CSC" "$FIRM_DIR" "$TARGET_FW_VERSION"
 
       - name: Extract firmware
         run: |
           source "$(pwd)/scripts/QuantumRom.sh"
           EXTRACT_FIRMWARE "$FIRM_DIR/$TARGET_DEVICE"
-
-      - name: Install ZineROM Info system app
-        run: |
-          set -euo pipefail
-          APP_SRC="$(pwd)/QuantumROM/Mods/Apps/ZineROM-Info/system/system/app/ZineROM-Info/ZineROM-Info.apk"
-          APP_DST="$FIRM_DIR/$TARGET_DEVICE/system/system/app/ZineROM-Info/ZineROM-Info.apk"
-          test -s "$APP_SRC"
-          mkdir -p "$(dirname "$APP_DST")"
-          cp -f "$APP_SRC" "$APP_DST"
-          chmod 0644 "$APP_DST"
-          sha256sum "$APP_SRC" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "Installed ZineROM Info (com.zinerom.info) into /system/app/ZineROM-Info."
 
       - name: Extract super.img
         run: |
@@ -308,6 +320,11 @@ jobs:
         run: |
           source "$(pwd)/scripts/QuantumRom.sh"
           EXTRACT_FIRMWARE_IMG "$FIRM_DIR/$TARGET_DEVICE" "all"
+
+      - name: Install optional ZineROM apps
+        run: |
+          set -euo pipefail
+          bash scripts/install_optional_apps.sh "$FIRM_DIR/$TARGET_DEVICE" "$ADD_ZINEROM_INFO_APP" "$ADD_ZINDEX_APP" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Decode odm, omc
         run: |
@@ -470,6 +487,21 @@ jobs:
         run: |
           source "$(pwd)/scripts/QuantumRom.sh"
           BUILD_IMG "$FIRM_DIR/$TARGET_DEVICE" "all" "$OUTPUT_FILESYSTEM" "$OUT_DIR"
+
+      - name: Package optional A52s recovery installer
+        run: |
+          set -euo pipefail
+          if [ "$BUILD_A52S_RECOVERY_INSTALLER" = "true" ] || [ "$BUILD_A52S_RECOVERY_INSTALLER" = "True" ]; then
+            if [ "$STOCK_DEVICE" = "A52s5G" ]; then
+              INSTALLER_ZIP_PATH="$WORK_DIR/${ROM_NAME}_${PORTED_DEVICE_MODEL}_V${ROM_VERSION}_Recovery.zip"
+              bash scripts/package_a52s_installer.sh "$STOCK_DEVICE" "$OUT_DIR" "$INSTALLER_ZIP_PATH"
+              echo "INSTALLER_ZIP_PATH=$INSTALLER_ZIP_PATH" | tee -a "$GITHUB_ENV"
+            else
+              echo "A52s recovery installer is only available for STOCK_DEVICE=A52s5G; skipping."
+            fi
+          else
+            echo "A52s recovery installer disabled by workflow option."
+          fi
 
       - name: Compress all .img & make zip file before upload - ${{ inputs.COMPRESS_IMG_TO_XZ }}
         run: |

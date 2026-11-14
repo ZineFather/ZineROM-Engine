@@ -30,57 +30,6 @@ source "$(pwd)/scripts/debloat.sh"
 source "$(pwd)/scripts/git_utils.sh"
 
 
-WGET_DOWNLOAD() {
-    local URL="$1"
-    local OUT_DIR="$2"
-
-    if [ -z "$URL" ] || [ -z "$OUT_DIR" ]; then
-        echo "Usage: WGET_DOWNLOAD <URL> <OUTPUT_DIRECTORY>"
-        return 1
-    fi
-
-    mkdir -p "$OUT_DIR" || {
-        echo "- Failed to create output directory:"
-        echo "    $OUT_DIR"
-        exit 1
-    }
-
-    local FILE=$(basename "${URL%%\?*}")
-    local OUT="$OUT_DIR/$FILE"
-
-    if ! wget --spider -q "$URL"; then
-        echo "- File is not downloadable:"
-        echo "    $URL"
-        exit 1
-    fi
-
-    echo "- Downloading: $FILE"
-
-    wget --no-check-certificate -q -O "$OUT" "$URL" &
-    local PID=$!
-
-    local SPINNER='|/-\'
-    local i=0
-
-    while kill -0 "$PID" 2>/dev/null; do
-        printf '\r- Downloading... %s' "${SPINNER:i++%4:1}"
-        sleep 0.2
-    done
-
-    wait "$PID"
-    local STATUS=$?
-
-    if [ "$STATUS" -ne 0 ]; then
-        echo
-        echo "- Download failed"
-        rm -f "$OUT"
-        exit 1
-    fi
-
-    printf '\r- Download completed: %s\n' "$OUT"
-}
-
-
 DOWNLOAD_FIRMWARE() {
     echo " "
 
@@ -97,20 +46,10 @@ DOWNLOAD_FIRMWARE() {
     rm -rf "$DOWN_DIR"
     mkdir -p "$DOWN_DIR"
 
-    if [ "${#CSC}" -ne 3 ]; then
-        echo "- CSC is not 3 characters"
-        echo "- Treating CSC as download URL"
-		if [[ "$CSC" =~ gofile\.io/d/([^/?]+) ]]; then
-            echo "GoFile link detected"
-            echo "Directory: ${BASH_REMATCH[1]}"
-            python3 "$(pwd)/GoFileDownloader/downloader.py" "$CSC"
-            mv "$(pwd)/GoFileDownloader/Downloads/${BASH_REMATCH[1]}"/* "$(pwd)/$DOWN_DIR"/
-			return 0
-        else
-            WGET_DOWNLOAD "$CSC" "$DOWN_DIR"
-		    return 0
-	    fi
-	fi
+    if [[ ! "$CSC" =~ ^[A-Za-z0-9]{3}$ ]]; then
+        echo "Error: Samloader requires a three-character Samsung CSC/region code; URL-based firmware downloads are disabled." >&2
+        return 1
+    fi
 
     echo -e "======================================"
     echo -e "  Samsung FW Downloader   "
@@ -118,8 +57,8 @@ DOWNLOAD_FIRMWARE() {
     echo -e "MODEL: $MODEL | CSC: $CSC"
 
     # Check version
-	if [ -z "$VERSION" ]; then
-        VERSION=$($samloader check-update --model "$MODEL" --region "$CSC")
+    if [ -z "$VERSION" ]; then
+        VERSION=$("$samloader" check-update --model "$MODEL" --region "$CSC")
 
         if [ $? -ne 0 ] || [ -z "$VERSION" ]; then
             echo "⛔️ MODEL/CSC not valid or no update found."
@@ -132,17 +71,22 @@ DOWNLOAD_FIRMWARE() {
     fi
 
     # Download Firmware
-	local VERSION_FILE="${VERSION//\//_}"
-    $samloader download --model "$MODEL" --region "$CSC" --version "$VERSION" --out-file "$DOWN_DIR/${VERSION_FILE}.zip"
-    if [ $? -ne 0 ]; then
+    local VERSION_FILE="${VERSION//\//_}"
+    local SAMLOADER_OUT="$DOWN_DIR/${VERSION_FILE}.zip"
+    if ! "$samloader" download --model "$MODEL" --region "$CSC" --version "$VERSION" --out-file "$SAMLOADER_OUT"; then
         echo -e "⛔️ Download failed. Check MODEL/CSC."
-        exit 1
+        return 1
+    fi
+
+    if [ ! -s "$SAMLOADER_OUT" ]; then
+        echo "Samloader reported success but produced no firmware archive: $SAMLOADER_OUT" >&2
+        return 1
     fi
 
 	find "$DOWN_DIR" -type f -name "*.zip.enc*" -delete
 
     # Show Firmware Info
-    local file_size=$(du -m "${DOWN_DIR}/${VERSION}.zip" 2>/dev/null | awk '{print $1}')
+    local file_size=$(du -m "$SAMLOADER_OUT" 2>/dev/null | awk '{print $1}')
     echo -e "Firmware Size: ${file_size} MB"
 }
 

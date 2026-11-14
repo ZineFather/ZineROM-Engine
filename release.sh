@@ -32,7 +32,7 @@ SHA256_SUM="$(sha256sum "$ZIP_PATH" | awk '{print $1}')"
 
 UPLOAD_LOG="$(mktemp)"
 trap 'rm -f "$UPLOAD_LOG"' EXIT
-if ! sudo bash upload.sh "$ZIP_PATH" >"$UPLOAD_LOG" 2>&1; then
+if ! bash upload.sh "$ZIP_PATH" >"$UPLOAD_LOG" 2>&1; then
   cat "$UPLOAD_LOG" >&2
   echo "GoFile upload failed." >&2
   exit 1
@@ -45,6 +45,32 @@ if [ -z "$GOFILE_LINK" ]; then
 fi
 
 echo "File uploaded here: $GOFILE_LINK"
+
+INSTALLER_GOFILE_LINK=""
+INSTALLER_SHA256=""
+INSTALLER_FILE_SIZE=""
+if [ -n "${INSTALLER_ZIP_PATH:-}" ]; then
+  if [ ! -s "$INSTALLER_ZIP_PATH" ]; then
+    echo "A52s recovery installer is missing or empty: $INSTALLER_ZIP_PATH" >&2
+    exit 1
+  fi
+  INSTALLER_UPLOAD_LOG="$(mktemp)"
+  if ! bash upload.sh "$INSTALLER_ZIP_PATH" >"$INSTALLER_UPLOAD_LOG" 2>&1; then
+    cat "$INSTALLER_UPLOAD_LOG" >&2
+    rm -f "$INSTALLER_UPLOAD_LOG"
+    echo "A52s recovery installer GoFile upload failed." >&2
+    exit 1
+  fi
+  INSTALLER_GOFILE_LINK="$(grep -oE 'https://gofile\.io/d/[A-Za-z0-9]+' "$INSTALLER_UPLOAD_LOG" | tail -n 1 || true)"
+  rm -f "$INSTALLER_UPLOAD_LOG"
+  if [ -z "$INSTALLER_GOFILE_LINK" ]; then
+    echo "Installer upload completed without a recognized GoFile link." >&2
+    exit 1
+  fi
+  INSTALLER_SHA256="$(sha256sum "$INSTALLER_ZIP_PATH" | awk '{print $1}')"
+  INSTALLER_FILE_SIZE="$(du -h "$INSTALLER_ZIP_PATH" | cut -f1)"
+  echo "A52s recovery installer uploaded here: $INSTALLER_GOFILE_LINK"
+fi
 
 RELEASE_BODY="$(cat <<EOF
 #### Download
@@ -66,12 +92,25 @@ $GOFILE_LINK
 - Filesystem: ${OUTPUT_FILESYSTEM:-Unknown}
 - Compressed images: ${COMPRESS_IMG_TO_XZ:-Unknown}
 - UI 8 tethering APEX: ${USE_UI_8_TETHERING_APEX:-Unknown}
+- ZineROM Info app: ${ADD_ZINEROM_INFO_APP:-Unknown}
+- ZinDeX app: ${ADD_ZINDEX_APP:-Unknown}
 - Build time: $BUILD_TIME
 - ZIP size: $FILE_SIZE
 - MD5: $MD5_SUM
 - SHA-256: $SHA256_SUM
 EOF
 )"
+
+if [ -n "$INSTALLER_GOFILE_LINK" ]; then
+  RELEASE_BODY="${RELEASE_BODY}
+
+#### A52s recovery installer
+- Download: ${INSTALLER_GOFILE_LINK}
+- File: $(basename "$INSTALLER_ZIP_PATH")
+- Size: ${INSTALLER_FILE_SIZE}
+- SHA-256: ${INSTALLER_SHA256}
+- Contents: raw system.img and product.img; the installer validates model and partition capacity before writing."
+fi
 
 TAG_PREFIX="$(printf '%s' "${ROM_NAME}-${PORTED_DEVICE_MODEL}-V${ROM_VERSION}" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9._-]+/-/g; s/^-+|-+$//g')"
 TAG_SUFFIX="${GITHUB_RUN_ID:-$(date -u +%Y%m%d%H%M%S)}"

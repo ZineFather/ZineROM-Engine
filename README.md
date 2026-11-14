@@ -48,6 +48,10 @@ We utilize and port multiple compatible Samsung device bases, including:
 - 🔬 **Experiment** with cross-generation system components and features.
 - 🧪 **Test** various framework and base image combinations for peak stability.
 
+### A52s recovery package and optional apps
+
+The GitHub Actions form has separate `ADD_ZINEROM_INFO_APP` and `ADD_ZINDEX_APP` checkboxes. ZineROM Info defaults on to preserve prior builds; ZinDeX defaults off. Enabling ZinDeX installs the supplied signed APK as an optional privileged app and allowlists only its declared `WRITE_SECURE_SETTINGS` permission. Select `BUILD_A52S_RECOVERY_INSTALLER` to produce a separate raw-image TWRP ZIP when `A52s5G` is selected. The installer checks model and partition sizes and writes only system/product; it still requires real-device validation before describing a ROM as boot-tested.
+
 ---
 
 ## 💡 Experimental Concepts
