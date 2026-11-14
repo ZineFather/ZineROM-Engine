@@ -18,7 +18,7 @@ on:
         description: "ROM version used in the on-device build ID, ZIP filename, and release"
         required: true
         type: string
-        default: "3.2.4"
+        default: "3.3.4"
 
       STOCK_DEVICE:
         description: "Select a QuantumROM stock-device profile (A52s5G and SM-X216B are kept from this repo)."
