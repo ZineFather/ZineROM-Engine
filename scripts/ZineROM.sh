@@ -4,6 +4,7 @@
 
 # QT DIR
 QT_DIR="$(pwd)"
+export ZINEROM_DIR="${ZINEROM_DIR:-$QT_DIR/ZineROM}"
 
 # Binary
 export lpmake="$QT_DIR/bin/lp/lpmake"
@@ -34,7 +35,7 @@ DOWNLOAD_FIRMWARE() {
     echo " "
 
     if [ "$#" -lt 3 ]; then
-        echo -e "Usage: ${FUNCNAME[0]} <MODEL> <CSC> <DOWNLOAD_DIRECTORY> [VERSION]"
+        echo -e "Usage: ${FUNCNAME[0]} <MODEL> <CSC> <DOWNLOAD_DIRECTORY> [VERSION] [SOURCE_MODE] [DIRECT_URL]"
         return 1
     fi
 
@@ -42,12 +43,79 @@ DOWNLOAD_FIRMWARE() {
     local CSC="$2"
     local DOWN_DIR="${3}/$MODEL"
 	local VERSION="${4:-}"
+    local SOURCE_MODE="${5:-auto}"
+    local DIRECT_URL="${6:-}"
+
+    case "${SOURCE_MODE,,}" in
+        auto)
+            if [[ ! "$CSC" =~ ^[A-Za-z0-9]{3}$ ]]; then
+                DIRECT_URL="${DIRECT_URL:-$CSC}"
+            fi
+            ;;
+        samloader)
+            ;;
+        samfw|"samfw direct link"|direct|direct-url)
+            DIRECT_URL="${DIRECT_URL:-$CSC}"
+            if [[ -z "$DIRECT_URL" ]]; then
+                echo "Error: provide a direct HTTPS firmware-file URL for SamFW mode." >&2
+                return 1
+            fi
+            ;;
+        *)
+            echo "Error: firmware source must be Samloader or SamFW Direct Link." >&2
+            return 1
+            ;;
+    esac
 
     rm -rf "$DOWN_DIR"
     mkdir -p "$DOWN_DIR"
 
+    if [[ -n "$DIRECT_URL" ]]; then
+        if [[ "${SOURCE_MODE,,}" == "samloader" ]]; then
+            echo "Error: Direct URL provided while firmware source is Samloader; choose SamFW Direct Link instead." >&2
+            return 1
+        fi
+        if [[ "$DIRECT_URL" != https://* ]] || [[ "$DIRECT_URL" == *$'\n'* ]] || [[ "$DIRECT_URL" == *$'\r'* ]]; then
+            echo "Error: SamFW Direct Link mode requires a direct HTTPS firmware-file URL." >&2
+            return 1
+        fi
+
+        local URL_PATH="${DIRECT_URL%%\?*}"
+        URL_PATH="${URL_PATH%%\#*}"
+        local FILE_NAME="$(basename -- "$URL_PATH")"
+        if [[ -z "$FILE_NAME" || "$FILE_NAME" == "." || "$FILE_NAME" == "/" ]]; then
+            FILE_NAME="${MODEL}_firmware.zip"
+        fi
+        local DOWNLOAD_PATH="$DOWN_DIR/$FILE_NAME"
+        local DOWNLOAD_TEMP="$DOWNLOAD_PATH.part"
+
+        if ! command -v curl >/dev/null 2>&1; then
+            echo "Error: curl is required to download a direct HTTPS firmware link." >&2
+            return 1
+        fi
+
+        echo "Downloading direct HTTPS firmware file for $MODEL (URL hidden)."
+        if ! curl --fail --location --silent --show-error --retry 3 \
+            --connect-timeout 30 --output "$DOWNLOAD_TEMP" "$DIRECT_URL"; then
+            rm -f -- "$DOWNLOAD_TEMP"
+            echo "Error: direct firmware download failed." >&2
+            return 1
+        fi
+        if [[ ! -s "$DOWNLOAD_TEMP" ]]; then
+            rm -f -- "$DOWNLOAD_TEMP"
+            echo "Error: direct firmware URL returned an empty file." >&2
+            return 1
+        fi
+        mv -- "$DOWNLOAD_TEMP" "$DOWNLOAD_PATH"
+        if [ -n "$GITHUB_ENV" ]; then
+            printf 'VERSION=%s\n' "${VERSION:-$FILE_NAME}" >> "$GITHUB_ENV"
+        fi
+        echo "Direct firmware download complete: $(basename -- "$DOWNLOAD_PATH") ($(du -m "$DOWNLOAD_PATH" | awk '{print $1}') MB)."
+        return 0
+    fi
+
     if [[ ! "$CSC" =~ ^[A-Za-z0-9]{3}$ ]]; then
-        echo "Error: Samloader requires a three-character Samsung CSC/region code; URL-based firmware downloads are disabled." >&2
+        echo "Error: Samloader mode requires a three-character Samsung CSC/region code." >&2
         return 1
     fi
 
@@ -972,9 +1040,9 @@ UPDATE_SDHMS() {
 	local SDK="$(GET_PROP "$EXTRACTED_FIRM_DIR" "system" "ro.build.version.sdk_full")"
     local ANDROID_VERSION="$(GET_PROP "$EXTRACTED_FIRM_DIR" "system" "ro.system.build.version.release")"
 	
-	if [ -d "$(pwd)/QuantumROM/Mods/Apps/SDHMS/${ANDROID_VERSION}/priv-app/SamsungDeviceHealthManagerService" ]; then
+	if [ -d "$(pwd)/ZineROM/Mods/Apps/SDHMS/${ANDROID_VERSION}/priv-app/SamsungDeviceHealthManagerService" ]; then
 	    rm -rf "${EXTRACTED_FIRM_DIR}/system/system/priv-app/SamsungDeviceHealthManagerService"
-        cp -a "$(pwd)/QuantumROM/Mods/Apps/SDHMS/${ANDROID_VERSION}/." "${EXTRACTED_FIRM_DIR}/system/system/"
+        cp -a "$(pwd)/ZineROM/Mods/Apps/SDHMS/${ANDROID_VERSION}/." "${EXTRACTED_FIRM_DIR}/system/system/"
     else
         echo "- Alternative SDHMS app for $ANDROID_VERSION not found."
     fi
@@ -1165,7 +1233,7 @@ FIX_VNDK() {
 
     local VNDK_ZIP="Android-${ANDROID_VERSION}_SDK-${SDK}.zip"
     local VNDK_URL="https://github.com/SN-Abdullah-Al-Noman/QuantumROM/releases/download/VNDKS/${VNDK_ZIP}"
-    local VNDK_DIR="$(pwd)/QuantumROM/vndks"
+    local VNDK_DIR="$(pwd)/ZineROM/vndks"
     local VNDK_ZIP_PATH="${VNDK_DIR}/${VNDK_ZIP}"
     local VNDK_EXTRACT_DIR="${VNDK_DIR}/Android-${ANDROID_VERSION}_SDK-${SDK}"
 
@@ -1606,25 +1674,62 @@ REMOVE_ESIM_FILES() {
 
 
 FIX_BLUETOOTH() {
-    if [ "$#" -ne 1 ]; then
-        echo "Usage: ${FUNCNAME[0]} <EXTRACTED_FIRM_DIR>"
+    if [ "$#" -ne 2 ]; then
+        echo "Usage: ${FUNCNAME[0]} <EXTRACTED_FIRM_DIR> <STOCK_DEVICE_CHIPSET>"
         return 1
     fi
 
     local EXTRACTED_FIRM_DIR="$1"
-    local BUILD_BRAND=$(GET_PROP "$EXTRACTED_FIRM_DIR" "system" "Build.BRAND")
-	local ANDROID_VERSION=$(GET_PROP "$EXTRACTED_FIRM_DIR" "system" "ro.system.build.version.release")
-	local SDK="$(GET_PROP "$EXTRACTED_FIRM_DIR" "system" "ro.build.version.sdk_full")"
+    local CHIPSET="${2,,}"
+    local BUILD_BRAND="$(GET_PROP "$EXTRACTED_FIRM_DIR" "system" "Build.BRAND")"
+    local SDK="$(GET_PROP "$EXTRACTED_FIRM_DIR" "system" "ro.build.version.sdk_full")"
+
+    if [[ ! "$CHIPSET" == *mediatek* && ! "$CHIPSET" == *mtk* ]]; then
+        echo "- Bluetooth APEX override not needed for chipset '$2'."
+        return 0
+    fi
 
     if [[ -z "$SDK" ]]; then
-        local SDK="$(GET_PROP "$EXTRACTED_FIRM_DIR" "system" ro.build.version.sdk)"
+        SDK="$(GET_PROP "$EXTRACTED_FIRM_DIR" "system" "ro.build.version.sdk")"
+    fi
+    if [[ ! "$SDK" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+        echo "- Invalid or missing Android SDK '$SDK'; preserving stock Bluetooth APEX."
+        return 0
+    fi
+    if [[ "${BUILD_BRAND,,}" == "mtk" ]]; then
+        echo "- Firmware already uses MTK brand; no Bluetooth APEX override needed."
+        return 0
     fi
 
-    if [ "$STOCK_DEVICE_CHIPSET" = "MediaTek" ] && [ "$BUILD_BRAND" != "MTK" ]; then
-        echo "- Adding mediatek bluetooth apex."
-        rm -f "${EXTRACTED_FIRM_DIR}"/system/system/apex/com.android.bt*.apex
-        cp -rfa "$(pwd)/QuantumROM/MTK_SPECIAL/${SDK}/BT_APEX/system/." "${EXTRACTED_FIRM_DIR}/system/system"
+    local APEX_SOURCE="$ZINEROM_DIR/MTK_SPECIAL/${SDK}/BT_APEX/system/apex/com.android.bt.apex"
+    local APEX_DIR="$EXTRACTED_FIRM_DIR/system/system/apex"
+    local APEX_DEST="$APEX_DIR/com.android.bt.apex"
+    if [[ ! -s "$APEX_SOURCE" ]]; then
+        echo "- No verified MediaTek Bluetooth APEX for SDK $SDK; preserving stock APEX."
+        return 0
     fi
+    if [[ ! -d "$APEX_DIR" ]]; then
+        echo "- Android APEX directory is missing: $APEX_DIR" >&2
+        return 1
+    fi
+
+    local APEX_TEMP="$APEX_DIR/.com.android.bt.apex.$$"
+    if ! cp -p -- "$APEX_SOURCE" "$APEX_TEMP"; then
+        rm -f -- "$APEX_TEMP"
+        echo "- Could not stage the MediaTek Bluetooth APEX; preserving current files." >&2
+        return 1
+    fi
+    if ! mv -f -- "$APEX_TEMP" "$APEX_DEST"; then
+        rm -f -- "$APEX_TEMP"
+        echo "- Could not install the MediaTek Bluetooth APEX; preserving other Bluetooth APEX files." >&2
+        return 1
+    fi
+    for existing_apex in "$APEX_DIR"/com.android.bt*.apex; do
+        [[ -f "$existing_apex" ]] || continue
+        [[ "$existing_apex" == "$APEX_DEST" ]] || rm -f -- "$existing_apex"
+    done
+
+    echo "- Installed MediaTek Bluetooth APEX for Android SDK $SDK."
 }
 
 
@@ -1641,33 +1746,33 @@ FIX_CAMERA() {
     if [ "$STOCK_DEVICE_CHIPSET" = "MediaTek" ] && [ "$BUILD_BRAND" != "MTK" ]; then
         echo "- Adding mediatek camera related files."
 
-        if [ ! -f "$(pwd)/QuantumROM/Mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}.zip" ]; then
+        if [ ! -f "$(pwd)/ZineROM/Mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}.zip" ]; then
             if curl -fsSL --connect-timeout 5 https://www.google.com >/dev/null; then
                 wget -q --no-check-certificate\
                     "https://github.com/SN-Abdullah-Al-Noman/Samsung_Special/releases/download/Android_${ANDROID_VERSION}/MTK_Camera_Files_Android_${ANDROID_VERSION}.zip" \
-                    -O "$(pwd)/QuantumROM/Mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}.zip"
+                    -O "$(pwd)/ZineROM/Mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}.zip"
             else
                 echo "No internet connection available. Unable to download MTK_Camera_Files_Android_${ANDROID_VERSION}.zip."
                 return 1
             fi
         fi
 
-        if [ -s "$(pwd)/QuantumROM/Mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}.zip" ]; then
-            rm -rf "$(pwd)/QuantumROM/Mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}"
+        if [ -s "$(pwd)/ZineROM/Mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}.zip" ]; then
+            rm -rf "$(pwd)/ZineROM/Mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}"
 			REMOVE_CAMERA_FILES "$EXTRACTED_FIRM_DIR"
 
             unzip -o \
-                "$(pwd)/QuantumROM/Mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}.zip" \
-                -d "$(pwd)/QuantumROM/Mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}" \
+                "$(pwd)/ZineROM/Mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}.zip" \
+                -d "$(pwd)/ZineROM/Mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}" \
                 >/dev/null 2>&1
 
             local FIRST_CAM_LINE="$(grep -n '^    <SEC_FLOATING_FEATURE_CAMERA' "${EXTRACTED_FIRM_DIR}/system/system/etc/floating_feature.xml" | head -n 1 | cut -d: -f1)"
             sed -i '/^    <SEC_FLOATING_FEATURE_CAMERA/d' "${EXTRACTED_FIRM_DIR}/system/system/etc/floating_feature.xml"
-            sed -i "$((FIRST_CAM_LINE-1))r $(pwd)/QuantumROM/Mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}/system/etc/floating_feature.xml" "${EXTRACTED_FIRM_DIR}/system/system/etc/floating_feature.xml"
-			rm -rf "$(pwd)/QuantumROM/Mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}/system/etc/floating_feature.xml"
+            sed -i "$((FIRST_CAM_LINE-1))r $(pwd)/ZineROM/Mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}/system/etc/floating_feature.xml" "${EXTRACTED_FIRM_DIR}/system/system/etc/floating_feature.xml"
+			rm -rf "$(pwd)/ZineROM/Mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}/system/etc/floating_feature.xml"
 
             echo "- Copying A34 mediatek camera related files."
-            cp -rfa "$(pwd)/QuantumROM/Mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}/system/." "${EXTRACTED_FIRM_DIR}/system/system"
+            cp -rfa "$(pwd)/ZineROM/Mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}/system/." "${EXTRACTED_FIRM_DIR}/system/system"
         fi
     fi
 }
@@ -1767,9 +1872,10 @@ APPLY_STOCK_CONFIG() {
     fi
 
 	APPLY_STOCK_ROM_FLOATING_FEATURE "$STOCK_ROM_FLOATING_FEATURE" "$TARGET_ROM_FLOATING_FEATURE"
+	FIX_BLUETOOTH "$EXTRACTED_FIRM_DIR" "$STOCK_DEVICE_CHIPSET"
 
     if [ "$USE_UI_8_TETHERING_APEX" = "True" ]; then
-        cp -rfa "$(pwd)/QuantumROM/Mods/Tethering_Apex/UI-8/." "${EXTRACTED_FIRM_DIR}/"
+        cp -rfa "$(pwd)/ZineROM/Mods/Tethering_Apex/UI-8/." "${EXTRACTED_FIRM_DIR}/"
     fi
 
     if [ "$STOCK_DEVICE_TYPE" = "jdm" ]; then
@@ -1857,7 +1963,7 @@ GET_PORTED_DEVICE_MODEL() {
     fi
 
     local PROFILE="$1"
-    local PROFILE_CONFIG="${DEVICES_DIR:-$(pwd)/QuantumROM/Devices}/$PROFILE/config"
+    local PROFILE_CONFIG="${DEVICES_DIR:-$(pwd)/ZineROM/Devices}/$PROFILE/config"
     local MODEL=""
 
     if [ -f "$PROFILE_CONFIG" ]; then
@@ -1980,23 +2086,23 @@ APPLY_JDM_SPECIAL() {
 
 	rm -rf "${EXTRACTED_FIRM_DIR}/system/system/priv-app/SamsungCamera"
 
-	if [ ! -f "$(pwd)/QuantumROM/Mods/Apps/JDM_Camera_Files_Android_${ANDROID_VERSION}.zip" ]; then
+	if [ ! -f "$(pwd)/ZineROM/Mods/Apps/JDM_Camera_Files_Android_${ANDROID_VERSION}.zip" ]; then
 		if curl -fsSL --connect-timeout 5 https://www.google.com >/dev/null; then
             wget -q --no-check-certificate\
                 "https://github.com/SN-Abdullah-Al-Noman/Samsung_Special/releases/download/Android_${ANDROID_VERSION}/JDM_Camera_Files_Android_${ANDROID_VERSION}.zip" \
-                -O "$(pwd)/QuantumROM/Mods/Apps/JDM_Camera_Files_Android_${ANDROID_VERSION}.zip"
+                -O "$(pwd)/ZineROM/Mods/Apps/JDM_Camera_Files_Android_${ANDROID_VERSION}.zip"
         else
             echo "- No internet connection available. Unable to download: Samsung_OCRDataProvider_Android_${ANDROID_VERSION}.zip"
             return 1
         fi
     fi
 
-    if [ -f "$(pwd)/QuantumROM/Mods/Apps/JDM_Camera_Files_Android_${ANDROID_VERSION}.zip" ]; then
-        rm -rf "$(pwd)/QuantumROM/Mods/Apps/JDM_Camera_Files_Android_${ANDROID_VERSION}"
-        unzip -o "$(pwd)/QuantumROM/Mods/Apps/JDM_Camera_Files_Android_${ANDROID_VERSION}.zip" \
-            -d "$(pwd)/QuantumROM/Mods/Apps/JDM_Camera_Files_Android_${ANDROID_VERSION}" >/dev/null 2>&1
+    if [ -f "$(pwd)/ZineROM/Mods/Apps/JDM_Camera_Files_Android_${ANDROID_VERSION}.zip" ]; then
+        rm -rf "$(pwd)/ZineROM/Mods/Apps/JDM_Camera_Files_Android_${ANDROID_VERSION}"
+        unzip -o "$(pwd)/ZineROM/Mods/Apps/JDM_Camera_Files_Android_${ANDROID_VERSION}.zip" \
+            -d "$(pwd)/ZineROM/Mods/Apps/JDM_Camera_Files_Android_${ANDROID_VERSION}" >/dev/null 2>&1
 
-        cp -rfa "$(pwd)/QuantumROM/Mods/Apps/JDM_Camera_Files_Android_${ANDROID_VERSION}/." "${EXTRACTED_FIRM_DIR}/"
+        cp -rfa "$(pwd)/ZineROM/Mods/Apps/JDM_Camera_Files_Android_${ANDROID_VERSION}/." "${EXTRACTED_FIRM_DIR}/"
     fi
 }
 
@@ -2041,12 +2147,12 @@ ADD_CHINA_SMART_MANAGER() {
     fi
 
 	if [ ! -d "${EXTRACTED_FIRM_DIR}/system/system/priv-app/SmartManagerCN" ] && \
-        [ ! -f "$(pwd)/QuantumROM/Mods/Apps/Samsung_SmartManagerCN_Android_${ANDROID_VERSION}.zip" ]; then
+        [ ! -f "$(pwd)/ZineROM/Mods/Apps/Samsung_SmartManagerCN_Android_${ANDROID_VERSION}.zip" ]; then
 
         if curl -fsSL --connect-timeout 5 https://www.google.com >/dev/null; then
             wget -q --no-check-certificate\
                 "https://github.com/SN-Abdullah-Al-Noman/Samsung_Special/releases/download/Android_${ANDROID_VERSION}/Samsung_SmartManagerCN_Android_${ANDROID_VERSION}.zip" \
-                -O "$(pwd)/QuantumROM/Mods/Apps/Samsung_SmartManagerCN_Android_${ANDROID_VERSION}.zip"
+                -O "$(pwd)/ZineROM/Mods/Apps/Samsung_SmartManagerCN_Android_${ANDROID_VERSION}.zip"
         else
             echo "- No internet connection available. Unable to download: Samsung_SmartManagerCN_Android_${ANDROID_VERSION}.zip"
             return 1
@@ -2054,18 +2160,18 @@ ADD_CHINA_SMART_MANAGER() {
     fi
 
     if [ ! -d "${EXTRACTED_FIRM_DIR}/system/system/priv-app/SmartManagerCN" ] && \
-        [ -f "$(pwd)/QuantumROM/Mods/Apps/Samsung_SmartManagerCN_Android_${ANDROID_VERSION}.zip" ]; then
+        [ -f "$(pwd)/ZineROM/Mods/Apps/Samsung_SmartManagerCN_Android_${ANDROID_VERSION}.zip" ]; then
 
-        rm -rf "$(pwd)/QuantumROM/Mods/Apps/Samsung_SmartManagerCN_Android_${ANDROID_VERSION}"
-        unzip -o "$(pwd)/QuantumROM/Mods/Apps/Samsung_SmartManagerCN_Android_${ANDROID_VERSION}.zip" \
-            -d "$(pwd)/QuantumROM/Mods/Apps/Samsung_SmartManagerCN_Android_${ANDROID_VERSION}" >/dev/null 2>&1
+        rm -rf "$(pwd)/ZineROM/Mods/Apps/Samsung_SmartManagerCN_Android_${ANDROID_VERSION}"
+        unzip -o "$(pwd)/ZineROM/Mods/Apps/Samsung_SmartManagerCN_Android_${ANDROID_VERSION}.zip" \
+            -d "$(pwd)/ZineROM/Mods/Apps/Samsung_SmartManagerCN_Android_${ANDROID_VERSION}" >/dev/null 2>&1
 
         rm -rf "${EXTRACTED_FIRM_DIR}/system/system/priv-app/AppLock"
         rm -rf "${EXTRACTED_FIRM_DIR}/system/system/priv-app/Firewall"
         rm -rf "${EXTRACTED_FIRM_DIR}/system/system/priv-app/SmartManager_v5"
         rm -rf "${EXTRACTED_FIRM_DIR}/system/system/priv-app/SmartManagerCN"
 
-        cp -rfa "$(pwd)/QuantumROM/Mods/Apps/Samsung_SmartManagerCN_Android_${ANDROID_VERSION}/." "${EXTRACTED_FIRM_DIR}/"
+        cp -rfa "$(pwd)/ZineROM/Mods/Apps/Samsung_SmartManagerCN_Android_${ANDROID_VERSION}/." "${EXTRACTED_FIRM_DIR}/"
 
         UPDATE_FLOATING_FEATURE "$TARGET_ROM_FLOATING_FEATURE" \
             "SEC_FLOATING_FEATURE_SMARTMANAGER_CONFIG_PACKAGE_NAME" \
@@ -2100,7 +2206,7 @@ ADD_SAMSUNG_FLAGSHIP_APPS() {
         return 1
     fi
 
-	if [[ ! "$ANDROID_VERSION" =~ ^(14|15|16)$ ]]; then
+	if [[ ! "$ANDROID_VERSION" =~ ^(14|15|16|17)$ ]]; then
         echo "- Unsupported Android version: $ANDROID_VERSION"
         return 1
     fi
@@ -2117,12 +2223,12 @@ ADD_SAMSUNG_FLAGSHIP_APPS() {
     echo "- Adding Photo editor ai full."
 	
 	if [ ! -d "${EXTRACTED_FIRM_DIR}/system/system/priv-app/PhotoEditor_AIFull" ] && \
-        [ ! -f "$(pwd)/QuantumROM/Mods/Apps/Samsung_PhotoEditor_AIFull_Android_${ANDROID_VERSION}.zip" ]; then
+        [ ! -f "$(pwd)/ZineROM/Mods/Apps/Samsung_PhotoEditor_AIFull_Android_${ANDROID_VERSION}.zip" ]; then
 
         if curl -fsSL --connect-timeout 5 https://www.google.com >/dev/null; then
             wget -q --no-check-certificate\
                 "https://github.com/SN-Abdullah-Al-Noman/Samsung_Special/releases/download/Android_${ANDROID_VERSION}/Samsung_PhotoEditor_AIFull_Android_${ANDROID_VERSION}.zip" \
-                -O "$(pwd)/QuantumROM/Mods/Apps/Samsung_PhotoEditor_AIFull_Android_${ANDROID_VERSION}.zip"
+                -O "$(pwd)/ZineROM/Mods/Apps/Samsung_PhotoEditor_AIFull_Android_${ANDROID_VERSION}.zip"
         else
             echo "- No internet connection available. Unable to download: Samsung_PhotoEditor_AIFull_Android_${ANDROID_VERSION}.zip"
             return 1
@@ -2130,12 +2236,12 @@ ADD_SAMSUNG_FLAGSHIP_APPS() {
     fi
 
     if [ ! -d "${EXTRACTED_FIRM_DIR}/system/system/priv-app/PhotoEditor_AIFull" ] && \
-        [ -f "$(pwd)/QuantumROM/Mods/Apps/Samsung_PhotoEditor_AIFull_Android_${ANDROID_VERSION}.zip" ]; then
+        [ -f "$(pwd)/ZineROM/Mods/Apps/Samsung_PhotoEditor_AIFull_Android_${ANDROID_VERSION}.zip" ]; then
 
-        rm -rf "$(pwd)/QuantumROM/Mods/Apps/Samsung_PhotoEditor_AIFull_Android_${ANDROID_VERSION}"
+        rm -rf "$(pwd)/ZineROM/Mods/Apps/Samsung_PhotoEditor_AIFull_Android_${ANDROID_VERSION}"
 
-        unzip -o "$(pwd)/QuantumROM/Mods/Apps/Samsung_PhotoEditor_AIFull_Android_${ANDROID_VERSION}.zip" \
-            -d "$(pwd)/QuantumROM/Mods/Apps/Samsung_PhotoEditor_AIFull_Android_${ANDROID_VERSION}" >/dev/null 2>&1
+        unzip -o "$(pwd)/ZineROM/Mods/Apps/Samsung_PhotoEditor_AIFull_Android_${ANDROID_VERSION}.zip" \
+            -d "$(pwd)/ZineROM/Mods/Apps/Samsung_PhotoEditor_AIFull_Android_${ANDROID_VERSION}" >/dev/null 2>&1
 
         rm -rf "${EXTRACTED_FIRM_DIR}/system/system/etc/ailasso"
         rm -rf "${EXTRACTED_FIRM_DIR}/system/system/etc/ailassomatting"
@@ -2156,7 +2262,7 @@ ADD_SAMSUNG_FLAGSHIP_APPS() {
             UPDATE_FLOATING_FEATURE "$TARGET_ROM_FLOATING_FEATURE" "SEC_FLOATING_FEATURE_GENAI_SUPPORT_STYLE_TRANSFER" "TRUE"
 		fi
 
-        cp -rfa "$(pwd)/QuantumROM/Mods/Apps/Samsung_PhotoEditor_AIFull_Android_${ANDROID_VERSION}/." "${EXTRACTED_FIRM_DIR}/"
+        cp -rfa "$(pwd)/ZineROM/Mods/Apps/Samsung_PhotoEditor_AIFull_Android_${ANDROID_VERSION}/." "${EXTRACTED_FIRM_DIR}/"
     fi
 
     if [ -f "${EXTRACTED_FIRM_DIR}/system/system/cameradata/portrait_data/single_bokeh_feature.json" ]; then
@@ -2164,15 +2270,18 @@ ADD_SAMSUNG_FLAGSHIP_APPS() {
         "${EXTRACTED_FIRM_DIR}/system/system/cameradata/portrait_data/single_bokeh_feature.json"
     fi
 
+    if [[ "$ANDROID_VERSION" == "17" ]]; then
+        echo "- Android 17 PhotoEditor is supported; skipping unverified OCR and Important Apps payloads."
+    else
     echo "- Adding Samsung OCR Data Provider."
 
     if [ ! -d "${EXTRACTED_FIRM_DIR}/system/system/app/OCRDataProvider" ] && \
-        [ ! -f "$(pwd)/QuantumROM/Mods/Apps/Samsung_OCRDataProvider_Android_${ANDROID_VERSION}.zip" ]; then
+        [ ! -f "$(pwd)/ZineROM/Mods/Apps/Samsung_OCRDataProvider_Android_${ANDROID_VERSION}.zip" ]; then
 
 		if curl -fsSL --connect-timeout 5 https://www.google.com >/dev/null; then
             wget -q --no-check-certificate\
                 "https://github.com/SN-Abdullah-Al-Noman/Samsung_Special/releases/download/Android_${ANDROID_VERSION}/Samsung_OCRDataProvider_Android_${ANDROID_VERSION}.zip" \
-                -O "$(pwd)/QuantumROM/Mods/Apps/Samsung_OCRDataProvider_Android_${ANDROID_VERSION}.zip"
+                -O "$(pwd)/ZineROM/Mods/Apps/Samsung_OCRDataProvider_Android_${ANDROID_VERSION}.zip"
         else
             echo "- No internet connection available. Unable to download: Samsung_OCRDataProvider_Android_${ANDROID_VERSION}.zip"
             return 1
@@ -2180,41 +2289,42 @@ ADD_SAMSUNG_FLAGSHIP_APPS() {
     fi
 
     if [ ! -d "${EXTRACTED_FIRM_DIR}/system/system/app/OCRDataProvider" ] && \
-        [ -f "$(pwd)/QuantumROM/Mods/Apps/Samsung_OCRDataProvider_Android_${ANDROID_VERSION}.zip" ]; then
+        [ -f "$(pwd)/ZineROM/Mods/Apps/Samsung_OCRDataProvider_Android_${ANDROID_VERSION}.zip" ]; then
 
-        rm -rf "$(pwd)/QuantumROM/Mods/Apps/Samsung_OCRDataProvider_Android_${ANDROID_VERSION}"
-        unzip -o "$(pwd)/QuantumROM/Mods/Apps/Samsung_OCRDataProvider_Android_${ANDROID_VERSION}.zip" \
-            -d "$(pwd)/QuantumROM/Mods/Apps/Samsung_OCRDataProvider_Android_${ANDROID_VERSION}" >/dev/null 2>&1
+        rm -rf "$(pwd)/ZineROM/Mods/Apps/Samsung_OCRDataProvider_Android_${ANDROID_VERSION}"
+        unzip -o "$(pwd)/ZineROM/Mods/Apps/Samsung_OCRDataProvider_Android_${ANDROID_VERSION}.zip" \
+            -d "$(pwd)/ZineROM/Mods/Apps/Samsung_OCRDataProvider_Android_${ANDROID_VERSION}" >/dev/null 2>&1
 
         sed -i '/SEC_FLOATING_FEATURE_CAMERA_CONFIG_OCR_ENGINE_UNSUPPORT /d' "$TARGET_ROM_FLOATING_FEATURE"
         UPDATE_FLOATING_FEATURE "$TARGET_ROM_FLOATING_FEATURE" "SEC_FLOATING_FEATURE_CAMERA_CONFIG_STRIDE_OCR_VERSION" "V2"
 
-        cp -rfa "$(pwd)/QuantumROM/Mods/Apps/Samsung_OCRDataProvider_Android_${ANDROID_VERSION}/." "${EXTRACTED_FIRM_DIR}/"
+        cp -rfa "$(pwd)/ZineROM/Mods/Apps/Samsung_OCRDataProvider_Android_${ANDROID_VERSION}/." "${EXTRACTED_FIRM_DIR}/"
 
 		if [ ! -d "${EXTRACTED_FIRM_DIR}/system/system/app/OCRDataProvider" ]; then
-	        cp -rfa "$(pwd)/QuantumROM/Mods/Apps/OCR/." "${EXTRACTED_FIRM_DIR}/"
+	        cp -rfa "$(pwd)/ZineROM/Mods/Apps/OCR/." "${EXTRACTED_FIRM_DIR}/"
         fi
     fi
 
 	echo "- Adding Samsung Important Apps."
 
-    if [ ! -f "$(pwd)/QuantumROM/Mods/Apps/Samsung_Important_Apps_Android_${ANDROID_VERSION}.zip" ]; then
+    if [ ! -f "$(pwd)/ZineROM/Mods/Apps/Samsung_Important_Apps_Android_${ANDROID_VERSION}.zip" ]; then
         if curl -fsSL --connect-timeout 5 https://www.google.com >/dev/null; then
             wget -q --no-check-certificate\
                 "https://github.com/SN-Abdullah-Al-Noman/Samsung_Special/releases/download/Android_${ANDROID_VERSION}/Samsung_Important_Apps_Android_${ANDROID_VERSION}.zip" \
-               -O "$(pwd)/QuantumROM/Mods/Apps/Samsung_Important_Apps_Android_${ANDROID_VERSION}.zip"
+               -O "$(pwd)/ZineROM/Mods/Apps/Samsung_Important_Apps_Android_${ANDROID_VERSION}.zip"
         else
             echo "No internet connection available. Unable to download: Samsung_Important_Apps_Android_${ANDROID_VERSION}.zip"
             return 1
         fi
     fi
 
-    if [ -s "$(pwd)/QuantumROM/Mods/Apps/Samsung_Important_Apps_Android_${ANDROID_VERSION}.zip" ]; then
-        rm -rf "$(pwd)/QuantumROM/Mods/Apps/Samsung_Important_Apps_Android_${ANDROID_VERSION}"
-        unzip -o "$(pwd)/QuantumROM/Mods/Apps/Samsung_Important_Apps_Android_${ANDROID_VERSION}.zip" \
-            -d "$(pwd)/QuantumROM/Mods/Apps/Samsung_Important_Apps_Android_${ANDROID_VERSION}" >/dev/null 2>&1
+    if [ -s "$(pwd)/ZineROM/Mods/Apps/Samsung_Important_Apps_Android_${ANDROID_VERSION}.zip" ]; then
+        rm -rf "$(pwd)/ZineROM/Mods/Apps/Samsung_Important_Apps_Android_${ANDROID_VERSION}"
+        unzip -o "$(pwd)/ZineROM/Mods/Apps/Samsung_Important_Apps_Android_${ANDROID_VERSION}.zip" \
+            -d "$(pwd)/ZineROM/Mods/Apps/Samsung_Important_Apps_Android_${ANDROID_VERSION}" >/dev/null 2>&1
 
-        cp -rfa "$(pwd)/QuantumROM/Mods/Apps/Samsung_Important_Apps_Android_${ANDROID_VERSION}/." "${EXTRACTED_FIRM_DIR}/"
+        cp -rfa "$(pwd)/ZineROM/Mods/Apps/Samsung_Important_Apps_Android_${ANDROID_VERSION}/." "${EXTRACTED_FIRM_DIR}/"
+    fi
     fi
 
     chmod -R u+rwX "$EXTRACTED_FIRM_DIR"
@@ -2233,8 +2343,8 @@ APPLY_CUSTOM_FEATURES() {
 
 	echo -e "Applying usefull features."
 
-    if [ -d "$(pwd)/QuantumROM/usefull_things" ]; then
-        cp -a "$(pwd)/QuantumROM/usefull_things/." "$(pwd)/OUT"
+    if [ -d "$(pwd)/ZineROM/usefull_things" ]; then
+        cp -a "$(pwd)/ZineROM/usefull_things/." "$(pwd)/OUT"
     fi
 
 	if [ ! -d "${EXTRACTED_FIRM_DIR}/system" ]; then

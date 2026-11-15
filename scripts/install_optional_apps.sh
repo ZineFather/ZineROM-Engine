@@ -26,7 +26,7 @@ if [[ ! -d "$SYSTEM_ROOT" ]]; then
 fi
 
 if [[ "$ADD_INFO" == true ]]; then
-  source_apk="$REPO_ROOT/QuantumROM/Mods/Apps/ZineROM-Info/system/system/app/ZineROM-Info/ZineROM-Info-3.3.apk"
+  source_apk="$REPO_ROOT/ZineROM/Mods/Apps/ZineROM-Info/system/system/app/ZineROM-Info/ZineROM-Info-3.3.apk"
   destination="$SYSTEM_ROOT/app/ZineROM-Info/ZineROM-Info.apk"
   [[ -s "$source_apk" ]] || { echo "ZineROM Info source APK is missing: $source_apk" >&2; exit 1; }
   mkdir -p "$(dirname "$destination")"
@@ -37,8 +37,8 @@ else
 fi
 
 if [[ "$ADD_ZINDEX" == true ]]; then
-  source_apk="$REPO_ROOT/QuantumROM/Mods/Apps/ZinDeX/ZinDeX.apk"
-  source_permissions="$REPO_ROOT/QuantumROM/Mods/Apps/ZinDeX/privapp-permissions-zindex.xml"
+  source_apk="$REPO_ROOT/ZineROM/Mods/Apps/ZinDeX/ZinDeX.apk"
+  source_permissions="$REPO_ROOT/ZineROM/Mods/Apps/ZinDeX/privapp-permissions-zindex.xml"
   destination="$SYSTEM_ROOT/priv-app/ZinDeX/ZinDeX.apk"
   permission_destination="$SYSTEM_ROOT/etc/permissions/privapp-permissions-zindex.xml"
   [[ -s "$source_apk" ]] || { echo "ZinDeX source APK is missing: $source_apk" >&2; exit 1; }

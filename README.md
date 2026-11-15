@@ -1,8 +1,10 @@
-![KryptonROM Engine Logo](QuantumROM/logo/file_0000000013f88210ad67241888286452.png)
+![ZineROM logo](ZineROM/logo/ZineROM.png)
 
-# ⚡ KryptonROM Engine 
+# ZineROM Engine
 
-> « A flexible Samsung One UI ROM Engine focused on custom bases, system modifications, performance, and experimentation. »
+> A flexible Samsung One UI ROM engine for custom firmware bases, system modifications, performance, and experimentation.
+
+Firmware can be acquired in either of two ways from the build workflow. Select **Samloader** and enter the base firmware's three-character CSC/region code to let Samloader check and download firmware. Or select **SamFW Direct Link** and paste the direct HTTPS file URL produced by SamFW's download button; do not paste the SamFW model or firmware information page URL.
 
 ---
 

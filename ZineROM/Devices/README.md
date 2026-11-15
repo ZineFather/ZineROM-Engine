@@ -1,7 +1,7 @@
-# QuantumROM device profiles
+# ZineROM device profiles
 
 This directory contains the imported device profile metadata (`config` and
-`floating_feature.xml`) for the supported QuantumROM devices. The existing
+`floating_feature.xml`) for the supported ZineROM devices. The existing
 local `A52s5G` and `SM-X216B` profiles are preserved.
 
 The large device-specific `Stock/`, boot and optional `extra/` payloads are

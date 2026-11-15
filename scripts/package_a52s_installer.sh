@@ -10,7 +10,7 @@ STOCK_PROFILE="$1"
 IMAGE_DIR="$2"
 INSTALLER_ZIP="$3"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-INSTALLER_SRC="$REPO_ROOT/QuantumROM/Devices/A52s5G/extra/META-INF"
+INSTALLER_SRC="$REPO_ROOT/ZineROM/Devices/A52s5G/extra/META-INF"
 
 if [[ "$STOCK_PROFILE" != "A52s5G" ]]; then
   rm -f -- "$INSTALLER_ZIP"

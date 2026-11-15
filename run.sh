@@ -25,13 +25,13 @@ export FIRM_DIR="$(pwd)/FW"
 export OUT_DIR="$(pwd)/OUT"
 export WORK_DIR="$(pwd)/WORK"
 export APKTOOL="$(pwd)/bin/java/apktool.jar"
-export DEVICES_DIR="$(pwd)/QuantumROM/Devices"
-export VNDKS_COLLECTION="$(pwd)/QuantumROM/vndks"
+export DEVICES_DIR="$(pwd)/ZineROM/Devices"
+export VNDKS_COLLECTION="$(pwd)/ZineROM/vndks"
 
 # Source
 source "$(pwd)/scripts/debloat.sh"
 source "$(pwd)/scripts/git_utils.sh"
-source "$(pwd)/scripts/QuantumRom.sh"
+source "$(pwd)/scripts/ZineROM.sh"
 
 # فحص الدعم محلياً لتفادي خطأ 404
 if [ "$STOCK_DEVICE" != "None" ]; then

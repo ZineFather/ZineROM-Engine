@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1254, initial-scale=1">
+  <title>ZineROM logo</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      width: 1254px;
+      height: 1254px;
+      margin: 0;
+      overflow: hidden;
+      background: #0b1020;
+      color: #f7f8fc;
+      font-family: "DejaVu Sans", Arial, sans-serif;
+    }
+    main {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 58px;
+    }
+    .mark {
+      width: 360px;
+      height: 360px;
+      border-radius: 104px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(140deg, #19c6c2 0%, #3185f6 50%, #9d5cff 100%);
+      box-shadow: 0 32px 90px rgba(46, 112, 245, .25);
+      color: #fff;
+      font-size: 270px;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -22px;
+      padding-right: 22px;
+    }
+    .wordmark {
+      font-size: 150px;
+      line-height: 1;
+      font-weight: 800;
+      letter-spacing: -8px;
+      color: #f7f8fc;
+    }
+    .wordmark span { color: #8ea8ff; }
+  </style>
+</head>
+<body>
+  <main aria-label="ZineROM brand mark">
+    <div class="mark" aria-hidden="true">Z</div>
+    <div class="wordmark">Zine<span>ROM</span></div>
+  </main>
+</body>
+</html>
