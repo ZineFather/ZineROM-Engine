@@ -1,0 +1,115 @@
+name: ZineROM validation
+
+run-name: Validate ZineROM Engine (${{ github.ref_name }})
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - "feat/**"
+      - "fix/**"
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zinerom-validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Syntax, registry and installer tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install test dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            zip unzip jq android-sdk-libsparse-utils
+          echo "--- tool versions ---"
+          bash --version | head -n 1
+          zip -v | head -n 1
+          unzip -v | head -n 1
+          img2simg 2>&1 | head -n 1 || true
+          simg2img 2>&1 | head -n 1 || true
+
+      - name: Shell syntax check
+        run: |
+          set -euo pipefail
+          status=0
+          checked=0
+          while IFS= read -r file; do
+            checked=$((checked + 1))
+            if ! bash -n "$file"; then
+              echo "::error file=$file::bash syntax error"
+              status=1
+            fi
+          done < <(git ls-files '*.sh')
+          # The recovery installer runs under the recovery's /sbin/sh, so it is
+          # checked with sh -n instead of bash -n.
+          for file in ZineROM/engine/installer/update-binary; do
+            checked=$((checked + 1))
+            if ! sh -n "$file"; then
+              echo "::error file=$file::sh syntax error"
+              status=1
+            fi
+          done
+          echo "Checked $checked shell file(s)."
+          exit "$status"
+
+      - name: Target registry and media slots
+        run: bash tests/test_target_registry.sh
+
+      - name: Boot animation handling
+        run: bash tests/test_boot_animations.sh
+
+      - name: Installer packaging
+        run: bash tests/test_a52s_installer.sh
+
+      - name: Installer safety (mocked recovery)
+        run: bash tests/test_installer_safety.sh
+
+      - name: Firmware source handling
+        run: bash tests/test_firmware_source.sh
+
+      - name: MTK Bluetooth patches
+        run: bash tests/test_mtk_bluetooth.sh
+
+      - name: Optional apps
+        run: bash tests/test_optional_apps.sh
+
+      - name: Android 17 app gate
+        run: bash tests/test_android17_app_gate.sh
+
+      - name: Branding report (non-fatal)
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          echo "### Remaining KryptonROM references" >> "$GITHUB_STEP_SUMMARY"
+          matches="$(git grep -n -I 'KryptonROM' -- ':!LICENSE' ':!*.md' ':!tools/migrate' ':!.github' || true)"
+          if [ -z "$matches" ]; then
+            echo "None outside LICENSE, docs and migration tooling." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            echo "$matches" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### ZineROM validation"
+            echo ""
+            echo "- Ref: \`${{ github.ref_name }}\`"
+            echo "- Commit: \`${{ github.sha }}\`"
+            echo "- Result: \`${{ job.status }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

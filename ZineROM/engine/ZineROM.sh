@@ -55,6 +55,56 @@ RESOLVE_TARGET_DIR() {
     return 1
 }
 
+# Copy the maintainer-supplied boot/shutdown animations of a target into the
+# image. A missing file is never an error: the stock animation from the base
+# firmware is kept and nothing is generated or downloaded in its place.
+APPLY_BOOT_ANIMATIONS() {
+    if [ "$#" -ne 2 ]; then
+        echo -e "Usage: ${FUNCNAME[0]} <TARGET_DIR> <EXTRACTED_FIRM_DIR>"
+        return 1
+    fi
+
+    local TARGET_DIR="$1"
+    local EXTRACTED_FIRM_DIR="$2"
+    local SRC="$TARGET_DIR/media/bootanimation"
+    local DEST="$EXTRACTED_FIRM_DIR/system/system/media"
+    local FILE=""
+    local INSTALLED=0
+
+    echo " "
+    echo "- Boot animations for $(basename "$TARGET_DIR"):"
+
+    if [ ! -d "$SRC" ]; then
+        echo "  - No media/bootanimation folder; stock animations kept."
+        return 0
+    fi
+
+    for FILE in bootanimation.zip shutdownanimation.zip; do
+        if [ ! -f "$SRC/$FILE" ]; then
+            echo "  - $FILE not supplied; stock animation kept."
+            continue
+        fi
+        if [ ! -s "$SRC/$FILE" ]; then
+            echo "  - Error: $SRC/$FILE is empty." >&2
+            return 1
+        fi
+        if command -v unzip >/dev/null 2>&1 && ! unzip -tqq "$SRC/$FILE" >/dev/null 2>&1; then
+            echo "  - Error: $SRC/$FILE is not a valid ZIP archive." >&2
+            return 1
+        fi
+        mkdir -p "$DEST"
+        cp -f "$SRC/$FILE" "$DEST/$FILE"
+        echo "  - Installed custom $FILE -> /system/media/$FILE"
+        INSTALLED=$((INSTALLED + 1))
+    done
+
+    if [ "$INSTALLED" -eq 0 ]; then
+        echo "  - No custom animations present; stock animations kept."
+    fi
+
+    return 0
+}
+
 source "$(pwd)/ZineROM/engine/debloat.sh"
 source "$(pwd)/ZineROM/engine/git_utils.sh"
 
@@ -1928,7 +1978,15 @@ APPLY_STOCK_CONFIG() {
         cp -af "${STOCK_DEVICE_DIR}/extra/." "$(pwd)/OUT"
     fi
 
-	BUILD_PROP "$EXTRACTED_FIRM_DIR" "system" "ro.product.system.model" "$STOCK_DEVICE"
+    APPLY_BOOT_ANIMATIONS "$STOCK_DEVICE_DIR" "$EXTRACTED_FIRM_DIR"
+
+    # Report the real hardware model, not the profile folder name: profiles such
+    # as A52s5G or SM-A135F_8.5 carry the exact model in TARGET_MODEL.
+    local STOCK_DEVICE_MODEL="$(sed -n 's/^TARGET_MODEL=//p' "${STOCK_DEVICE_DIR}/config" | head -n 1 | tr -d '\r')"
+    if [ -z "$STOCK_DEVICE_MODEL" ]; then
+        STOCK_DEVICE_MODEL="$STOCK_DEVICE"
+    fi
+	BUILD_PROP "$EXTRACTED_FIRM_DIR" "system" "ro.product.system.model" "$STOCK_DEVICE_MODEL"
 }
 
 

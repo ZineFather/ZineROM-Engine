@@ -1,0 +1,280 @@
+#!/sbin/sh
+# ZineROM Engine recovery installer (generic, one package per target).
+#
+# Installed by package_installer.sh together with installer.conf, which
+# describes the target, the accepted device ids, the partitions and the
+# checksum of every image.
+#
+# Design notes, based on the A52s post-mortem (black screen, USB disconnect,
+# bootloop):
+#   * images are streamed from the ZIP straight into the partition, so a 6 GB
+#     image never has to fit in /tmp (tmpfs) and cannot die half-extracted;
+#   * every validation runs before the first byte is written;
+#   * the partition is read back and hashed against the packaged checksum, so
+#     "Install completed" means the bytes on the device match the build;
+#   * each partition is written and verified on its own, so a failure always
+#     names the partition that must be restored from backup.
+#
+# Requires a recovery that provides: getprop, unzip, dd, sync, sha256sum,
+# awk, umount (all present in TWRP). Nothing here is Samsung-specific apart
+# from the model ids in installer.conf.
+
+set -eu
+
+OUTFD="${2:-}"
+ZIPFILE="${3:-}"
+LOG="/tmp/zinerom-install.log"
+WORK="/tmp/zinerom-installer.$$"
+
+ui_print() {
+    if [ -n "$OUTFD" ] && [ -e "/proc/self/fd/$OUTFD" ]; then
+        printf 'ui_print %s\nui_print\n' "$1" > "/proc/self/fd/$OUTFD" 2>/dev/null || true
+    fi
+}
+
+log() {
+    printf '%s %s\n' "$(date '+%H:%M:%S' 2>/dev/null || echo '--:--:--')" "$*" >> "$LOG" 2>/dev/null || true
+}
+
+say() {
+    ui_print "$1"
+    log "$1"
+    echo "$1"
+}
+
+fail() {
+    say "ERROR: $1"
+    say "Nothing further was written. Full log: $LOG"
+    exit 1
+}
+
+cleanup() {
+    rm -rf "$WORK" 2>/dev/null || true
+}
+trap cleanup 0
+trap 'exit 1' 1 2 3 15
+
+value_of() {
+    eval "printf '%s' \"\${$1:-}\""
+}
+
+is_sha256() {
+    case "$1" in
+        ''|*[!0-9a-f]*) return 1 ;;
+        *) [ "${#1}" -eq 64 ] ;;
+    esac
+}
+
+resolve_block() {
+    name="$1"
+    if [ -n "${ZINEROM_TEST_BLOCK_DIR:-}" ] && [ -e "$ZINEROM_TEST_BLOCK_DIR/$name" ]; then
+        printf '%s\n' "$ZINEROM_TEST_BLOCK_DIR/$name"
+        return 0
+    fi
+    for candidate in \
+        "/dev/block/mapper/$name" \
+        "/dev/block/mapper/$name$SLOT" \
+        "/dev/block/by-name/$name$SLOT" \
+        "/dev/block/by-name/$name" \
+        "/dev/block/bootdevice/by-name/$name$SLOT" \
+        "/dev/block/bootdevice/by-name/$name"; do
+        if [ -b "$candidate" ]; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
+partition_bytes() {
+    block="$1"
+    if command -v blockdev >/dev/null 2>&1; then
+        bytes="$(blockdev --getsize64 "$block" 2>/dev/null || true)"
+        case "$bytes" in
+            ''|*[!0-9]*) ;;
+            *) printf '%s\n' "$bytes"; return 0 ;;
+        esac
+    fi
+    # Test fixtures (and loop-mounted images) are regular files.
+    if [ -f "$block" ] && command -v stat >/dev/null 2>&1; then
+        bytes="$(stat -c '%s' "$block" 2>/dev/null || true)"
+        case "$bytes" in
+            ''|*[!0-9]*) ;;
+            *) printf '%s\n' "$bytes"; return 0 ;;
+        esac
+    fi
+    if command -v readlink >/dev/null 2>&1; then
+        resolved="$(readlink -f "$block" 2>/dev/null || true)"
+        block_name="${resolved##*/}"
+        if [ -n "$block_name" ] && [ -r "/sys/class/block/$block_name/size" ]; then
+            sectors="$(cat "/sys/class/block/$block_name/size" 2>/dev/null || true)"
+            case "$sectors" in
+                ''|*[!0-9]*) ;;
+                *) printf '%s\n' "$((sectors * 512))"; return 0 ;;
+            esac
+        fi
+    fi
+    return 1
+}
+
+verify_partition() {
+    part="$1"
+    block="$2"
+    size="$3"
+    expected="$4"
+
+    if ! command -v sha256sum >/dev/null 2>&1 || ! command -v head >/dev/null 2>&1; then
+        say "WARNING: recovery lacks sha256sum/head; $part was written but not verified."
+        return 0
+    fi
+
+    say "Verifying $part against the packaged checksum..."
+    blocks=$(( (size + 1048575) / 1048576 ))
+    actual="$(dd if="$block" bs=1048576 count="$blocks" 2>/dev/null | head -c "$size" | sha256sum | cut -d ' ' -f 1)"
+    case "$actual" in
+        '') fail "Could not read $part back for verification. Do not reboot; restore your backup." ;;
+    esac
+    if [ "$actual" != "$expected" ]; then
+        fail "$part checksum mismatch after writing. Do not reboot; restore your backup."
+    fi
+    say "$part verified."
+}
+
+say "==========================================="
+say "        ZineROM Engine installer"
+say "==========================================="
+
+[ -n "$ZIPFILE" ] && [ -f "$ZIPFILE" ] || fail "Installer ZIP is missing."
+command -v unzip >/dev/null 2>&1 || fail "Recovery has no unzip command."
+command -v dd >/dev/null 2>&1 || fail "Recovery has no dd command."
+command -v getprop >/dev/null 2>&1 || fail "Cannot read device identity from recovery."
+for tool in grep tr cut awk sha256sum; do
+    command -v "$tool" >/dev/null 2>&1 || fail "Recovery has no $tool command."
+done
+
+mkdir -p "$WORK" || fail "Cannot create $WORK."
+
+unzip -p "$ZIPFILE" installer.conf > "$WORK/installer.conf" 2>/dev/null \
+    || fail "installer.conf is missing from the ZIP; this is not a ZineROM installer."
+
+while IFS= read -r line; do
+    case "$line" in
+        ''|'#'*) continue ;;
+        ZINEROM_*=*|INSTALLER_*=*) ;;
+        *) fail "installer.conf contains an unexpected line; refusing to run it." ;;
+    esac
+    case "$line" in
+        *'$'*|*'`'*|*';'*|*'&'*|*'|'*|*'>'*|*'<'*|*'('*|*')'*) \
+            fail "installer.conf contains shell metacharacters; refusing to run it." ;;
+    esac
+done < "$WORK/installer.conf"
+
+. "$WORK/installer.conf"
+
+TARGET_NAME="$(value_of ZINEROM_TARGET)"
+TARGET_DISPLAY="$(value_of ZINEROM_DISPLAY)"
+TARGET_BUILD="$(value_of ZINEROM_BUILD)"
+INSTALLER_MODELS="$(value_of INSTALLER_MODELS)"
+INSTALLER_PARTITIONS="$(value_of INSTALLER_PARTITIONS)"
+
+[ -n "$TARGET_NAME" ] || fail "installer.conf does not name a target."
+[ -n "$INSTALLER_MODELS" ] || fail "installer.conf does not list accepted models."
+[ -n "$INSTALLER_PARTITIONS" ] || fail "installer.conf does not list partitions."
+
+say "Target : ${TARGET_DISPLAY:-$TARGET_NAME} [${TARGET_NAME}]"
+say "Build  : ${TARGET_BUILD:-ZineROM}"
+say "Models : ${INSTALLER_MODELS}"
+say "This package writes: ${INSTALLER_PARTITIONS}"
+
+DEVICE_IDS="$(getprop ro.product.device 2>/dev/null || true) $(getprop ro.product.model 2>/dev/null || true) $(getprop ro.build.product 2>/dev/null || true) $(getprop ro.product.vendor.device 2>/dev/null || true)"
+DEVICE_IDS_LC="$(printf '%s' "$DEVICE_IDS" | tr '[:upper:]' '[:lower:]')"
+MODEL_MATCH=0
+for model in $INSTALLER_MODELS; do
+    model_lc="$(printf '%s' "$model" | tr '[:upper:]' '[:lower:]')"
+    case "$DEVICE_IDS_LC" in
+        *"$model_lc"*) MODEL_MATCH=1 ;;
+    esac
+done
+[ "$MODEL_MATCH" -eq 1 ] || fail "Wrong device. This package is for ${TARGET_DISPLAY:-$TARGET_NAME} (${INSTALLER_MODELS}); recovery reports: ${DEVICE_IDS:-unknown}"
+
+SLOT="$(getprop ro.boot.slot_suffix 2>/dev/null || true)"
+case "$SLOT" in
+    ''|_a|_b) ;;
+    *) fail "Unrecognised active-slot suffix '$SLOT'; refusing to flash." ;;
+esac
+
+# --- validate every image and partition before writing anything -------------
+BLOCK_LIST=""
+for part in $INSTALLER_PARTITIONS; do
+    case "$part" in
+        *[!a-z0-9_]*) fail "Invalid partition name '$part' in installer.conf." ;;
+    esac
+
+    size="$(value_of "INSTALLER_SIZE_$part")"
+    checksum="$(value_of "INSTALLER_SHA256_$part")"
+    case "$size" in
+        ''|*[!0-9]*) fail "installer.conf has no usable size for $part." ;;
+    esac
+    is_sha256 "$checksum" || fail "installer.conf has no usable checksum for $part."
+    [ "$size" -gt 4096 ] || fail "$part image is too small to be a valid partition image."
+
+    entropy="$(value_of "INSTALLER_MAGIC_$part")"
+    case "$entropy" in
+        3aff26ed*)      fail "$part image is Android-sparse. Rebuild the installer with raw images." ;;
+        fd377a585a00)   fail "$part image is xz-compressed. Rebuild the installer with raw images." ;;
+    esac
+
+    unzip -l "$ZIPFILE" "$part.img" 2>/dev/null | grep -q "$part[.]img" \
+        || fail "$part.img is missing from the ZIP."
+
+    block="$(resolve_block "$part")" || fail "$part partition is not available in recovery."
+    capacity="$(partition_bytes "$block" || true)"
+    case "$capacity" in
+        ''|*[!0-9]*) fail "Cannot determine $part capacity; refusing to flash." ;;
+    esac
+    [ "$size" -le "$capacity" ] \
+        || fail "$part image is $size bytes but the partition only holds $capacity bytes."
+
+    BLOCK_LIST="$BLOCK_LIST $part=$block"
+done
+
+if ! command -v umount >/dev/null 2>&1 || [ ! -r /proc/mounts ]; then
+    fail "Recovery cannot unmount target filesystems; refusing to write."
+fi
+for mountpoint in /system /system_root /product /vendor /odm; do
+    if awk -v target="$mountpoint" '$2 == target { found = 1 } END { exit(found ? 0 : 1) }' /proc/mounts; then
+        say "Unmounting $mountpoint..."
+        umount "$mountpoint" || fail "Could not unmount $mountpoint; refusing to write."
+    fi
+done
+
+say "Device, images and partition sizes verified."
+
+for entry in $BLOCK_LIST; do
+    part="${entry%%=*}"
+    block="${entry#*=}"
+    size="$(value_of "INSTALLER_SIZE_$part")"
+    checksum="$(value_of "INSTALLER_SHA256_$part")"
+    mib=$(( size / 1048576 ))
+
+    say "Writing $part (~${mib} MiB). This can take several minutes."
+    say "Do not unplug the device or interrupt recovery."
+    rcfile="$WORK/unzip.rc"
+    rm -f "$rcfile"
+    dd_rc=0
+    { unzip -p "$ZIPFILE" "$part.img" 2>/dev/null; printf '%s' "$?" > "$rcfile"; } \
+        | dd of="$block" bs=4M conv=fsync 2>/dev/null || dd_rc=$?
+    [ "$dd_rc" -eq 0 ] || fail "Writing $part failed (dd exit $dd_rc). Do not reboot; restore your backup."
+    [ "$(cat "$rcfile" 2>/dev/null || echo 1)" = "0" ] \
+        || fail "Reading $part.img from the ZIP failed. Do not reboot; restore your backup."
+    sync
+    verify_partition "$part" "$block" "$size" "$checksum"
+done
+
+say "==========================================="
+say "Install completed and verified."
+say "Boot, vendor, dtbo and vbmeta were not changed."
+say "Format data in recovery if this is a different Android version."
+say "Log: $LOG"
+say "==========================================="
+exit 0

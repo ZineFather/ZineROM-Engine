@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
+# Packaging-level checks for the per-target recovery installer.
 set -Eeuo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PACKAGER="$REPO_ROOT/ZineROM/engine/package_a52s_installer.sh"
-UPDATE_BINARY="$REPO_ROOT/target/A52s/extra/META-INF/com/google/android/update-binary"
+GENERIC="$REPO_ROOT/ZineROM/engine/package_installer.sh"
+UPDATE_BINARY="$REPO_ROOT/ZineROM/engine/installer/update-binary"
 command -v img2simg >/dev/null 2>&1 || { echo "img2simg is required for this test." >&2; exit 1; }
 command -v simg2img >/dev/null 2>&1 || { echo "simg2img is required for this test." >&2; exit 1; }
 
@@ -16,10 +18,17 @@ dd if=/dev/zero of="$TEST_DIR/images/system.img" bs=1M count=6 status=none
 dd if=/dev/zero of="$TEST_DIR/images/product.img" bs=1M count=6 status=none
 cp "$TEST_DIR/images/system.img" "$TEST_DIR/expected-system.img"
 cp "$TEST_DIR/images/product.img" "$TEST_DIR/expected-product.img"
+
 bash "$PACKAGER" A52s5G "$TEST_DIR/images" "$TEST_DIR/out/raw.zip" >/dev/null
-unzip -t "$TEST_DIR/out/raw.zip" >/dev/null
 unzip -p "$TEST_DIR/out/raw.zip" system.img | cmp - "$TEST_DIR/images/system.img"
 unzip -p "$TEST_DIR/out/raw.zip" product.img | cmp - "$TEST_DIR/images/product.img"
+test -s "$TEST_DIR/out/raw.zip.sha256"
+grep -q '^INSTALLER_SHA256_system=' <(unzip -p "$TEST_DIR/out/raw.zip" installer.conf)
+grep -q '^INSTALLER_PARTITIONS="system product"' <(unzip -p "$TEST_DIR/out/raw.zip" installer.conf)
+
+# The generic packager must accept a profile id as well as a target folder.
+bash "$GENERIC" A52s5G "$TEST_DIR/images" "$TEST_DIR/out/generic.zip" >/dev/null
+unzip -p "$TEST_DIR/out/generic.zip" installer.conf | grep -q '^ZINEROM_TARGET=A52s$'
 
 # Android sparse images must be expanded to raw bytes for recovery dd.
 img2simg "$TEST_DIR/images/system.img" "$TEST_DIR/images/system.sparse"
@@ -34,7 +43,7 @@ unzip -p "$TEST_DIR/out/sparse.zip" product.img | cmp - "$TEST_DIR/expected-prod
 bash "$PACKAGER" SM-A536B "$TEST_DIR/images" "$TEST_DIR/out/other-device.zip" >/dev/null
 test ! -e "$TEST_DIR/out/other-device.zip"
 
-# The recovery updater must reject a clearly wrong model before partition lookup or writes.
+# The recovery updater must reject a clearly wrong model before any write.
 cat > "$TEST_DIR/bin/getprop" <<'EOF'
 #!/bin/sh
 case "${1:-}" in
@@ -44,12 +53,13 @@ case "${1:-}" in
 esac
 EOF
 chmod 0755 "$TEST_DIR/bin/getprop"
+
 set +e
 TEST_DEVICE=SM-A536B PATH="$TEST_DIR/bin:$PATH" sh "$UPDATE_BINARY" 3 1 "$TEST_DIR/out/raw.zip" >"$TEST_DIR/wrong-device.log" 2>&1
 wrong_device_status=$?
 set -e
 test "$wrong_device_status" -ne 0
-grep -q 'only for SM-A528B/A52s5G' "$TEST_DIR/wrong-device.log"
+grep -q 'Wrong device' "$TEST_DIR/wrong-device.log"
 
 # A recognized model must still fail safely when recovery has not exposed system.
 set +e
@@ -57,6 +67,6 @@ TEST_DEVICE=a52sxq PATH="$TEST_DIR/bin:$PATH" sh "$UPDATE_BINARY" 3 1 "$TEST_DIR
 no_mapper_status=$?
 set -e
 test "$no_mapper_status" -ne 0
-grep -q 'System logical partition is not available' "$TEST_DIR/no-mapper.log"
+grep -q 'system partition is not available' "$TEST_DIR/no-mapper.log"
 
 echo "PASS: raw ZIP, sparse-to-raw conversion, wrong-profile skip, wrong-device rejection, and missing-partition fail-closed checks."
