@@ -2,15 +2,15 @@
 set -Eeuo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-INSTALLER="$REPO_ROOT/scripts/install_optional_apps.sh"
+INSTALLER="$REPO_ROOT/ZineROM/engine/install_optional_apps.sh"
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/zinerom-apps-test.XXXXXX")"
 trap 'rm -rf -- "$TEST_DIR"' EXIT
 TARGET_ROOT="$TEST_DIR/target"
 SYSTEM_ROOT="$TARGET_ROOT/system/system"
 mkdir -p "$SYSTEM_ROOT"
-INFO_SOURCE="$REPO_ROOT/ZineROM/Mods/Apps/ZineROM-Info/system/system/app/ZineROM-Info/ZineROM-Info-3.3.apk"
-ZINDEX_SOURCE="$REPO_ROOT/ZineROM/Mods/Apps/ZinDeX/ZinDeX.apk"
-PERMISSION_SOURCE="$REPO_ROOT/ZineROM/Mods/Apps/ZinDeX/privapp-permissions-zindex.xml"
+INFO_SOURCE="$REPO_ROOT/ZineROM/patches/mods/Apps/ZineROM-Info/system/system/app/ZineROM-Info/ZineROM-Info-3.3.apk"
+ZINDEX_SOURCE="$REPO_ROOT/ZineROM/patches/mods/Apps/ZinDeX/ZinDeX.apk"
+PERMISSION_SOURCE="$REPO_ROOT/ZineROM/patches/mods/Apps/ZinDeX/privapp-permissions-zindex.xml"
 INFO_DEST="$SYSTEM_ROOT/app/ZineROM-Info/ZineROM-Info.apk"
 ZINDEX_DEST="$SYSTEM_ROOT/priv-app/ZinDeX/ZinDeX.apk"
 PERMISSION_DEST="$SYSTEM_ROOT/etc/permissions/privapp-permissions-zindex.xml"

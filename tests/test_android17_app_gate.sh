@@ -13,7 +13,7 @@ GET_PROP() {
   esac
 }
 
-sed -n '/^ADD_SAMSUNG_FLAGSHIP_APPS() {/,/^}/p' "$REPO_ROOT/scripts/ZineROM.sh" > "$TEST_ROOT/add_flagship_apps.sh"
+sed -n '/^ADD_SAMSUNG_FLAGSHIP_APPS() {/,/^}/p' "$REPO_ROOT/ZineROM/engine/ZineROM.sh" > "$TEST_ROOT/add_flagship_apps.sh"
 # shellcheck disable=SC1090
 source "$TEST_ROOT/add_flagship_apps.sh"
 
@@ -26,7 +26,7 @@ ADD_SAMSUNG_FLAGSHIP_APPS "$EXTRACTED"
 
 [[ -d "$EXTRACTED/system/system/priv-app/PhotoEditor_AIFull" ]]
 [[ ! -e "$EXTRACTED/system/system/app/OCRDataProvider" ]]
-[[ ! -f "$ZINEROM_DIR/Mods/Apps/Samsung_OCRDataProvider_Android_17.zip" ]]
-[[ ! -f "$ZINEROM_DIR/Mods/Apps/Samsung_Important_Apps_Android_17.zip" ]]
+[[ ! -f "$ZINEROM_DIR/patches/mods/Apps/Samsung_OCRDataProvider_Android_17.zip" ]]
+[[ ! -f "$ZINEROM_DIR/patches/mods/Apps/Samsung_Important_Apps_Android_17.zip" ]]
 
 echo 'PASS: Android 17 flagship-app path permits PhotoEditor and skips unverified OCR/Important Apps archives.'

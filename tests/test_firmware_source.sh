@@ -6,7 +6,7 @@ TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/zinerom-firmware-source-test.XXXXXX")"
 trap 'rm -rf -- "$TEST_DIR"' EXIT
 
 # Load only the acquisition function so tests do not alter permissions on bundled build tools.
-sed -n '/^DOWNLOAD_FIRMWARE() {/,/^}/p' "$REPO_ROOT/scripts/ZineROM.sh" > "$TEST_DIR/download-function.sh"
+sed -n '/^DOWNLOAD_FIRMWARE() {/,/^}/p' "$REPO_ROOT/ZineROM/engine/ZineROM.sh" > "$TEST_DIR/download-function.sh"
 # shellcheck disable=SC1090
 source "$TEST_DIR/download-function.sh"
 

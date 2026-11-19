@@ -14,13 +14,13 @@ GET_PROP() {
   esac
 }
 
-sed -n '/^FIX_BLUETOOTH() {/,/^}/p' "$REPO_ROOT/scripts/ZineROM.sh" > "$TEST_ROOT/fix_bluetooth.sh"
+sed -n '/^FIX_BLUETOOTH() {/,/^}/p' "$REPO_ROOT/ZineROM/engine/ZineROM.sh" > "$TEST_ROOT/fix_bluetooth.sh"
 # shellcheck disable=SC1090
 source "$TEST_ROOT/fix_bluetooth.sh"
 
 ZINEROM_DIR="$TEST_ROOT/rom-data"
 export ZINEROM_DIR
-SOURCE_APEX="$ZINEROM_DIR/MTK_SPECIAL/37.0/BT_APEX/system/apex/com.android.bt.apex"
+SOURCE_APEX="$ZINEROM_DIR/patches/mtk/bt-apex/37.0/BT_APEX/system/apex/com.android.bt.apex"
 mkdir -p "$(dirname "$SOURCE_APEX")"
 printf 'verified-sdk37-apex\n' > "$SOURCE_APEX"
 

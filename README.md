@@ -1,4 +1,4 @@
-![ZineROM logo](ZineROM/logo/ZineROM.png)
+![ZineROM logo](ZineROM/media/logo/ZineROM.png)
 
 # ZineROM Engine
 

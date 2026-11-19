@@ -2,8 +2,8 @@
 set -Eeuo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PACKAGER="$REPO_ROOT/scripts/package_a52s_installer.sh"
-UPDATE_BINARY="$REPO_ROOT/ZineROM/Devices/A52s5G/extra/META-INF/com/google/android/update-binary"
+PACKAGER="$REPO_ROOT/ZineROM/engine/package_a52s_installer.sh"
+UPDATE_BINARY="$REPO_ROOT/target/A52s/extra/META-INF/com/google/android/update-binary"
 command -v img2simg >/dev/null 2>&1 || { echo "img2simg is required for this test." >&2; exit 1; }
 command -v simg2img >/dev/null 2>&1 || { echo "simg2img is required for this test." >&2; exit 1; }
 
