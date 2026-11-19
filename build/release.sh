@@ -150,8 +150,8 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
 fi
 
 # ---------------------------------------------------------------- release assets
-# GitHub rejects single assets above 2 GiB; that is not fatal because the GoFile
-# mirror above always carries the complete ZIP.
+# GitHub rejects single assets above 2 GiB; that is not fatal, because the GoFile
+# mirror or the workflow artifact still carries the complete ZIP.
 ASSET_LINES=""
 ASSET_WARNINGS=""
 upload_asset() {
@@ -195,4 +195,10 @@ if [ -n "$ASSET_LINES$ASSET_WARNINGS" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; th
     [ -z "$ASSET_LINES" ] || printf '%s\n' "$ASSET_LINES"
     [ -z "$ASSET_WARNINGS" ] || printf '%s\n' "$ASSET_WARNINGS"
   } >> "$GITHUB_STEP_SUMMARY"
+fi
+
+if [ -n "$GOFILE_LINK" ] || [ -n "$ASSET_LINES" ]; then
+  echo "Package is downloadable from at least one mirror."
+else
+  echo "::warning title=No reachable download mirror::GoFile and GitHub release assets both refused the package; fetch it from the workflow artifacts."
 fi
