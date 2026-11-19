@@ -480,7 +480,8 @@ done
 git add -A
 echo "--- change summary ---"
 echo "changed paths: $(git status --porcelain | wc -l)"
-git status --short | head -20
+git status --short > "$WORK/status.txt" || true
+head -20 "$WORK/status.txt"
 
 git -c user.name="ZineFather" -c user.email="zinerom48-tech@users.noreply.github.com" \
     commit -q -F - <<'MSG'

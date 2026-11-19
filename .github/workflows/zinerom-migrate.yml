@@ -137,7 +137,8 @@ jobs:
           set -euo pipefail
           git log --oneline -2
           echo "--- changed paths: $(git show --pretty=format: --name-only HEAD | grep -c . ) ---"
-          git show --stat=120 --oneline HEAD | head -60
+          git show --stat=120 --oneline HEAD > migration-stat.txt
+          head -60 migration-stat.txt
           git show --pretty=format: --name-status HEAD | awk '{print $1}' | sort | uniq -c
 
       - name: Push restructured branch
