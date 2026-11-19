@@ -61,7 +61,11 @@ TEST_DEVICE=SM-A536B PATH="$TEST_DIR/bin:$PATH" sh "$UPDATE_BINARY" 3 1 "$TEST_D
 wrong_device_status=$?
 set -e
 test "$wrong_device_status" -ne 0
-grep -q 'Wrong device' "$TEST_DIR/wrong-device.log"
+if ! grep -q 'Wrong device' "$TEST_DIR/wrong-device.log"; then
+    echo "Installer exited $wrong_device_status without the expected rejection:" >&2
+    cat "$TEST_DIR/wrong-device.log" >&2
+    exit 1
+fi
 
 # A recognized model must still fail safely when recovery has not exposed system.
 set +e
@@ -69,6 +73,10 @@ TEST_DEVICE=a52sxq PATH="$TEST_DIR/bin:$PATH" sh "$UPDATE_BINARY" 3 1 "$TEST_DIR
 no_mapper_status=$?
 set -e
 test "$no_mapper_status" -ne 0
-grep -q 'system partition is not available' "$TEST_DIR/no-mapper.log"
+if ! grep -q 'system partition is not available' "$TEST_DIR/no-mapper.log"; then
+    echo "Installer exited $no_mapper_status without naming the missing partition:" >&2
+    cat "$TEST_DIR/no-mapper.log" >&2
+    exit 1
+fi
 
 echo "PASS: raw ZIP, sparse-to-raw conversion, wrong-profile skip, wrong-device rejection, and missing-partition fail-closed checks."
