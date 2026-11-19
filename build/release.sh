@@ -154,21 +154,36 @@ fi
 # mirror or the workflow artifact still carries the complete ZIP.
 ASSET_LINES=""
 ASSET_WARNINGS=""
+
+# GitHub's hard limit is 2 GiB per release asset (2147483648 bytes). Refuse
+# larger files up front instead of streaming gigabytes and failing at the end.
+GITHUB_ASSET_LIMIT=2147483648
+
 upload_asset() {
   local file="$1"
   [ -s "$file" ] || return 0
 
-  local name encoded response url
+  local name encoded response url size
   name="$(basename "$file")"
   encoded="$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$name")"
+  size="$(wc -c < "$file" | tr -d '[:space:]')"
 
+  if [ "$size" -ge "$GITHUB_ASSET_LIMIT" ]; then
+    echo "WARNING: ${name} ($(du -h "$file" | cut -f1)) exceeds GitHub's 2 GiB per-asset limit; not attaching it to the release." >&2
+    ASSET_WARNINGS="${ASSET_WARNINGS}
+- \`${name}\`: $(du -h "$file" | cut -f1), above GitHub's 2 GiB asset limit; download it from the mirror above."
+    return 0
+  fi
+
+  # --upload-file streams from disk; --data-binary would load the whole file
+  # into curl's memory and die on multi-gigabyte images.
   if response="$(curl --silent --show-error --fail-with-body \
       --request POST \
       --header "Authorization: Bearer ${TOKEN}" \
       --header "Content-Type: application/octet-stream" \
       --header "Accept: application/vnd.github+json" \
       --header "X-GitHub-Api-Version: 2022-11-28" \
-      --data-binary "@${file}" \
+      --upload-file "$file" \
       "https://uploads.github.com/repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?name=${encoded}")"; then
     url="$(printf '%s' "$response" | jq -er '.browser_download_url' 2>/dev/null || true)"
     echo "Attached release asset: ${name} -> ${url:-unknown}"
@@ -178,7 +193,7 @@ upload_asset() {
     echo "WARNING: GitHub refused the release asset ${name}; the GoFile mirror stays authoritative." >&2
     printf '%s\n' "$response" >&2 || true
     ASSET_WARNINGS="${ASSET_WARNINGS}
-- \`${name}\`: not attached to the release (size limit); use the GoFile mirror."
+- \`${name}\`: not attached to the release; use the mirror above."
   fi
 }
 
@@ -200,5 +215,5 @@ fi
 if [ -n "$GOFILE_LINK" ] || [ -n "$ASSET_LINES" ]; then
   echo "Package is downloadable from at least one mirror."
 else
-  echo "::warning title=No reachable download mirror::GoFile and GitHub release assets both refused the package; fetch it from the workflow artifacts."
+  echo "::warning title=No reachable download mirror::GoFile and GitHub release assets both refused the package; check the workflow run artifacts if the artifact quota allows."
 fi

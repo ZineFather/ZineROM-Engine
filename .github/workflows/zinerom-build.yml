@@ -433,11 +433,16 @@ jobs:
       - name: Run ZineROM patch modules
         run: |
           set -euo pipefail
-          modules="$(find ZineROM/patches -mindepth 2 -maxdepth 2 -type f -name '*.sh' 2>/dev/null | wc -l)"
-          if [ "$modules" -eq 0 ]; then
+          engine_modules="$(find ZineROM/patches -mindepth 2 -maxdepth 2 -type f -name '*.sh' 2>/dev/null | wc -l)"
+          target_modules=0
+          if [ -n "${TARGET_DIR:-}" ] && [ -d "$TARGET_DIR/patches" ]; then
+            target_modules="$(find "$TARGET_DIR/patches" -maxdepth 1 -type f -name '*.sh' 2>/dev/null | wc -l)"
+          fi
+          if [ "$engine_modules" -eq 0 ] && [ "$target_modules" -eq 0 ]; then
             echo "No standalone patch modules are defined yet; the engine functions above are the active patch set." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          echo "Patch modules: $engine_modules shared, $target_modules target-specific."
           ZINEROM_PATCH_LOG_DIR="$(pwd)/WORK/patch-logs" \
             bash ZineROM/patches/run.sh "$FIRM_DIR/$TARGET_DEVICE" "${TARGET_DIR:-}" | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -643,6 +648,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload ROM package artifact
+        id: upload-rom
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
@@ -654,6 +660,7 @@ jobs:
             ${{ env.ZIP_PATH }}.sha256
 
       - name: Upload recovery installer artifact
+        id: upload-installer
         if: env.INSTALLER_ZIP_PATH != ''
         continue-on-error: true
         uses: actions/upload-artifact@v4
@@ -664,6 +671,30 @@ jobs:
           path: |
             ${{ env.INSTALLER_ZIP_PATH }}
             ${{ env.INSTALLER_ZIP_PATH }}.sha256
+
+      - name: Report artifact availability
+        run: |
+          set -euo pipefail
+          # The upload actions are continue-on-error because the account's
+          # artifact storage quota is shared and frequently exhausted. Say so
+          # in plain words instead of hiding it behind a green step.
+          failed=""
+          if [ "${{ steps.upload-rom.outcome }}" != "success" ]; then
+            failed="ROM package"
+          fi
+          if [ "${{ steps.upload-installer.outcome }}" != "success" ] && [ "${{ steps.upload-installer.outcome }}" != "skipped" ]; then
+            failed="${failed:+$failed and }recovery installer"
+          fi
+          if [ -n "$failed" ]; then
+            {
+              printf '### Artifacts unavailable\n\n'
+              printf 'GitHub rejected the artifact upload for the %s (artifact storage quota).\n' "$failed"
+              printf 'The complete package is still on the GoFile mirror, and the release carries the SHA-256 sidecars.\n'
+            } >> "$GITHUB_STEP_SUMMARY"
+            printf '::warning title=Artifact quota::The %s could not be stored as a workflow artifact. Use the GoFile mirror from the release.\n' "$failed"
+          else
+            echo "Artifacts uploaded: ROM package and recovery installer." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Publish release and GoFile mirror
         env:
