@@ -116,7 +116,7 @@ jobs:
             [[ -z "$hit" ]] && continue
             case "$hit" in
               ./tools/migrate/*|./migration-verify.txt*) continue ;;
-              ./.github/workflows/zinerom-migrate.yml:*) continue ;;
+              ./.github/workflows/*) continue ;;
             esac
             echo "stale: $hit" | tee -a "$report"
             stale=1

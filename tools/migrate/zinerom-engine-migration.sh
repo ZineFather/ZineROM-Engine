@@ -289,13 +289,9 @@ sub_file tests/test_mtk_bluetooth.sh '$REPO_ROOT/scripts/' '$REPO_ROOT/ZineROM/e
 sub_file tests/test_mtk_bluetooth.sh '$ZINEROM_DIR/MTK_SPECIAL/' '$ZINEROM_DIR/patches/mtk/bt-apex/'
 
 # --- workflow
-WF=".github/workflows/ZineROMAurora.yml"
-sub_file "$WF" 'ZineROM/Devices"' 'target"'
-sub_file "$WF" 'ZineROM/Devices/${{ inputs.STOCK_DEVICE }}' 'PLACEHOLDER_DEVICE_DIR'
-sub_file "$WF" 'LOCAL_DEV_DIR="$(pwd)/PLACEHOLDER_DEVICE_DIR"' 'LOCAL_DEV_DIR="$(bash "$(pwd)/ZineROM/engine/target-dir.sh" "${{ inputs.STOCK_DEVICE }}")"'
-sub_file "$WF" '$(pwd)/bin/java/apktool.jar' '$(pwd)/ZineROM/tools/java/apktool.jar'
-sub_file "$WF" '"$(pwd)/scripts/' '"$(pwd)/ZineROM/engine/'
-sub_file "$WF" 'bash scripts/' 'bash ZineROM/engine/'
+# The build workflow is rewritten in a follow-up commit from an authenticated
+# client: GITHUB_TOKEN cannot push changes to .github/workflows/*, so the
+# migration commit must leave every workflow file untouched.
 
 # --- documentation
 sub_file README.md 'ZineROM/logo/' 'ZineROM/media/logo/'
