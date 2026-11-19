@@ -56,7 +56,45 @@ TARGET_FW_VERSION=
 
 Only change `TARGET_DEVICE` to the model in the tables. For a pinned release, fill `TARGET_FW_VERSION` with the exact firmware tuple for that same model and CSC. Do not use a model/page URL in `TARGET_DEVICE_FIRMWARE_URL`; that field is only for a direct HTTPS firmware-file URL when `FIRMWARE_SOURCE` is `SamFW Direct Link`.
 
+### How to Fill Workflow Inputs (Samloader Mode)
 
+1. **`TARGET_DEVICE`**: Enter the exact Samsung model code (e.g., `SM-A528B`, `SM-S911B`).
+2. **`FIRMWARE_SOURCE`**: Keep selected as `Samloader`.
+3. **`TARGET_DEVICE_CSC`**: Enter `INS` (or `THL` / `XXV`) to get native Call Recording.
+4. **`TARGET_DEVICE_FIRMWARE_URL`**: **LEAVE BLANK** (Only used when switching source to SamFW Direct Link).
+5. **`TARGET_FW_VERSION`**:
+   - **For One UI 6.1 or 7.0:** Paste the exact `PDA/CSC/PHONE` tuple from the table below.
+   - **For Latest (One UI 9.0):** **LEAVE BLANK** to auto-fetch the newest build.
+---
+
+## ZineROM Engine - Base Firmware Tuples (Call Recording Enabled CSCs)
+
+> **Usage in GitHub Actions Workflow:**
+> - **`TARGET_DEVICE`**: Model code below.
+> - **`TARGET_DEVICE_CSC`**: Use `INS` (India), `THL` (Thailand), or `XXV` (Vietnam) for native call recording.
+> - **`TARGET_FW_VERSION`**: Paste the exact `PDA/CSC/PHONE` tuple below to force a specific One UI version (leave blank for latest).
+
+| Device | One UI (Android) | `TARGET_DEVICE` | `TARGET_DEVICE_CSC` | `TARGET_FW_VERSION` (Exact Tuple) | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Galaxy A34 5G** | One UI 6.1 (A14) | `SM-A346E` | `INS` | `A346EXXS9CXK1/A346EOJM9CXK1/A346EXXS9CXK1` | Last One UI 6.1 build before A15 |
+| **Galaxy A34 5G** | One UI 9.0 (Latest) | `SM-A346E` | `INS` | *(Leave Blank)* | Pulls latest available on server |
+| **Galaxy A17 / A16** | One UI 9.0 (Latest) | `SM-A175F` / `SM-A165F` | `INS` | *(Leave Blank)* | Use `SM-A165F` if A17 isn't indexed yet |
+| **Galaxy A53 5G** | One UI 6.1 (A14) | `SM-A536E` | `INS` | `A536EXXSCEXK1/A536EOJMCEXK1/A536EXXSCEXK1` | Stable One UI 6.1 build |
+| **Galaxy A52s 5G** | One UI 6.1 (A14) | `SM-A528B` | `INS` | `A528BXXSAGXK2/A528BOJMAGXK2/A528BXXSAGXK2` | Final One UI 6.1 (can also leave blank) |
+| **Galaxy A73 5G** | One UI 6.1 (A14) | `SM-A736B` | `INS` | `A736BXXS9EXK2/A736BOJM9EXK2/A736BXXS9EXK2` | Final One UI 6.1 build |
+| **Galaxy S22** | One UI 6.1 (A14) | `SM-S901E` | `INS` | `S901EXXSCEXK1/S901EOJMCEXK1/S901EXXSCEXK1` | Snapdragon India/Global (`E` variant) |
+| **Galaxy S22** | One UI 7.0 (A15) | `SM-S901E` | `INS` | `S901EXXSDDYD1/S901EOJMDDYD1/S901EXXSDDYD1` | One UI 7.0 build |
+| **Galaxy S21** | One UI 6.1 (A14) | `SM-G991B` | `INS` | `G991BXXSDGXK1/G991BOJMDGXK1/G991BXXSDGXK1` | Exynos Global (`B` variant) |
+| **Galaxy S21** | One UI 7.0 (A15) | `SM-G991B` | `INS` | `G991BXXSEHYD1/G991BOJMEHYD1/G991BXXSEHYD1` | Final major One UI 7.0 build |
+| **Galaxy S21 FE** | One UI 6.1 (A14) | `SM-G990E` | `INS` | `G990EXXSBGXK1/G990EOJMBGXK1/G990EXXSBGXK1` | Use `SM-G990B2` if Snapdragon variant |
+| **Galaxy S21 FE** | One UI 7.0 (A15) | `SM-G990E` | `INS` | `G990EXXSCHYD1/G990EOJMCHYD1/G990EXXSCHYD1` | One UI 7.0 build |
+| **Galaxy S22 FE** | N/A | *N/A* | *N/A* | *Device never existed* | Samsung skipped S22 FE |
+| **Galaxy S23** | One UI 6.1 (A14) | `SM-S911B` | `INS` | `S911BXXS7CXK2/S911BOJM7CXK2/S911BXXS7CXK2` | One UI 6.1.1 / 6.1 build |
+| **Galaxy S23** | One UI 9.0 (Latest) | `SM-S911B` | `INS` | *(Leave Blank)* | Pulls latest One UI 8.5 / 9.0 on server |
+| **Galaxy S23 FE** | One UI 6.1 (A14) | `SM-S711B` | `INS` | `S711BXXS6DXK1/S711BOJM6DXK1/S711BXXS6DXK1` | One UI 6.1.1 / 6.1 build |
+| **Galaxy S23 FE** | One UI 9.0 (Latest) | `SM-S711B` | `INS` | *(Leave Blank)* | Pulls latest One UI 8.5 / 9.0 on server |
+| **Galaxy S23 Ultra** | One UI 6.1 (A14) | `SM-S918B` | `INS` | `S918BXXS7CXK2/S918BOJM7CXK2/S918BXXS7CXK2` | One UI 6.1.1 / 6.1 build |
+| **Galaxy S23 Ultra** | One UI 9.0 (Latest) | `SM-S918B` | `INS` | *(Leave Blank)* | Pulls latest One UI 8.5 / 9.0 on server |
 ---
 
 ## 📱 One UI Support
