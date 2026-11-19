@@ -1,32 +1,53 @@
-How to Flash Krypton ROM
+How to flash ZineROM
+====================
 
-Krypton uses tow/three main system images:
+ZineROM builds use two or three main system images:
 
-- "system.img"
-- "product.img"
-- "system_ext.img"(if included)
+  - "system.img"
+  - "product.img"
+  - "system_ext.img" (only when the target includes it)
 
-Using TWRP
+Option A - the ZineROM recovery installer (recommended)
+--------------------------------------------------------
 
-1. Boot into TWRP Recovery.
-2. Flash the following system images to their corresponding partitions:
-   - "system.img" → System
-   - "product.img" → Product
-   - "system_ext.img" → System Ext(if included)
-3. Flash your root package if required.
-4. Wipe Data/Cache if required by the ROM.
-5. Reboot to System.
+Every target gets its own installer: ZineROM_<Target>_V<version>_Recovery.zip.
+It only installs on the device it was built for.
 
-Using Fastboot / Fastbootd
+ 1. Copy the installer and its .sha256 file to the device.
+ 2. Verify the download:  sha256sum -c ZineROM_<Target>_V<version>_Recovery.zip.sha256
+ 3. Boot into TWRP recovery.
+ 4. Make a backup of System and Product first. The installer writes those two
+    partitions and nothing else.
+ 5. Flash the ZIP. The installer prints the target, verifies the model, the
+    active slot, every image checksum and the partition sizes, then writes and
+    reads back each partition to compare SHA-256.
+ 6. Format Data only when moving between different Android versions.
+ 7. Reboot to System.
 
-Boot into fastbootd and flash the images to their corresponding partitions:
+The installer stops before writing anything if the model, slot, an image or a
+partition size does not match, and it names the partition that failed.
 
-fastboot flash system system.img
-fastboot flash product product.img
-fastboot flash system_ext system_ext.img(if included)
+Option B - manual image flashing
+--------------------------------
 
-After flashing, reboot:
+Using TWRP:
 
-fastboot reboot
+ 1. Boot into TWRP Recovery.
+ 2. Flash each image to its partition:
+      - "system.img"     -> System
+      - "product.img"    -> Product
+      - "system_ext.img" -> System Ext (if included)
+ 3. Flash your root package if required.
+ 4. Wipe Data/Cache if required by the ROM.
+ 5. Reboot to System.
 
-«Note: Partition names and flashing requirements can vary between devices. Always follow the instructions provided for your specific Krypton build.»
+Using Fastboot / Fastbootd:
+
+  fastboot flash system system.img
+  fastboot flash product product.img
+  fastboot flash system_ext system_ext.img   (if included)
+  fastboot reboot
+
+Note: partition names and flashing requirements vary between devices. Follow
+the instructions for your specific ZineROM target. Boot, vendor, dtbo and
+vbmeta are not modified by the ZineROM installer.
