@@ -1,0 +1,671 @@
+name: ZineROM Engine build
+
+run-name: ZineROM V${{ inputs.ROM_VERSION }} · ${{ inputs.STOCK_DEVICE }} · ${{ inputs.TARGET_DEVICE }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      ROM_NAME:
+        description: "ROM name (the ZineROM Engine only ships ZineROM)"
+        required: true
+        type: choice
+        options:
+          - ZineROM
+        default: "ZineROM"
+
+      ROM_VERSION:
+        description: "ROM version used in the on-device build ID, ZIP filename, and release"
+        required: true
+        type: string
+        default: "3.3.5"
+
+      STOCK_DEVICE:
+        description: "Target profile from target/ (short name such as A52s, A15, or a profile id such as SM-A155F)"
+        required: true
+        type: choice
+        options:
+          - A05s
+          - A05
+          - A06-5G
+          - A06
+          - A12s
+          - A13-85
+          - A137F
+          - A13
+          - A14-5G
+          - A15-5G
+          - A15
+          - A16
+          - A17-5G
+          - A17
+          - A22-5G
+          - A22M
+          - A22
+          - A23-5G
+          - A23
+          - A24
+          - A25-5G
+          - A26-5G
+          - A31
+          - A32
+          - A33
+          - A34
+          - A35
+          - A36
+          - A41
+          - A42-5G
+          - A51
+          - A52s
+          - A52
+          - A53-5G
+          - A54-5G
+          - A55-5G
+          - A71
+          - A72
+          - A73-5G
+          - F22
+          - F34-5G
+          - M13-5G
+          - M14-5G
+          - M15-5G
+          - M16-5G
+          - M17-5G
+          - M21
+          - M22
+          - M32
+          - M34-5G
+          - M35-5G
+          - M36-5G
+          - M55-5G
+          - M55s
+          - M56-5G
+          - S20FE-5G
+          - S20FE-SD
+          - S20FE
+          - S21FE
+          - S22E
+          - S22
+          - S23
+          - TabA9Plus
+          - TabS6Lite
+          - None
+        default: "A52s"
+
+      USE_UI_8_TETHERING_APEX:
+        description: "Set True if your kernel BPF version is 5.4 (lower than 5.10)"
+        required: true
+        type: boolean
+        default: true
+
+      TARGET_DEVICE:
+        description: "Target device model (Base) (e.g. SM-A528B, SM-S911B, or type any new device)"
+        required: true
+        type: string
+        default: "SM-A528B"
+
+      FIRMWARE_SOURCE:
+        description: "Choose how to obtain the base firmware."
+        required: true
+        type: choice
+        options:
+          - Samloader
+          - SamFW Direct Link
+        default: Samloader
+
+      TARGET_DEVICE_CSC:
+        description: "Samloader mode only: enter the base device's three-character Samsung CSC/region code."
+        required: false
+        type: string
+        default: ""
+
+      TARGET_DEVICE_FIRMWARE_URL:
+        description: "SamFW Direct Link mode only: paste the direct HTTPS firmware-file URL, not the SamFW model/page URL."
+        required: false
+        type: string
+        default: ""
+
+      TARGET_FW_VERSION:
+        description: "Samloader mode: exact firmware version tuple (optional). SamFW mode: optional release label metadata only."
+        required: false
+        type: string
+        default: ""
+
+      BUILD_DSU_SINGLE_IMG:
+        description: "Build Single System Image for DSU Sideloader"
+        required: true
+        type: boolean
+        default: false
+
+      OUTPUT_FILESYSTEM:
+        description: "Output filesystem type"
+        required: true
+        type: choice
+        options:
+          - erofs
+          - ext4
+          - f2fs
+        default: "erofs"
+
+      COMPRESS_IMG_TO_XZ:
+        description: "Compress images to .xz format (the recovery installer is always built from raw images first)"
+        required: true
+        type: boolean
+        default: false
+
+      BUILD_RECOVERY_INSTALLER:
+        description: "Build the device-gated recovery installer ZIP for the selected target"
+        required: true
+        type: boolean
+        default: true
+
+      DEBLOAT_ROM:
+        description: "Debloat downloaded ROM"
+        required: true
+        type: boolean
+        default: true
+
+      ADD_CHINA_SMART_MANAGER:
+        description: "Add China Smart Manager"
+        required: true
+        type: boolean
+        default: true
+
+      ADD_SAMSUNG_FLAGSHIP_APPS:
+        description: "Add Samsung Flagship Apps"
+        required: true
+        type: boolean
+        default: true
+
+      ADD_CUSTOM_FEATURES:
+        description: "Add Samsung Custom Features"
+        required: true
+        type: boolean
+        default: true
+
+      ADD_ZINEROM_INFO_APP:
+        description: "Preinstall the ZineROM Info app"
+        required: true
+        type: boolean
+        default: true
+
+      ADD_ZINDEX_APP:
+        description: "Preinstall ZinDeX (grants WRITE_SECURE_SETTINGS as a privileged app)"
+        required: true
+        type: boolean
+        default: false
+
+      PATCH_FLAG_SECURE:
+        description: "Bypass screenshot and screen record detection"
+        required: true
+        type: boolean
+        default: true
+
+      PATCH_SECURE_FOLDER:
+        description: "Patch Samsung Secure Folder"
+        required: true
+        type: boolean
+        default: true
+
+      PATCH_BLUETOOTH_LIBRARY:
+        description: "Patch Bluetooth library"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: zinerom-build-${{ inputs.STOCK_DEVICE }}-${{ inputs.TARGET_DEVICE }}-${{ inputs.ROM_VERSION }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build ZineROM V${{ inputs.ROM_VERSION }} for ${{ inputs.STOCK_DEVICE }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set variables
+        env:
+          TARGET_DEVICE_FIRMWARE_URL: ${{ inputs.TARGET_DEVICE_FIRMWARE_URL }}
+        run: |
+          set -euo pipefail
+          if [[ "$TARGET_DEVICE_FIRMWARE_URL" == *$'\n'* || "$TARGET_DEVICE_FIRMWARE_URL" == *$'\r'* ]]; then
+            echo "Firmware URL contains an invalid line break." >&2
+            exit 1
+          fi
+          {
+            echo "FIRM_DIR=$(pwd)/FW"
+            echo "OUT_DIR=$(pwd)/OUT"
+            echo "WORK_DIR=$(pwd)/WORK"
+            echo "DEVICES_DIR=$(pwd)/target"
+            echo "APKTOOL=$(pwd)/ZineROM/tools/java/apktool.jar"
+            echo "VNDKS_COLLECTION=$(pwd)/ZineROM/vndks"
+            echo "ROM_NAME=${{ inputs.ROM_NAME }}"
+            echo "ROM_VERSION=${{ inputs.ROM_VERSION }}"
+            echo "STOCK_DEVICE=${{ inputs.STOCK_DEVICE }}"
+            echo "TARGET_DEVICE=${{ inputs.TARGET_DEVICE }}"
+            echo "TARGET_DEVICE_CSC=${{ inputs.TARGET_DEVICE_CSC }}"
+            echo "FIRMWARE_SOURCE=${{ inputs.FIRMWARE_SOURCE }}"
+            echo "TARGET_FW_VERSION=${{ inputs.TARGET_FW_VERSION }}"
+            echo "BUILD_DSU_SINGLE_IMG=${{ inputs.BUILD_DSU_SINGLE_IMG }}"
+            echo "DEBLOAT_ROM=${{ inputs.DEBLOAT_ROM }}"
+            echo "USE_UI_8_TETHERING_APEX=${{ inputs.USE_UI_8_TETHERING_APEX }}"
+            echo "ADD_CHINA_SMART_MANAGER=${{ inputs.ADD_CHINA_SMART_MANAGER }}"
+            echo "ADD_SAMSUNG_FLAGSHIP_APPS=${{ inputs.ADD_SAMSUNG_FLAGSHIP_APPS }}"
+            echo "ADD_CUSTOM_FEATURES=${{ inputs.ADD_CUSTOM_FEATURES }}"
+            echo "ADD_ZINEROM_INFO_APP=${{ inputs.ADD_ZINEROM_INFO_APP }}"
+            echo "ADD_ZINDEX_APP=${{ inputs.ADD_ZINDEX_APP }}"
+            echo "PATCH_FLAG_SECURE=${{ inputs.PATCH_FLAG_SECURE }}"
+            echo "PATCH_SECURE_FOLDER=${{ inputs.PATCH_SECURE_FOLDER }}"
+            echo "PATCH_BLUETOOTH_LIBRARY=${{ inputs.PATCH_BLUETOOTH_LIBRARY }}"
+            echo "OUTPUT_FILESYSTEM=${{ inputs.OUTPUT_FILESYSTEM }}"
+            echo "COMPRESS_IMG_TO_XZ=${{ inputs.COMPRESS_IMG_TO_XZ }}"
+            echo "BUILD_RECOVERY_INSTALLER=${{ inputs.BUILD_RECOVERY_INSTALLER }}"
+          } | tee -a "$GITHUB_ENV"
+          printf 'TARGET_DEVICE_FIRMWARE_URL=%s\n' "$TARGET_DEVICE_FIRMWARE_URL" >> "$GITHUB_ENV"
+
+      - name: Resolve target - ${{ inputs.STOCK_DEVICE }}
+        run: |
+          set -euo pipefail
+          if [ "$STOCK_DEVICE" = "None" ]; then
+            echo "TARGET_DIR=" | tee -a "$GITHUB_ENV"
+            echo "TARGET_NAME=Generic" | tee -a "$GITHUB_ENV"
+            echo "TARGET_MODEL=$TARGET_DEVICE" | tee -a "$GITHUB_ENV"
+            echo "TARGET_CHIPSET=Unknown" | tee -a "$GITHUB_ENV"
+            echo "No target profile selected; building the base firmware unchanged apart from the engine patches."
+            exit 0
+          fi
+
+          TARGET_DIR="$(bash ZineROM/engine/target-dir.sh "$STOCK_DEVICE")" || {
+            echo "::error::Target '$STOCK_DEVICE' is neither a folder in target/ nor a registered profile in ZineROM/configs/targets.conf."
+            exit 1
+          }
+          TARGET_NAME="$(sed -n 's/^TARGET_NAME=//p' "$TARGET_DIR/config" | head -n 1 | tr -d '\r')"
+          TARGET_MODEL="$(sed -n 's/^TARGET_MODEL=//p' "$TARGET_DIR/config" | head -n 1 | tr -d '\r')"
+          TARGET_CHIPSET="$(sed -n 's/^STOCK_DEVICE_CHIPSET=//p' "$TARGET_DIR/config" | head -n 1 | tr -d '\r')"
+          TARGET_NAME="${TARGET_NAME:-$(basename "$TARGET_DIR")}"
+          TARGET_MODEL="${TARGET_MODEL:-$TARGET_DEVICE}"
+          TARGET_CHIPSET="${TARGET_CHIPSET:-Unknown}"
+
+          {
+            echo "TARGET_DIR=$TARGET_DIR"
+            echo "TARGET_NAME=$TARGET_NAME"
+            echo "TARGET_MODEL=$TARGET_MODEL"
+            echo "TARGET_CHIPSET=$TARGET_CHIPSET"
+          } | tee -a "$GITHUB_ENV"
+
+          {
+            echo "### Target resolution"
+            echo ""
+            echo "- Requested profile: \`$STOCK_DEVICE\`"
+            echo "- Target folder: \`$TARGET_DIR\`"
+            echo "- Target name: \`$TARGET_NAME\`"
+            echo "- Reported model: \`$TARGET_MODEL\`"
+            echo "- Chipset family: \`$TARGET_CHIPSET\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Validate STOCK_DEVICE - ${{ inputs.STOCK_DEVICE }}
+        run: |
+          set -euo pipefail
+          if [ "$STOCK_DEVICE" = "None" ]; then
+            echo "ℹ️ STOCK_DEVICE is set to None."
+            exit 0
+          fi
+
+          REPO="zinerom48-tech/QuantumROM"
+          BRANCH="Devices"
+          LOCAL_DEV_DIR="${TARGET_DIR:?target directory was not resolved}"
+
+          source "$(pwd)/ZineROM/engine/git_utils.sh"
+
+          if [ -d "$LOCAL_DEV_DIR" ] && [ -f "$LOCAL_DEV_DIR/config" ] && [ -f "$LOCAL_DEV_DIR/floating_feature.xml" ] && [ -d "$LOCAL_DEV_DIR/Stock" ]; then
+            echo "✅ Found complete device payload locally in $LOCAL_DEV_DIR"
+          else
+            echo "⚠️ Device payload for '$STOCK_DEVICE' is incomplete in $LOCAL_DEV_DIR. Checking $REPO@$BRANCH..."
+            if ! curl -fsSL -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/$REPO/contents/$STOCK_DEVICE?ref=$BRANCH" >/dev/null; then
+              echo "❌ Unsupported: '$STOCK_DEVICE' is not in $REPO/$BRANCH and has no complete local payload."
+              exit 1
+            fi
+            echo "✅ Downloading '$STOCK_DEVICE' payload into $LOCAL_DEV_DIR"
+            GIT_SPARSE_DOWNLOAD "$REPO" "$BRANCH" "$STOCK_DEVICE" "$LOCAL_DEV_DIR"
+          fi
+
+      - name: Check disk space
+        id: disk
+        run: |
+          FREE_GB=$(df -BG "$GITHUB_WORKSPACE" | awk 'NR==2 {gsub("G","",$4); print $4}')
+          echo "Free space: ${FREE_GB} GB"
+          echo "enough=$([ "$FREE_GB" -ge 50 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Remove unnecessary files
+        if: steps.disk.outputs.enough == 'false'
+        uses: rokibhasansagar/slimhub_actions@v25.42.5
+
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full lz4 liblz4-1 liblz4-dev libzstd1 libzstd-dev build-essential \
+              android-sdk-libsparse-utils f2fs-tools fuse2fs fuse e2fsprogs python3 python3-pip zipalign \
+              zip unzip openjdk-21-jdk jq perl xxd kmod erofs-utils curl wget
+          sudo modprobe f2fs || true
+          mkdir -p FW WORK OUT
+
+      - name: Set up loop devices
+        run: |
+          sudo modprobe loop || true
+          for i in {0..15}; do
+            sudo mknod -m 0660 /dev/loop$i b 7 $i 2>/dev/null || true
+          done
+
+      - name: Engine self-checks
+        run: |
+          set -euo pipefail
+          bash tests/test_target_registry.sh
+          bash tests/test_boot_animations.sh
+          bash tests/test_a52s_installer.sh
+          bash tests/test_installer_safety.sh
+          bash tests/test_optional_apps.sh
+          bash tests/test_firmware_source.sh
+          bash tests/test_mtk_bluetooth.sh
+          bash tests/test_android17_app_gate.sh
+
+      - name: Download firmware ▶️ ${{ inputs.TARGET_DEVICE }}
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          DOWNLOAD_FIRMWARE "$TARGET_DEVICE" "$TARGET_DEVICE_CSC" "$FIRM_DIR" "$TARGET_FW_VERSION" "$FIRMWARE_SOURCE" "$TARGET_DEVICE_FIRMWARE_URL"
+
+      - name: Extract firmware
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          EXTRACT_FIRMWARE "$FIRM_DIR/$TARGET_DEVICE"
+
+      - name: Extract super.img
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          EXTRACT_SUPER_IMG "$FIRM_DIR/$TARGET_DEVICE"
+
+      - name: Extract firmware img
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          EXTRACT_FIRMWARE_IMG "$FIRM_DIR/$TARGET_DEVICE" "all"
+
+      - name: Install optional ZineROM apps
+        run: |
+          set -euo pipefail
+          bash ZineROM/engine/install_optional_apps.sh "$FIRM_DIR/$TARGET_DEVICE" "$ADD_ZINEROM_INFO_APP" "$ADD_ZINDEX_APP" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Decode odm, omc
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          DECODE_OMC "$FIRM_DIR/$TARGET_DEVICE" "$OUT_DIR"
+
+      - name: Debloat ROM - ${{ inputs.DEBLOAT_ROM }}
+        run: |
+          source "$(pwd)/ZineROM/engine/debloat.sh"
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          if [ "$DEBLOAT_ROM" = "true" ] || [ "$DEBLOAT_ROM" = "True" ]; then
+              DEBLOAT "$FIRM_DIR/$TARGET_DEVICE"
+          fi
+
+      - name: Apply target configuration and boot animations
+        run: |
+          set -euo pipefail
+          source "$(pwd)/ZineROM/engine/debloat.sh"
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+
+          if [ "$STOCK_DEVICE" != "None" ]; then
+              APPLY_STOCK_CONFIG "$STOCK_DEVICE" "$FIRM_DIR/$TARGET_DEVICE"
+              DECOMPILE "$APKTOOL" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework/ssrm.jar" "$WORK_DIR"
+              PATCH_SSRM "$WORK_DIR/ssrm"
+              RECOMPILE "$APKTOOL" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework" "$WORK_DIR/ssrm" "$WORK_DIR"
+              mv -f "$WORK_DIR/ssrm.jar" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework/"
+          fi
+
+      - name: Run ZineROM patch modules
+        run: |
+          set -euo pipefail
+          modules="$(find ZineROM/patches -mindepth 2 -maxdepth 2 -type f -name '*.sh' 2>/dev/null | wc -l)"
+          if [ "$modules" -eq 0 ]; then
+            echo "No standalone patch modules are defined yet; the engine functions above are the active patch set." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          ZINEROM_PATCH_LOG_DIR="$(pwd)/WORK/patch-logs" \
+            bash ZineROM/patches/run.sh "$FIRM_DIR/$TARGET_DEVICE" "${TARGET_DIR:-}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Add China Smart Manager - ${{ inputs.ADD_CHINA_SMART_MANAGER }}
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          if [ "$ADD_CHINA_SMART_MANAGER" = "true" ] || [ "$ADD_CHINA_SMART_MANAGER" = "True" ]; then
+              ADD_CHINA_SMART_MANAGER "$FIRM_DIR/$TARGET_DEVICE"
+          fi
+
+      - name: Add Samsung flagship apps - ${{ inputs.ADD_SAMSUNG_FLAGSHIP_APPS }}
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          if [ "$ADD_SAMSUNG_FLAGSHIP_APPS" = "true" ] || [ "$ADD_SAMSUNG_FLAGSHIP_APPS" = "True" ]; then
+              ADD_SAMSUNG_FLAGSHIP_APPS "$FIRM_DIR/$TARGET_DEVICE"
+          fi
+
+      - name: Add custom features - ${{ inputs.ADD_CUSTOM_FEATURES }}
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          if [ "$ADD_CUSTOM_FEATURES" = "true" ] || [ "$ADD_CUSTOM_FEATURES" = "True" ]; then
+              APPLY_CUSTOM_FEATURES "$FIRM_DIR/$TARGET_DEVICE"
+          fi
+
+      - name: Patch flag secure and secure folder - ${{ inputs.PATCH_FLAG_SECURE }} - ${{ inputs.PATCH_SECURE_FOLDER }}
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          if [ "$PATCH_FLAG_SECURE" = "true" ] || [ "$PATCH_FLAG_SECURE" = "True" ] || [ "$PATCH_SECURE_FOLDER" = "true" ] || [ "$PATCH_SECURE_FOLDER" = "True" ]; then
+              INSTALL_FRAMEWORK "$APKTOOL" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework/framework-res.apk"
+              DECOMPILE "$APKTOOL" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework/services.jar" "$WORK_DIR"
+          fi
+          if [ "$PATCH_FLAG_SECURE" = "true" ] || [ "$PATCH_FLAG_SECURE" = "True" ]; then
+              PATCH_FLAG_SECURE "$FIRM_DIR/$TARGET_DEVICE" "$WORK_DIR/services"
+          fi
+          if [ "$PATCH_SECURE_FOLDER" = "true" ] || [ "$PATCH_SECURE_FOLDER" = "True" ]; then
+              PATCH_SECURE_FOLDER "$FIRM_DIR/$TARGET_DEVICE" "$WORK_DIR/services"
+          fi
+          if [ -f "$WORK_DIR/services.jar" ]; then
+              mv -f "$WORK_DIR/services.jar" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework/"
+              echo "✅ services.jar moved to rom."
+          fi
+
+      - name: Patch Bluetooth library - ${{ inputs.PATCH_BLUETOOTH_LIBRARY }}
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          if [ "$PATCH_BLUETOOTH_LIBRARY" = "true" ] || [ "$PATCH_BLUETOOTH_LIBRARY" = "True" ]; then
+              PATCH_BT_LIB "$FIRM_DIR/$TARGET_DEVICE" "$WORK_DIR"
+          fi
+
+      - name: Apply remaining features and patches
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          trap 'echo "ERROR: line=${LINENO} file=${BASH_SOURCE[0]} command=${BASH_COMMAND}"; echo "FUNCNAME: ${FUNCNAME[*]}"' ERR
+          PS4='+ ${BASH_SOURCE}:${LINENO}: '
+          set -x
+          PATCH_SELINUX "$FIRM_DIR/$TARGET_DEVICE"
+          DISABLE_SECURITY "$FIRM_DIR/$TARGET_DEVICE"
+          set +x
+
+      - name: Apply ROM build ID and verify target overlay
+        run: |
+          set -euo pipefail
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+
+          case "$ROM_NAME" in
+            ZineROM) ;;
+            *) echo "Unsupported ROM_NAME: $ROM_NAME" >&2; exit 1 ;;
+          esac
+          if [[ ! "$ROM_VERSION" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$ ]]; then
+            echo "Invalid ROM_VERSION; use letters, numbers, dot, underscore, or hyphen." >&2
+            exit 1
+          fi
+
+          PORTED_DEVICE_MODEL="$TARGET_MODEL"
+          printf 'PORTED_DEVICE_MODEL=%s\n' "$PORTED_DEVICE_MODEL" >> "$GITHUB_ENV"
+
+          SET_ROM_BUILD_ID "$FIRM_DIR/$TARGET_DEVICE"
+          echo "Applied on-device build ID: $CUSTOM_BUILD_ID"
+
+          # Legacy camera compatibility overrides; these do not change actual Knox/bootloader state.
+          BUILD_PROP "$FIRM_DIR/$TARGET_DEVICE" system ro.boot.flash.locked 1
+          BUILD_PROP "$FIRM_DIR/$TARGET_DEVICE" system ro.boot.verifiedbootstate green
+          grep -Fqx 'ro.boot.flash.locked=1' "$FIRM_DIR/$TARGET_DEVICE/system/system/build.prop"
+          grep -Fqx 'ro.boot.verifiedbootstate=green' "$FIRM_DIR/$TARGET_DEVICE/system/system/build.prop"
+          echo "Verified camera compatibility properties in system build.prop."
+
+          ANDROID_VERSION="$(GET_PROP "$FIRM_DIR/$TARGET_DEVICE" system ro.system.build.version.release)"
+          if [ -z "$ANDROID_VERSION" ]; then
+            ANDROID_VERSION="$(GET_PROP "$FIRM_DIR/$TARGET_DEVICE" system ro.build.version.release)"
+          fi
+          ONE_UI_VERSION="$(GET_PROP "$FIRM_DIR/$TARGET_DEVICE" system ro.build.version.oneui)"
+          CPU_ABILIST="$(GET_PROP "$FIRM_DIR/$TARGET_DEVICE" system ro.system.product.cpu.abilist)"
+          if [ -z "$CPU_ABILIST" ]; then
+            CPU_ABILIST="$(GET_PROP "$FIRM_DIR/$TARGET_DEVICE" product ro.product.cpu.abilist)"
+          fi
+
+          if [ "$ROM_NAME" = "ZineROM" ] && [ "$ROM_VERSION" = "3.3.5" ]; then
+            if [ "$TARGET_DEVICE" != "SM-S711B" ]; then
+              echo "ZineROM 3.3.5 is restricted to the Galaxy S23 FE donor (SM-S711B)." >&2
+              exit 1
+            fi
+            if [ "$ANDROID_VERSION" != "17" ] || [ "$ONE_UI_VERSION" != "90000" ]; then
+              echo "Refusing to label this build One UI 9: expected Android 17 and ro.build.version.oneui=90000; got Android '${ANDROID_VERSION:-Unknown}', One UI '${ONE_UI_VERSION:-Unknown}'." >&2
+              exit 1
+            fi
+            echo "Verified donor metadata: Galaxy S23 FE, Android 17, One UI 9 (90000)."
+          fi
+
+          {
+            printf 'ANDROID_VERSION=%s\n' "${ANDROID_VERSION:-Unknown}"
+            printf 'ONE_UI_VERSION=%s\n' "${ONE_UI_VERSION:-Unknown}"
+            printf 'CPU_ABILIST=%s\n' "${CPU_ABILIST:-Unknown}"
+          } >> "$GITHUB_ENV"
+
+          if [ "$STOCK_DEVICE" != "None" ]; then
+            for camera_file in camera-feature.xml aremoji-feature.xml; do
+              STOCK_CAMERA="$TARGET_DIR/Stock/system/system/cameradata/$camera_file"
+              BUILT_CAMERA="$FIRM_DIR/$TARGET_DEVICE/system/system/cameradata/$camera_file"
+              if [ ! -f "$STOCK_CAMERA" ]; then
+                continue
+              fi
+              if ! cmp -s "$STOCK_CAMERA" "$BUILT_CAMERA"; then
+                echo "Target camera profile was not applied: $camera_file differs or is missing." >&2
+                exit 1
+              fi
+            done
+            echo "Verified the target camera profile files are present in the image input."
+          fi
+
+          {
+            printf '## Build selection\n\n'
+            printf -- '- Engine: `ZineROM Engine`\n'
+            printf -- '- ROM: `%s`\n' "$ROM_NAME"
+            printf -- '- ROM version: `%s`\n' "$ROM_VERSION"
+            printf -- '- On-device build ID: `%s`\n' "$CUSTOM_BUILD_ID"
+            printf -- '- Ported device model: `%s`\n' "$PORTED_DEVICE_MODEL"
+            printf -- '- Target: `%s` (`%s`)\n' "${TARGET_NAME:-Generic}" "${TARGET_DIR:-none}"
+            printf -- '- Requested profile: `%s`\n' "$STOCK_DEVICE"
+            printf -- '- Base firmware device: `%s`\n' "$TARGET_DEVICE"
+            printf -- '- Chipset family: `%s`\n' "${TARGET_CHIPSET:-Unknown}"
+            printf -- '- Android version: `%s`\n' "${ANDROID_VERSION:-Unknown}"
+            printf -- '- One UI version: `%s`\n' "${ONE_UI_VERSION:-Unknown}"
+            printf -- '- CPU ABI list: `%s`\n' "${CPU_ABILIST:-Unknown}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build images - ${{ inputs.OUTPUT_FILESYSTEM }}
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          BUILD_IMG "$FIRM_DIR/$TARGET_DEVICE" "all" "$OUTPUT_FILESYSTEM" "$OUT_DIR"
+
+      - name: Package recovery installer - ${{ inputs.BUILD_RECOVERY_INSTALLER }}
+        run: |
+          set -euo pipefail
+          if [ "$BUILD_RECOVERY_INSTALLER" != "true" ] && [ "$BUILD_RECOVERY_INSTALLER" != "True" ]; then
+            echo "Recovery installer disabled by workflow option." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$STOCK_DEVICE" = "None" ]; then
+            echo "No target selected, so no device-gated installer is produced." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          INSTALLER_ZIP_PATH="$WORK_DIR/ZineROM_${TARGET_NAME}_V${ROM_VERSION}_Recovery.zip"
+          bash ZineROM/engine/package_installer.sh "$TARGET_DIR" "$OUT_DIR" "$INSTALLER_ZIP_PATH"
+          echo "INSTALLER_ZIP_PATH=$INSTALLER_ZIP_PATH" >> "$GITHUB_ENV"
+          {
+            printf '### Recovery installer\n\n'
+            printf -- '- File: `%s`\n' "$(basename "$INSTALLER_ZIP_PATH")"
+            printf -- '- Target: `%s` (`%s`)\n' "$TARGET_NAME" "$TARGET_MODEL"
+            printf -- '- SHA-256: `%s`\n' "$(awk '{print $1}' "${INSTALLER_ZIP_PATH}.sha256")"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Compress images and create ROM ZIP - ${{ inputs.COMPRESS_IMG_TO_XZ }}
+        run: |
+          set -euo pipefail
+          echo "BUILD_TIME=$(TZ='Egypt' date '+%Y-%m-%d %I:%M:%S %p')" >> "$GITHUB_ENV"
+          ZIP_NAME="ZineROM_${TARGET_NAME}_V${ROM_VERSION}.zip"
+          ZIP_PATH="$OUT_DIR/$ZIP_NAME"
+
+          if [ "$COMPRESS_IMG_TO_XZ" = "true" ] || [ "$COMPRESS_IMG_TO_XZ" = "True" ]; then
+              echo "Compressing all .img files to .xz (level 9)..."
+              for img in "$OUT_DIR"/*.img; do
+                  [ -f "$img" ] || continue
+                  echo "Compressing $img"
+                  xz -9 -T0 "$img"
+              done
+          fi
+
+          echo "Creating zip: $ZIP_NAME"
+          7z a -tzip "$ZIP_PATH" "$OUT_DIR"/* -mx=5
+
+          sha256sum "$ZIP_PATH" > "${ZIP_PATH}.sha256"
+          {
+            echo "ZIP_PATH=$ZIP_PATH"
+            echo "ZIP_SHA256=$(awk '{print $1}' "${ZIP_PATH}.sha256")"
+          } >> "$GITHUB_ENV"
+
+          {
+            printf '### ROM package\n\n'
+            printf -- '- File: `%s`\n' "$ZIP_NAME"
+            printf -- '- Size: `%s`\n' "$(du -h "$ZIP_PATH" | cut -f1)"
+            printf -- '- SHA-256: `%s`\n' "$(awk '{print $1}' "${ZIP_PATH}.sha256")"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload ROM package artifact
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZineROM_${{ env.TARGET_NAME }}_V${{ inputs.ROM_VERSION }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            ${{ env.ZIP_PATH }}
+            ${{ env.ZIP_PATH }}.sha256
+
+      - name: Upload recovery installer artifact
+        if: env.INSTALLER_ZIP_PATH != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZineROM_${{ env.TARGET_NAME }}_V${{ inputs.ROM_VERSION }}_Recovery
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            ${{ env.INSTALLER_ZIP_PATH }}
+            ${{ env.INSTALLER_ZIP_PATH }}.sha256
+
+      - name: Publish release and GoFile mirror
+        env:
+          GIT_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash build/release.sh | tee -a "$GITHUB_STEP_SUMMARY"

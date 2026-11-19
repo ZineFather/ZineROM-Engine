@@ -33,13 +33,19 @@ source "$(pwd)/ZineROM/engine/debloat.sh"
 source "$(pwd)/ZineROM/engine/git_utils.sh"
 source "$(pwd)/ZineROM/engine/ZineROM.sh"
 
-# فحص الدعم محلياً لتفادي خطأ 404
+if [ "$ROM_NAME" != "ZineROM" ]; then
+    echo "❌ Unsupported ROM_NAME: $ROM_NAME (the ZineROM Engine only builds ZineROM)"
+    exit 1
+fi
+
+# Resolve the short target folder or profile id against target/ and the registry.
+RESOLVED_TARGET_DIR=""
 if [ "$STOCK_DEVICE" != "None" ]; then
-    if [ ! -d "$DEVICES_DIR/$STOCK_DEVICE" ]; then
-        echo "❌ Unsupported: Device '$STOCK_DEVICE' not found in $DEVICES_DIR"
+    if ! RESOLVED_TARGET_DIR="$(RESOLVE_TARGET_DIR "$STOCK_DEVICE")"; then
+        echo "❌ Unsupported: '$STOCK_DEVICE' is not a folder in $DEVICES_DIR nor a registered profile in ZineROM/configs/targets.conf"
         exit 1
     fi
-    echo "✅ Device supported locally: $STOCK_DEVICE"
+    echo "✅ Device supported: $STOCK_DEVICE -> $RESOLVED_TARGET_DIR"
 else
     echo "ℹ️ STOCK_DEVICE is set to None."
 fi
