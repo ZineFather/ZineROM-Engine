@@ -126,10 +126,13 @@ the images and produces:
 | ROM package | `ZineROM_<Target>_V<version>.zip` + `.sha256` |
 | Recovery installer | `ZineROM_<Target>_V<version>_Recovery.zip` + `.sha256` |
 
-One complete package per device is produced; the final ZIP is never split. The
-workflow attaches both files to a GitHub release and mirrors them on GoFile.
-Artifacts are additionally uploaded when the repository's artifact quota allows
-it (`continue-on-error`, so an exhausted quota never fails a build).
+One complete package per device is produced; the final ZIP is never split. Both
+files are mirrored on GoFile, and the release always carries their `.sha256`
+sidecars. GitHub refuses release assets above 2 GiB, so a package that large is
+listed in the release body as a mirror-only download instead of failing the
+build. Workflow artifacts are uploaded too, but the account's artifact storage
+quota is shared and frequently exhausted; when that happens the run adds an
+explicit warning instead of failing or pretending the upload worked.
 
 ---
 
@@ -150,6 +153,11 @@ The recovery side (`ZineROM/engine/installer/update-binary`):
 4. unmounts the target filesystems;
 5. streams each image straight from the ZIP into its partition (no `/tmp` staging, so a 6 GB image cannot exhaust tmpfs);
 6. reads the partition back, compares SHA-256, and names the failing partition on error.
+
+Progress lines are printed to the recovery UI and written to
+`/tmp/zinerom-install.log`; the same log is mirrored to the first writable
+persistent path (`/sdcard`, `/data/media/0`, `/cache`) so it survives a reboot
+and can be sent in a bug report.
 
 It never writes boot, vendor, dtbo or vbmeta. `tests/test_installer_safety.sh`
 runs the unmodified installer against simulated partitions and proves the happy
