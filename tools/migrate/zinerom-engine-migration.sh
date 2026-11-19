@@ -246,8 +246,11 @@ chmod +x ZineROM/engine/target-dir.sh
 sub_file() {
     local file="$1" old="$2" new="$3"
     [[ -f "$file" ]] || { echo "missing file for rewrite: $file" >&2; exit 1; }
-    OLD="$old" NEW="$new" perl -0pi -e 'my $o = $ENV{OLD}; my $n = $ENV{NEW}; my $c = s/\Q$o\E/$n/g; exit($c ? 0 : 3)' "$file" \
-        || { echo "rewrite miss: '$old' not found in $file" >&2; exit 1; }
+    if ! grep -qF -- "$old" "$file"; then
+        echo "rewrite miss: '$old' not found in $file" >&2
+        exit 1
+    fi
+    OLD="$old" NEW="$new" perl -0pi -e 'my $o = $ENV{OLD}; my $n = $ENV{NEW}; s/\Q$o\E/$n/g' "$file"
 }
 
 # --- build entrypoint
@@ -336,6 +339,14 @@ FN
 
 insert_after() { # file anchor textfile
     local file="$1" anchor="$2" textfile="$3"
+    local matches
+    matches="$(grep -cF -- "$anchor" "$file" || true)"
+    echo "insert_after: $file <- '$anchor' ($matches match(es), $(wc -l < "$file") lines)"
+    if [[ "$matches" -eq 0 ]]; then
+        echo "insert miss: '$anchor' not found in $file" >&2
+        grep -n 'chmod +x' "$file" >&2 || true
+        exit 1
+    fi
     awk -v anchor="$anchor" -v tf="$textfile" '
         { print }
         !done && index($0, anchor) {
@@ -344,10 +355,6 @@ insert_after() { # file anchor textfile
             done = 1
         }
     ' "$file" > "$file.znew"
-    if cmp -s "$file" "$file.znew"; then
-        echo "insert miss: '$anchor' not found in $file" >&2
-        exit 1
-    fi
     mv "$file.znew" "$file"
 }
 
