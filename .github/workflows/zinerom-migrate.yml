@@ -1,0 +1,166 @@
+name: ZineROM Engine migration
+
+# One-shot, remote, full-checkout restructure of the repository.
+#
+# The restructuring commit moves ~2800 tracked files. Doing that from a
+# workstation blobless clone forces git to lazily download the whole 2.5 GB of
+# payload blobs mid-push, which is why this runs on a GitHub runner instead:
+# the runner already has every blob, so the commit is metadata plus the new
+# small text files.
+#
+# The run never touches main. It publishes the result to a dedicated branch so
+# the change can be inspected, built and merged deliberately.
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_branch:
+        description: "Branch that receives the restructured commit"
+        required: true
+        type: string
+        default: "feat/zinerom-engine"
+      overwrite:
+        description: "Force-update target_branch if it already exists"
+        required: true
+        type: boolean
+        default: false
+      dry_run:
+        description: "Run the migration and report only (no push)"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: zinerom-engine-migration
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Restructure source tree
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout full repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Preflight
+        run: |
+          set -euo pipefail
+          echo "HEAD: $(git rev-parse --short HEAD) ($(git rev-parse --abbrev-ref HEAD))"
+          if [[ -d ZineROM/engine ]]; then
+            echo "ZineROM/engine already exists; the migration was already applied." >&2
+            exit 1
+          fi
+          for path in scripts/ZineROM.sh bin run.sh release.sh upload.sh ZineROM/Devices; do
+            [[ -e "$path" ]] || { echo "Expected pre-migration path missing: $path" >&2; exit 1; }
+          done
+          bash -n tools/migrate/zinerom-engine-migration.sh
+          echo "Preflight OK."
+
+      - name: Run migration
+        run: |
+          set -euo pipefail
+          bash tools/migrate/zinerom-engine-migration.sh
+
+      - name: Verify result
+        run: |
+          set -euo pipefail
+          report="migration-verify.txt"
+          : > "$report"
+          fail=0
+
+          check() {
+            if eval "$2"; then
+              echo "ok   $1" | tee -a "$report"
+            else
+              echo "FAIL $1" | tee -a "$report"
+              fail=1
+            fi
+          }
+
+          check "target/ exists"                    '[[ -d target ]]'
+          check "legacy devices tree removed"       '[[ ! -d ZineROM/Devices ]]'
+          check "engine directory"                  '[[ -f ZineROM/engine/ZineROM.sh ]]'
+          check "engine launcher"                   '[[ -f ZineROM/engine/target-dir.sh ]]'
+          check "tools directory"                   '[[ -f ZineROM/tools/java/apktool.jar || -d ZineROM/tools/java ]]'
+          check "build entrypoints"                 '[[ -f build/run.sh && -f build/release.sh && -f build/upload.sh ]]'
+          check "root shims"                        '[[ -f run.sh && -f release.sh && -f upload.sh ]]'
+          check "target registry"                   '[[ -f ZineROM/configs/targets.conf ]]'
+          check "patch groups"                      '[[ -d ZineROM/patches/common && -d ZineROM/patches/mtk && -d ZineROM/patches/qualcomm && -d ZineROM/patches/framework && -d ZineROM/patches/oneui && -d ZineROM/patches/performance && -d ZineROM/patches/stability && -d ZineROM/patches/mods ]]'
+          check "mtk apex payload"                  '[[ -d ZineROM/patches/mtk/bt-apex ]]'
+          check "branding assets"                   '[[ -d ZineROM/media/logo ]]'
+
+          targets=0
+          for dir in target/*/; do
+            name="${dir%/}"
+            targets=$((targets + 1))
+            check "$name/config"                    "[[ -f '$name/config' ]]"
+            check "$name/media/bootanimation/README.md" "[[ -f '$name/media/bootanimation/README.md' ]]"
+            check "$name/media/bootanimation/.gitkeep"  "[[ -f '$name/media/bootanimation/.gitkeep' ]]"
+            check "$name/config identity keys"      "grep -q '^TARGET_NAME=' '$name/config' && grep -q '^TARGET_PROFILE=' '$name/config' && grep -q '^TARGET_MODEL=' '$name/config'"
+          done
+
+          check "64 targets present"                '[[ "$targets" -eq 64 ]]'
+          echo "targets=$targets" | tee -a "$report"
+
+          echo "--- stale path references (should be empty) ---" | tee -a "$report"
+          stale=0
+          while IFS= read -r hit; do
+            [[ -z "$hit" ]] && continue
+            case "$hit" in
+              tools/migrate/*|migration-verify.txt) continue ;;
+              .github/workflows/zinerom-migrate.yml:*) continue ;;
+            esac
+            echo "stale: $hit" | tee -a "$report"
+            stale=1
+          done < <(grep -rIn --exclude-dir=.git -E 'ZineROM/Devices|/bin/(lp|ext4|erofs-utils|f2fs-tools|py_scripts)|ZineROM/Mods|ZineROM/MTK_SPECIAL|ZineROM/usefull_things' . || true)
+          check "no stale path references"          '[[ "$stale" -eq 0 ]]'
+
+          echo "--- registry ---" | tee -a "$report"
+          grep -vc '^#' ZineROM/configs/targets.conf | sed 's/^/registry entries: /' | tee -a "$report"
+
+          if [[ "$fail" -ne 0 ]]; then
+            echo "Migration verification failed." >&2
+            exit 1
+          fi
+          echo "Migration verification passed."
+
+      - name: Show change summary
+        run: |
+          set -euo pipefail
+          git log --oneline -2
+          echo "--- changed paths: $(git show --pretty=format: --name-only HEAD | grep -c . ) ---"
+          git show --stat=120 --oneline HEAD | head -60
+          git show --pretty=format: --name-status HEAD | awk '{print $1}' | sort | uniq -c
+
+      - name: Push restructured branch
+        if: ${{ !inputs.dry_run }}
+        env:
+          TARGET_BRANCH: ${{ inputs.target_branch }}
+          OVERWRITE: ${{ inputs.overwrite }}
+        run: |
+          set -euo pipefail
+          exists="$(git ls-remote --heads origin "$TARGET_BRANCH" | wc -l)"
+          if [[ "$exists" -gt 0 && "$OVERWRITE" != "true" ]]; then
+            echo "Branch $TARGET_BRANCH already exists; set overwrite=true to replace it." >&2
+            exit 1
+          fi
+          git push origin "HEAD:refs/heads/$TARGET_BRANCH"
+          echo "Published $(git rev-parse --short HEAD) to $TARGET_BRANCH"
+
+      - name: Upload migration report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zinerom-migration-report
+          path: |
+            migration-verify.txt
+          if-no-files-found: ignore
+          retention-days: 14
