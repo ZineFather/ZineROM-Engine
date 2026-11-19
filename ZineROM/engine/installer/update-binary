@@ -27,8 +27,13 @@ LOG="/tmp/zinerom-install.log"
 WORK="/tmp/zinerom-installer.$$"
 
 ui_print() {
-    if [ -n "$OUTFD" ] && [ -e "/proc/self/fd/$OUTFD" ]; then
-        printf 'ui_print %s\nui_print\n' "$1" > "/proc/self/fd/$OUTFD" 2>/dev/null || true
+    # Recovery passes a dedicated pipe fd (usually 3+). Never reuse 0-2: they
+    # are the script's own stdio and writing there corrupts captured logs.
+    case "${OUTFD:-}" in
+        ''|0|1|2) return 0 ;;
+    esac
+    if [ -e "/proc/self/fd/$OUTFD" ]; then
+        printf 'ui_print %s\nui_print\n' "$1" >> "/proc/self/fd/$OUTFD" 2>/dev/null || true
     fi
 }
 
