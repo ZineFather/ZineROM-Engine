@@ -416,7 +416,9 @@ jobs:
 
       - name: Apply target configuration and boot animations
         run: |
-          set -euo pipefail
+          # Engine functions predate `set -u`; keep -e/-o pipefail for real
+          # failures without turning legacy optional variables into aborts.
+          set -eo pipefail
           source "$(pwd)/ZineROM/engine/debloat.sh"
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
 
@@ -497,7 +499,7 @@ jobs:
 
       - name: Apply ROM build ID and verify target overlay
         run: |
-          set -euo pipefail
+          set -eo pipefail
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
 
           case "$ROM_NAME" in

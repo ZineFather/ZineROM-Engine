@@ -1920,6 +1920,7 @@ APPLY_STOCK_CONFIG() {
 		local USE_ALT_SDHMS_APP="$(grep -m1 '^USE_ALT_SDHMS_APP=' "${STOCK_DEVICE_DIR}/config" | cut -d= -f2 | tr -d '\r')"
 		local STOCK_HAS_ESIM_SUPPORT="$(grep -m1 '^STOCK_HAS_ESIM_SUPPORT=' "${STOCK_DEVICE_DIR}/config" | cut -d= -f2 | tr -d '\r')"
 	    local SDHMS_MAX_SUPPORTED_OS_SDK="$(grep -m1 '^SDHMS_MAX_SUPPORTED_OS_SDK=' "${STOCK_DEVICE_DIR}/config" | cut -d= -f2 | tr -d '\r')"
+		local STOCK_DEVICE_TYPE="$(grep -m1 '^STOCK_DEVICE_TYPE=' "${STOCK_DEVICE_DIR}/config" | cut -d= -f2 | tr -d '\r')"
 		export STOCK_DVFS_FILENAME="$(grep -m1 '^STOCK_DVFS_FILENAME=' "${STOCK_DEVICE_DIR}/config" | cut -d= -f2 | tr -d '\r')"
 		export STOCK_SIOP_POLICY_FILENAME="$(grep -m1 '^STOCK_SIOP_POLICY_FILENAME=' "${STOCK_DEVICE_DIR}/config" | cut -d= -f2 | tr -d '\r')"
     fi
@@ -1960,7 +1961,7 @@ APPLY_STOCK_CONFIG() {
         cp -rfa "$(pwd)/ZineROM/patches/mods/Tethering_Apex/UI-8/." "${EXTRACTED_FIRM_DIR}/"
     fi
 
-    if [ "$STOCK_DEVICE_TYPE" = "jdm" ]; then
+    if [ "${STOCK_DEVICE_TYPE:-}" = "jdm" ]; then
 	    APPLY_JDM_SPECIAL "$EXTRACTED_FIRM_DIR"
     else
 	    rm -rf "${EXTRACTED_FIRM_DIR}/system/system/cameradata/portrait_data"
