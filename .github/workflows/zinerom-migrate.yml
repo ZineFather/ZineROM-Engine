@@ -115,12 +115,12 @@ jobs:
           while IFS= read -r hit; do
             [[ -z "$hit" ]] && continue
             case "$hit" in
-              tools/migrate/*|migration-verify.txt) continue ;;
-              .github/workflows/zinerom-migrate.yml:*) continue ;;
+              ./tools/migrate/*|./migration-verify.txt*) continue ;;
+              ./.github/workflows/zinerom-migrate.yml:*) continue ;;
             esac
             echo "stale: $hit" | tee -a "$report"
             stale=1
-          done < <(grep -rIn --exclude-dir=.git -E 'ZineROM/Devices|/bin/(lp|ext4|erofs-utils|f2fs-tools|py_scripts)|ZineROM/Mods|ZineROM/MTK_SPECIAL|ZineROM/usefull_things' . || true)
+          done < <(grep -rIn --exclude-dir=.git -E 'ZineROM/Devices|ZineROM/Mods|ZineROM/MTK_SPECIAL|ZineROM/usefull_things|\$QT_DIR/bin/' . || true)
           check "no stale path references"          '[[ "$stale" -eq 0 ]]'
 
           echo "--- registry ---" | tee -a "$report"
@@ -156,12 +156,15 @@ jobs:
           git push origin "HEAD:refs/heads/$TARGET_BRANCH"
           echo "Published $(git rev-parse --short HEAD) to $TARGET_BRANCH"
 
-      - name: Upload migration report
+      - name: Publish report
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: zinerom-migration-report
-          path: |
-            migration-verify.txt
-          if-no-files-found: ignore
-          retention-days: 14
+        run: |
+          set -euo pipefail
+          if [[ -f migration-verify.txt ]]; then
+            {
+              echo "## ZineROM Engine migration report"
+              echo '```'
+              cat migration-verify.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi

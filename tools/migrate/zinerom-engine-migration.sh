@@ -299,6 +299,9 @@ sub_file "$WF" 'bash scripts/' 'bash ZineROM/engine/'
 
 # --- documentation
 sub_file README.md 'ZineROM/logo/' 'ZineROM/media/logo/'
+sub_file ZineROM/patches/mods/Apps/ZinDeX/SHA256SUMS 'ZineROM/Mods/' 'ZineROM/patches/mods/'
+sub_file ZineROM/patches/mods/Apps/ZineROM-Info/SHA256SUMS 'ZineROM/Mods/' 'ZineROM/patches/mods/'
+sub_file ZineROM/patches/mtk/bt-apex/37.0/BT_APEX/SHA256SUMS 'ZineROM/MTK_SPECIAL/' 'ZineROM/patches/mtk/bt-apex/'
 
 # --------------------------------------------- device-dir resolution wiring
 cat > "$WORK/resolver-fn.sh" <<'FN'
