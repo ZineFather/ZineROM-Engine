@@ -9,7 +9,7 @@ fi
 TARGET_ROOT="$1"
 ADD_INFO="${2,,}"
 ADD_ZINDEX="${3,,}"
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SYSTEM_ROOT="$TARGET_ROOT/system/system"
 
 for value in "$ADD_INFO" "$ADD_ZINDEX"; do
