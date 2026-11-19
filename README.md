@@ -9,6 +9,54 @@ Firmware can be acquired in either of two ways from the build workflow. Select *
 
 All builds and tests run on GitHub Actions. The repository does not need to be built locally.
 
+
+## 📋 Copy-paste firmware presets
+
+Use these presets in **Actions → ZineROM Engine build**:
+
+- Set `FIRMWARE_SOURCE` to `Samloader`.
+- Set `TARGET_DEVICE` to the exact model shown below.
+- Set `TARGET_DEVICE_CSC` to `EGY` as the first call-recording CSC choice.
+- Keep `TARGET_DEVICE_FIRMWARE_URL` empty in Samloader mode.
+- Keep `TARGET_FW_VERSION` empty to let Samloader resolve the latest firmware available for that model/CSC.
+
+> **Important:** An empty `TARGET_FW_VERSION` means latest available firmware; it does **not** pin the One UI version written beside the device. To obtain a specific older One UI release, enter that release's exact Samsung firmware version tuple. Do not guess the tuple. Also, `EGY` must be available in that model's firmware CSC package; call recording is not guaranteed merely by entering the code. Samsung's community guidance identifies EGY as a call-recording CSC, while noting model/software compatibility matters ([Samsung Members: EGY guidance](https://community.samsung.com/eg/conversations/7c6e84/Call-recording-is-disabled/r2_14367048), [A53 CSC compatibility discussion](https://community.samsung.com/eg/conversations/a/No-call-recording-option-on-A53-5G/r2_12819303)).
+
+### Galaxy A series
+
+| Base device | One UI bases requested | `TARGET_DEVICE` |
+| --- | --- | --- |
+| Galaxy A34 | 6.1, 9.0 | `SM-A346E` |
+| Galaxy A17 4G | 9.0 | `SM-A175F` |
+| Galaxy A17 5G | 9.0 | `SM-A176B` |
+| Galaxy A53 5G | 6.1 | `SM-A536B` |
+| Galaxy A52s 5G | 6.1 | `SM-A528B` |
+| Galaxy A73 5G | 6.1 | `SM-A736B` |
+
+### Galaxy S series
+
+| Base device | One UI bases requested | `TARGET_DEVICE` |
+| --- | --- | --- |
+| Galaxy S22 | 6.1, 7.0 | `SM-S901B` |
+| Galaxy S22+ | 6.1, 7.0 | `SM-S906B` |
+| Galaxy S21 | 6.1, 7.0 | `SM-G991B` |
+| Galaxy S21 FE 5G | 6.1, 7.0 | `SM-G990B` |
+| Galaxy S23 | 6.1, 9.0 | `SM-S911B` |
+| Galaxy S23 FE | 6.1, 9.0 | `SM-S711B` |
+| Galaxy S23 Ultra | 6.1, 9.0 | `SM-S918B` |
+
+### Samloader fields — copy for each device above
+
+```text
+FIRMWARE_SOURCE=Samloader
+TARGET_DEVICE_CSC=EGY
+TARGET_DEVICE_FIRMWARE_URL=
+TARGET_FW_VERSION=
+```
+
+Only change `TARGET_DEVICE` to the model in the tables. For a pinned release, fill `TARGET_FW_VERSION` with the exact firmware tuple for that same model and CSC. Do not use a model/page URL in `TARGET_DEVICE_FIRMWARE_URL`; that field is only for a direct HTTPS firmware-file URL when `FIRMWARE_SOURCE` is `SamFW Direct Link`.
+
+
 ---
 
 ## 📱 One UI Support
