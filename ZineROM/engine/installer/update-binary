@@ -26,6 +26,18 @@ ZIPFILE="${3:-}"
 LOG="/tmp/zinerom-install.log"
 WORK="/tmp/zinerom-installer.$$"
 
+# /tmp lives in recovery RAM: the only copy of the log would die on reboot,
+# which is exactly when a failed install needs investigating. Mirror it to the
+# first writable persistent location so the user can pull it afterwards.
+LOG_PERSIST=""
+for candidate in /sdcard/zinerom-install.log /data/media/0/zinerom-install.log /cache/zinerom-install.log; do
+    dir="${candidate%/*}"
+    if [ -d "$dir" ] && : 2>/dev/null >> "$candidate"; then
+        LOG_PERSIST="$candidate"
+        break
+    fi
+done
+
 ui_print() {
     # Recovery passes a dedicated pipe fd (usually 3+). Never reuse 0-2: they
     # are the script's own stdio and writing there corrupts captured logs.
@@ -38,7 +50,11 @@ ui_print() {
 }
 
 log() {
-    printf '%s %s\n' "$(date '+%H:%M:%S' 2>/dev/null || echo '--:--:--')" "$*" >> "$LOG" 2>/dev/null || true
+    line="$(date '+%H:%M:%S' 2>/dev/null || echo '--:--:--') $*"
+    printf '%s\n' "$line" >> "$LOG" 2>/dev/null || true
+    if [ -n "$LOG_PERSIST" ]; then
+        printf '%s\n' "$line" >> "$LOG_PERSIST" 2>/dev/null || true
+    fi
 }
 
 say() {
@@ -49,7 +65,11 @@ say() {
 
 fail() {
     say "ERROR: $1"
-    say "Nothing further was written. Full log: $LOG"
+    if [ -n "$LOG_PERSIST" ]; then
+        say "Nothing further was written. Full log: $LOG_PERSIST"
+    else
+        say "Nothing further was written. Full log: $LOG"
+    fi
     exit 1
 }
 
@@ -280,6 +300,10 @@ say "==========================================="
 say "Install completed and verified."
 say "Boot, vendor, dtbo and vbmeta were not changed."
 say "Format data in recovery if this is a different Android version."
-say "Log: $LOG"
+if [ -n "$LOG_PERSIST" ]; then
+    say "Log kept on the device: $LOG_PERSIST"
+else
+    say "Log: $LOG (recovery RAM; copy it before rebooting)"
+fi
 say "==========================================="
 exit 0
