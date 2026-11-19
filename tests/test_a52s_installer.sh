@@ -2,6 +2,8 @@
 # Packaging-level checks for the per-target recovery installer.
 set -Eeuo pipefail
 
+trap 'status=$?; echo "FAIL: exit $status at ${BASH_SOURCE[0]}:${LINENO}: ${BASH_COMMAND}" >&2; exit "$status"' ERR
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PACKAGER="$REPO_ROOT/ZineROM/engine/package_a52s_installer.sh"
 GENERIC="$REPO_ROOT/ZineROM/engine/package_installer.sh"

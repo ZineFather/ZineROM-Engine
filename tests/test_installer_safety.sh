@@ -8,6 +8,8 @@
 # real device.
 set -Eeuo pipefail
 
+trap 'status=$?; echo "FAIL: exit $status at ${BASH_SOURCE[0]}:${LINENO}: ${BASH_COMMAND}" >&2; exit "$status"' ERR
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PACKAGER="$REPO_ROOT/ZineROM/engine/package_installer.sh"
 UPDATE_BINARY="$REPO_ROOT/ZineROM/engine/installer/update-binary"
