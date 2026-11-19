@@ -670,4 +670,4 @@ jobs:
           GIT_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          bash build/release.sh | tee -a "$GITHUB_STEP_SUMMARY"
+          bash build/release.sh

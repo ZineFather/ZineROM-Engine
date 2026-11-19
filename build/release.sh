@@ -33,19 +33,21 @@ SHA256_SUM="$(sha256sum "$ZIP_PATH" | awk '{print $1}')"
 
 UPLOAD_LOG="$(mktemp)"
 trap 'rm -f "$UPLOAD_LOG"' EXIT
-if ! bash "$SCRIPT_DIR/upload.sh" "$ZIP_PATH" >"$UPLOAD_LOG" 2>&1; then
-  cat "$UPLOAD_LOG" >&2
-  echo "GoFile upload failed." >&2
-  exit 1
-fi
-GOFILE_LINK="$(grep -oE 'https://gofile\.io/d/[A-Za-z0-9]+' "$UPLOAD_LOG" | tail -n 1 || true)"
-if [ -z "$GOFILE_LINK" ]; then
-  cat "$UPLOAD_LOG" >&2
-  echo "GoFile upload completed without a recognized download link." >&2
-  exit 1
-fi
 
-echo "File uploaded here: $GOFILE_LINK"
+# GoFile is a convenience mirror. A third-party outage must not turn a good
+# build into a failed run: the GitHub release below is authoritative.
+GOFILE_LINK=""
+GOFILE_WARNING=""
+if bash "$SCRIPT_DIR/upload.sh" "$ZIP_PATH" >"$UPLOAD_LOG" 2>&1; then
+  GOFILE_LINK="$(grep -oE 'https://gofile\.io/d/[A-Za-z0-9]+' "$UPLOAD_LOG" | tail -n 1 || true)"
+fi
+if [ -n "$GOFILE_LINK" ]; then
+  echo "File uploaded here: $GOFILE_LINK"
+else
+  cat "$UPLOAD_LOG" >&2 || true
+  GOFILE_WARNING="GoFile mirror unavailable for this run; use the GitHub release assets."
+  echo "WARNING: $GOFILE_WARNING" >&2
+fi
 
 INSTALLER_GOFILE_LINK=""
 INSTALLER_SHA256=""
@@ -56,33 +58,33 @@ if [ -n "${INSTALLER_ZIP_PATH:-}" ]; then
     exit 1
   fi
   INSTALLER_UPLOAD_LOG="$(mktemp)"
-  if ! bash "$SCRIPT_DIR/upload.sh" "$INSTALLER_ZIP_PATH" >"$INSTALLER_UPLOAD_LOG" 2>&1; then
-    cat "$INSTALLER_UPLOAD_LOG" >&2
-    rm -f "$INSTALLER_UPLOAD_LOG"
-    echo "ZineROM recovery installer GoFile upload failed." >&2
-    exit 1
+  if bash "$SCRIPT_DIR/upload.sh" "$INSTALLER_ZIP_PATH" >"$INSTALLER_UPLOAD_LOG" 2>&1; then
+    INSTALLER_GOFILE_LINK="$(grep -oE 'https://gofile\.io/d/[A-Za-z0-9]+' "$INSTALLER_UPLOAD_LOG" | tail -n 1 || true)"
   fi
-  INSTALLER_GOFILE_LINK="$(grep -oE 'https://gofile\.io/d/[A-Za-z0-9]+' "$INSTALLER_UPLOAD_LOG" | tail -n 1 || true)"
   rm -f "$INSTALLER_UPLOAD_LOG"
   if [ -z "$INSTALLER_GOFILE_LINK" ]; then
-    echo "Installer upload completed without a recognized GoFile link." >&2
-    exit 1
+    echo "WARNING: the recovery installer could not be mirrored on GoFile; it is attached to the release when its size allows." >&2
   fi
   INSTALLER_SHA256="$(sha256sum "$INSTALLER_ZIP_PATH" | awk '{print $1}')"
   INSTALLER_FILE_SIZE="$(du -h "$INSTALLER_ZIP_PATH" | cut -f1)"
-  echo "ZineROM recovery installer uploaded here: $INSTALLER_GOFILE_LINK"
+  if [ -n "$INSTALLER_GOFILE_LINK" ]; then
+    echo "ZineROM recovery installer uploaded here: $INSTALLER_GOFILE_LINK"
+  else
+    echo "ZineROM recovery installer will be attached to the release."
+  fi
 fi
 
 RELEASE_BODY="$(cat <<EOF
 #### Download
-$GOFILE_LINK
+${GOFILE_LINK:-ZIP and installer are attached to this release below (GitHub rejects single assets above 2 GiB).}
 
 #### ROM build
+- Engine: ZineROM Engine
 - ROM name: $ROM_NAME
 - ROM version: $ROM_VERSION
 - On-device build ID: $CUSTOM_BUILD_ID
 - Ported device model: $PORTED_DEVICE_MODEL
-- Target device profile: $STOCK_DEVICE
+- Target profile: $STOCK_DEVICE
 - Base device: $TARGET_DEVICE
 - Base firmware version: $BASE_FIRMWARE_VERSION
 - Android version: $ANDROID_VERSION
@@ -102,11 +104,17 @@ $GOFILE_LINK
 EOF
 )"
 
-if [ -n "$INSTALLER_GOFILE_LINK" ]; then
+if [ -n "$GOFILE_WARNING" ]; then
+  RELEASE_BODY="${RELEASE_BODY}
+
+> ${GOFILE_WARNING}"
+fi
+
+if [ -n "${INSTALLER_ZIP_PATH:-}" ]; then
   RELEASE_BODY="${RELEASE_BODY}
 
 #### ZineROM recovery installer
-- Download: ${INSTALLER_GOFILE_LINK}
+- Download: ${INSTALLER_GOFILE_LINK:-attached to this release}
 - File: $(basename "$INSTALLER_ZIP_PATH")
 - Size: ${INSTALLER_FILE_SIZE}
 - SHA-256: ${INSTALLER_SHA256}
