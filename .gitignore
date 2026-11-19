@@ -1,1 +1,6 @@
 *Zone.Identifier*
+
+# Local build outputs (builds run on GitHub Actions; never commit these)
+/FW/
+/OUT/
+/WORK/
