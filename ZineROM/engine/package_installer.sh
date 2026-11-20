@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ZineROM Engine - per-target recovery installer packager.
 #
-#   package_installer.sh <target-folder|profile-id> <image-dir> <installer-zip>
+#   package_installer.sh <target-folder|profile-id> <image-dir> <installer-zip> [recovery-images|full-installer]
 #
 # Builds one complete, device-gated recovery ZIP for a single target:
 #
@@ -18,14 +18,16 @@
 # Sparse images are converted with simg2img because dd cannot write them.
 set -Eeuo pipefail
 
-if [[ $# -ne 3 ]]; then
-    echo "Usage: $0 <target-folder|profile-id> <image-dir> <installer-zip>" >&2
+if [[ $# -lt 3 || $# -gt 4 ]]; then
+    echo "Usage: $0 <target-folder|profile-id> <image-dir> <installer-zip> [recovery-images|full-installer]" >&2
     exit 2
 fi
 
 TARGET_ARG="$1"
 IMAGE_DIR="$2"
 INSTALLER_ZIP="$3"
+OUTPUT_MODE="${4:-full-installer}"
+case "$OUTPUT_MODE" in recovery-images|full-installer) ;; *) echo "ERROR: invalid installer mode: $OUTPUT_MODE" >&2; exit 2 ;; esac
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TEMPLATE_DIR="$REPO_ROOT/ZineROM/engine/installer"
@@ -98,6 +100,7 @@ CONF="$STAGE/installer.conf"
     printf 'ZINEROM_BUILD="%s %s"\n' "${ROM_NAME:-ZineROM}" "${ROM_VERSION:-}"
     printf 'INSTALLER_MODELS="%s"\n' "$MODELS"
     printf 'INSTALLER_PARTITIONS="%s"\n' "$PARTITIONS"
+    printf 'INSTALLER_MODE=%s\n' "$OUTPUT_MODE"
     printf 'INSTALLER_ARCH=%s\n' "${ANDROID_VERSION:-unknown}"
 } > "$CONF"
 
