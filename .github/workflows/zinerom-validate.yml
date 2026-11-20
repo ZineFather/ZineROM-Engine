@@ -9,6 +9,7 @@ on:
       - main
       - "feat/**"
       - "fix/**"
+      - "feat/**"
   pull_request:
 
 permissions:
@@ -67,6 +68,9 @@ jobs:
 
       - name: Target registry and media slots
         run: bash tests/test_target_registry.sh
+
+      - name: Version-aware build profile guard
+        run: bash tests/test_build_profile_guard.sh
 
       - name: Boot animation handling
         run: bash tests/test_boot_animations.sh
