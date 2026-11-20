@@ -12,6 +12,7 @@ TARGET_NAME=A52s
 TARGET_PROFILE=A52s5G
 TARGET_MODEL=SM-A528B
 STOCK_DEVICE_CHIPSET=Qualcomm
+TARGET_SOC=SM7325
 
 # Recovery installer identity: ids a recovery may report for this device.
 TARGET_DISPLAY=Galaxy A52s 5G
