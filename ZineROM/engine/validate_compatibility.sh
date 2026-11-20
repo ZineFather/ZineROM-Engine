@@ -75,23 +75,23 @@ for patch in APPLY_CUSTOM_FEATURES PATCH_FLAG_SECURE PATCH_SECURE_FOLDER PATCH_B
  [[ "$order" =~ ^[0-9]+$ ]] || { echo "ERROR: patch '$patch' has an invalid order '$order'." >&2; exit 1; }
  (( order > PREVIOUS_ORDER )) || { echo "ERROR: patch order conflict at '$patch' (order $order follows $PREVIOUS_ORDER)." >&2; exit 1; }
  PREVIOUS_ORDER="$order"
- for dependency in \${dependencies//,/ }; do
+ for dependency in ${dependencies//,/ }; do
   patch_enabled "$dependency" || { echo "ERROR: patch '$patch' requires selected patch '$dependency'." >&2; exit 1; }
  done
- for conflict in \${conflicts//,/ }; do
+ for conflict in ${conflicts//,/ }; do
   patch_enabled "$conflict" && { echo "ERROR: selected patches '$patch' and '$conflict' conflict." >&2; exit 1; }
  done
- for source_path in \${required_paths//,/ }; do
+ for source_path in ${required_paths//,/ }; do
   [[ -e "$FIRMWARE_DIR/$source_path" ]] || { echo "ERROR: patch '$patch' requires source component '$source_path'." >&2; exit 1; }
  done
- PATCH_STATUS="\${PATCH_STATUS:+$PATCH_STATUS, }$patch"
+ PATCH_STATUS="${PATCH_STATUS:+$PATCH_STATUS, }$patch"
 done
 if [[ "$(printenv PATCH_BLUETOOTH_LIBRARY 2>/dev/null || true)" == true || "$(printenv PATCH_BLUETOOTH_LIBRARY 2>/dev/null || true)" == True ]]; then
  compgen -G "$FIRMWARE_DIR/system/system/apex/com.android.bt*.apex" >/dev/null || {
   echo "ERROR: Bluetooth patch selected but source firmware has no Bluetooth APEX." >&2; exit 1;
  }
 fi
-PATCH_STATUS="\${PATCH_STATUS:-none}"
+PATCH_STATUS="${PATCH_STATUS:-none}"
 
 VENDOR_MANIFEST="missing"
 for file in "$FIRMWARE_DIR"/vendor/etc/vintf/manifest.xml "$FIRMWARE_DIR"/vendor/manifest.xml; do
