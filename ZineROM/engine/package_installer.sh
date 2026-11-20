@@ -106,7 +106,8 @@ CONF="$STAGE/installer.conf"
 
 for part in $PARTITIONS; do
     case "$part" in
-        *[!a-z0-9_]*) fail "Invalid partition name '$part' in target config." ;;
+        system|product|system_ext) ;;
+        *) fail "Partition '$part' is not an allowed ZineROM system output." ;;
     esac
 
     source_image="$IMAGE_DIR/$part.img"
