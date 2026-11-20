@@ -130,6 +130,23 @@ on:
         type: string
         default: ""
 
+      ONE_UI_GENERATION:
+        description: "Declared One UI generation of the selected base firmware; must match the actual downloaded firmware."
+        required: true
+        type: choice
+        options:
+          - "6.1"
+          - "7.0"
+          - "8.0"
+          - "8.5"
+        default: "6.1"
+
+      ALLOW_EXPERIMENTAL_PORT:
+        description: "Acknowledge an experimental cross-generation port. Does not certify boot compatibility."
+        required: true
+        type: boolean
+        default: false
+
       BUILD_DSU_SINGLE_IMG:
         description: "Build Single System Image for DSU Sideloader"
         required: true
@@ -252,6 +269,8 @@ jobs:
             echo "TARGET_DEVICE_CSC=${{ inputs.TARGET_DEVICE_CSC }}"
             echo "FIRMWARE_SOURCE=${{ inputs.FIRMWARE_SOURCE }}"
             echo "TARGET_FW_VERSION=${{ inputs.TARGET_FW_VERSION }}"
+            echo "ONE_UI_GENERATION=${{ inputs.ONE_UI_GENERATION }}"
+            echo "ALLOW_EXPERIMENTAL_PORT=${{ inputs.ALLOW_EXPERIMENTAL_PORT }}"
             echo "BUILD_DSU_SINGLE_IMG=${{ inputs.BUILD_DSU_SINGLE_IMG }}"
             echo "DEBLOAT_ROM=${{ inputs.DEBLOAT_ROM }}"
             echo "USE_UI_8_TETHERING_APEX=${{ inputs.USE_UI_8_TETHERING_APEX }}"
@@ -308,6 +327,15 @@ jobs:
             echo "- Reported model: \`$TARGET_MODEL\`"
             echo "- Chipset family: \`$TARGET_CHIPSET\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Validate target and One UI compatibility profile
+        run: |
+          set -euo pipefail
+          if [ "$STOCK_DEVICE" = "None" ]; then
+            echo "::error::A target profile is required for version-aware builds."
+            exit 1
+          fi
+          bash ZineROM/engine/validate-build-profile.sh "$STOCK_DEVICE" "$ONE_UI_GENERATION" full-installer "$ALLOW_EXPERIMENTAL_PORT"
 
       - name: Validate STOCK_DEVICE - ${{ inputs.STOCK_DEVICE }}
         run: |
