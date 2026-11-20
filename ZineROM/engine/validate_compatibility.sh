@@ -50,7 +50,7 @@ case "$SEPARATE_SYSTEM_EXT:$PARTITIONS" in
 esac
 
 REPO_ROOT="$(cd "$TARGET_DIR/../.." && pwd)"
-PATCH_CATALOG="$REPO_ROOT/ZineROM/configs/patches.conf"
+PATCH_CATALOG="${ZINEROM_PATCH_CATALOG:-$REPO_ROOT/ZineROM/configs/patches.conf}"
 [[ -s "$PATCH_CATALOG" ]] || { echo "ERROR: patch compatibility catalog is missing." >&2; exit 1; }
 list_has() { case ",$1," in *",$2,"*) return 0 ;; *) return 1 ;; esac; }
 patch_enabled() {
@@ -124,7 +124,7 @@ mkdir -p "$(dirname "$REPORT")"
  printf '| HAL | UNVERIFIED | VINTF manifest: %s. Presence is not proof of cross-version compatibility. |\n' "$VENDOR_MANIFEST"
  printf '| SELinux | UNVERIFIED | %s |\n' "$SELINUX"
  printf '| Partitions | CONFIGURED | Separate system_ext %s; installer writes %s. Device-side capacities are checked by recovery at install time. |\n' "$SEPARATE_SYSTEM_EXT" "$PARTITIONS"
- printf '| Patch compatibility | UNVERIFIED | Existing patch options/modules do not declare generation/device compatibility metadata yet. |\n'
+ printf '| Patch compatibility | DECLARED | Selected patches: %s; generation/device, dependencies, conflicts, order, and source paths checked. Byte-level or hardware behavior remains unverified. |\\n' "$PATCH_STATUS"
  printf '| Hardware boot / functions | NOT TESTED | No real-device test is represented by this report. |\n\n'
  printf 'This report does not claim a successful build, installer validation, device boot, or hardware functionality.\n'
 } > "$REPORT"
