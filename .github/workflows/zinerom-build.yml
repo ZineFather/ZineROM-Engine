@@ -594,8 +594,16 @@ jobs:
             simg2img "$output_image" "$verify_raw"
             source_sha="$(sha256sum "$source_image" | awk '{print $1}')"
             verify_sha="$(sha256sum "$verify_raw" | awk '{print $1}')"
+            raw_size="$(stat -c '%s' "$verify_raw")"
             rm -f "$verify_raw"
             [ "$source_sha" = "$verify_sha" ] || { echo "DSU sparse image round-trip checksum mismatch." >&2; exit 1; }
+            {
+              printf '\n## DSU static validation\n\n'
+              printf -- '- Sparse ext4 image round-trip: passed\n'
+              printf -- '- Raw system image size: %s bytes\n' "$raw_size"
+              printf -- '- Target kernel DSU configuration, metadata partition, userdata filesystem, free space, and device loader support: unverified\n'
+              printf -- '- Treat this as a DSU candidate until those target requirements are checked.\n'
+            } >> "$COMPAT_REPORT_PATH"
             ZIP_PATH="$output_image"
           else
             [ -s "$INSTALLER_ZIP_PATH" ] || { echo "Selected installer was not created." >&2; exit 1; }
