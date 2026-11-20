@@ -199,6 +199,7 @@ done < "$WORK/installer.conf"
 TARGET_NAME="$(value_of ZINEROM_TARGET)"
 TARGET_DISPLAY="$(value_of ZINEROM_DISPLAY)"
 TARGET_BUILD="$(value_of ZINEROM_BUILD)"
+INSTALLER_MODE="$(value_of INSTALLER_MODE)"
 INSTALLER_MODELS="$(value_of INSTALLER_MODELS)"
 INSTALLER_PARTITIONS="$(value_of INSTALLER_PARTITIONS)"
 
@@ -208,6 +209,7 @@ INSTALLER_PARTITIONS="$(value_of INSTALLER_PARTITIONS)"
 
 say "Target : ${TARGET_DISPLAY:-$TARGET_NAME} [${TARGET_NAME}]"
 say "Build  : ${TARGET_BUILD:-ZineROM}"
+say "Mode   : ${INSTALLER_MODE:-full-installer}"
 say "Models : ${INSTALLER_MODELS}"
 say "This package writes: ${INSTALLER_PARTITIONS}"
 
