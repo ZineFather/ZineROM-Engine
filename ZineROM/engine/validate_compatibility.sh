@@ -8,10 +8,11 @@ TARGET_DIR="$1"; FIRMWARE_DIR="$2"; REQUESTED_UI="$3"; OUTPUT_MODE="$4"; FILESYS
 config() { sed -n "s/^$1=//p" "$TARGET_DIR/config" | head -n 1 | tr -d '\r'; }
 TARGET_NAME="$(config TARGET_NAME)"; [[ -n "$TARGET_NAME" ]] || TARGET_NAME="$(basename "$TARGET_DIR")"
 TARGET_MODEL="$(config TARGET_MODEL)"; [[ -n "$TARGET_MODEL" ]] || TARGET_MODEL="$(config PORTED_DEVICE_MODEL)"
-CHIPSET="$(config STOCK_DEVICE_CHIPSET)"; VNDK="$(config STOCK_VNDK_VERSION)"
+CHIPSET="$(config STOCK_DEVICE_CHIPSET)"; TARGET_SOC="$(config TARGET_SOC)"; VNDK="$(config STOCK_VNDK_VERSION)"
 SEPARATE_SYSTEM_EXT="$(config STOCK_HAS_SEPARATE_SYSTEM_EXT)"
 PARTITIONS="$(config INSTALLER_PARTITIONS)"; [[ -n "$PARTITIONS" ]] || PARTITIONS="system product"
 [[ -n "$TARGET_MODEL" ]] || { echo "ERROR: target has no exact model identity." >&2; exit 1; }
+[[ -n "$TARGET_SOC" ]] || { echo "ERROR: target has no declared hardware platform." >&2; exit 1; }
 case "$TARGET_NAME" in A52s|A15|A16|A24) ;; *) echo "ERROR: unsupported output target '$TARGET_NAME'." >&2; exit 1 ;; esac
 case "$REQUESTED_UI" in 6.1|7.0|8.0|8.5) ;; *) echo "ERROR: unsupported One UI generation '$REQUESTED_UI'." >&2; exit 1 ;; esac
 case "$OUTPUT_MODE" in dsu|recovery-images|full-installer) ;; *) echo "ERROR: unsupported output mode '$OUTPUT_MODE'." >&2; exit 1 ;; esac
@@ -39,7 +40,7 @@ ACTUAL_ANDROID="$(prop ro.system.build.version.release)"
 [[ -n "$ACTUAL_ANDROID" ]] || ACTUAL_ANDROID="$(prop ro.build.version.release)"
 [[ "$ACTUAL_UI" == "$EXPECTED_UI" ]] || { echo "ERROR: requested One UI $REQUESTED_UI requires ro.build.version.oneui=$EXPECTED_UI; extracted firmware reports '$ACTUAL_UI'." >&2; exit 1; }
 [[ "$ACTUAL_ANDROID" == "$EXPECTED_ANDROID" ]] || { echo "ERROR: requested One UI $REQUESTED_UI expects Android $EXPECTED_ANDROID; extracted firmware reports '$ACTUAL_ANDROID'." >&2; exit 1; }
-if [[ "$TARGET_NAME" == A52s && "$CHIPSET" != Qualcomm ]]; then
+if [[ "$TARGET_NAME" == A52s && ( "$CHIPSET" != Qualcomm || "$TARGET_SOC" != SM7325 ) ]]; then
  echo "ERROR: A52s target must identify the Snapdragon platform as Qualcomm; got '$CHIPSET'." >&2; exit 1
 fi
 case "$SEPARATE_SYSTEM_EXT:$PARTITIONS" in
