@@ -113,7 +113,7 @@ mkdir -p "$(dirname "$REPORT")"
 {
  printf '# ZineROM compatibility preflight\n\n'
  printf -- '- Result: source generation and target layout checks passed\n'
- printf -- '- Target: %s (%s), chipset %s\n' "$TARGET_NAME" "$TARGET_MODEL" "$CHIPSET"
+ printf -- '- Target: %s (%s), chipset %s, SoC %s\n' "$TARGET_NAME" "$TARGET_MODEL" "$CHIPSET" "$TARGET_SOC"
  printf -- '- Requested / detected One UI: %s / %s (ro.build.version.oneui=%s)\n' "$REQUESTED_UI" "$ACTUAL_UI" "$ACTUAL_UI"
  printf -- '- Android: %s; source firmware: %s\n' "$ACTUAL_ANDROID" "$SOURCE_FIRMWARE"
  printf -- '- Output mode: %s; filesystem: %s\n\n' "$OUTPUT_MODE" "$FILESYSTEM"
