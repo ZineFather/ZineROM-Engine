@@ -90,6 +90,14 @@ on:
         type: string
         default: ""
 
+      BUILD_ERROR_MODE:
+        description: "normal stops at the first fatal error; debug records failures and uploads a report"
+        required: true
+        type: choice
+        options:
+          - normal
+          - debug
+        default: normal
       OUTPUT_FILESYSTEM:
         description: "Output filesystem type"
         required: true
@@ -172,6 +180,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set variables
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         env:
           TARGET_DEVICE_FIRMWARE_URL: ${{ inputs.TARGET_DEVICE_FIRMWARE_URL }}
         run: |
@@ -216,7 +225,26 @@ jobs:
           } | tee -a "$GITHUB_ENV"
           printf 'TARGET_DEVICE_FIRMWARE_URL=%s\n' "$TARGET_DEVICE_FIRMWARE_URL" >> "$GITHUB_ENV"
 
+      - name: Initialize build error collector
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        if: inputs.BUILD_ERROR_MODE == 'debug'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ERROR_LOG="$RUNNER_TEMP/zinerom-build-errors.log"
+          : > "$ERROR_LOG"
+          cat > "$RUNNER_TEMP/zinerom-error-trap.sh" <<'EOF'
+          _zinerom_err_trap() {
+            local rc=$?
+            printf '[%s] FATAL rc=%s file=%s line=%s command=%s\\n' "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" "$rc" "${BASH_SOURCE[1]:-${BASH_SOURCE[0]}}" "${BASH_LINENO[0]:-0}" "${BASH_COMMAND:-unknown}" >> "$RUNNER_TEMP/zinerom-build-errors.log"
+            return "$rc"
+          }
+          trap _zinerom_err_trap ERR
+          EOF
+          echo "BASH_ENV=$RUNNER_TEMP/zinerom-error-trap.sh" >> "$GITHUB_ENV"
+          echo "ZINEROM_BUILD_ERROR_LOG=$ERROR_LOG" >> "$GITHUB_ENV"
       - name: Resolve target - ${{ inputs.STOCK_DEVICE }}
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           set -euo pipefail
           if [ "$STOCK_DEVICE" = "None" ]; then
@@ -257,6 +285,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Validate STOCK_DEVICE - ${{ inputs.STOCK_DEVICE }}
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           set -euo pipefail
           if [ "$STOCK_DEVICE" = "None" ]; then
@@ -284,6 +313,7 @@ jobs:
           fi
 
       - name: Check disk space
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         id: disk
         run: |
           FREE_GB=$(df -BG "$GITHUB_WORKSPACE" | awk 'NR==2 {gsub("G","",$4); print $4}')
@@ -295,6 +325,7 @@ jobs:
         uses: rokibhasansagar/slimhub_actions@v25.42.5
 
       - name: Install dependencies
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           set -euo pipefail
           sudo apt-get update
@@ -305,6 +336,7 @@ jobs:
           mkdir -p FW WORK OUT
 
       - name: Set up loop devices
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           sudo modprobe loop || true
           for i in {0..15}; do
@@ -312,6 +344,7 @@ jobs:
           done
 
       - name: Engine self-checks
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           set -euo pipefail
           bash tests/test_target_registry.sh
@@ -324,36 +357,43 @@ jobs:
           bash tests/test_android17_app_gate.sh
 
       - name: Download firmware ▶️ ${{ inputs.TARGET_DEVICE }}
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
           DOWNLOAD_FIRMWARE "$TARGET_DEVICE" "$TARGET_DEVICE_CSC" "$FIRM_DIR" "$TARGET_FW_VERSION" "$FIRMWARE_SOURCE" "$TARGET_DEVICE_FIRMWARE_URL"
 
       - name: Extract firmware
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
           EXTRACT_FIRMWARE "$FIRM_DIR/$TARGET_DEVICE"
 
       - name: Extract super.img
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
           EXTRACT_SUPER_IMG "$FIRM_DIR/$TARGET_DEVICE"
 
       - name: Extract firmware img
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
           EXTRACT_FIRMWARE_IMG "$FIRM_DIR/$TARGET_DEVICE" "all"
 
       - name: Install optional ZineROM apps
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           set -euo pipefail
           bash ZineROM/engine/install_optional_apps.sh "$FIRM_DIR/$TARGET_DEVICE" "$ADD_ZINEROM_INFO_APP" "$ADD_ZINDEX_APP" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Decode odm, omc
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
           DECODE_OMC "$FIRM_DIR/$TARGET_DEVICE" "$OUT_DIR"
 
       - name: Debloat ROM - ${{ inputs.DEBLOAT_ROM }}
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           source "$(pwd)/ZineROM/engine/debloat.sh"
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
@@ -362,6 +402,7 @@ jobs:
           fi
 
       - name: Apply target configuration and boot animations
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           # Engine functions predate `set -u`; keep -e/-o pipefail for real
           # failures without turning legacy optional variables into aborts.
@@ -378,6 +419,7 @@ jobs:
           fi
 
       - name: Run ZineROM patch modules
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           set -euo pipefail
           engine_modules="$(find ZineROM/patches -mindepth 2 -maxdepth 2 -type f -name '*.sh' 2>/dev/null | wc -l)"
@@ -394,6 +436,7 @@ jobs:
             bash ZineROM/patches/run.sh "$FIRM_DIR/$TARGET_DEVICE" "${TARGET_DIR:-}" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Add China Smart Manager - ${{ inputs.ADD_CHINA_SMART_MANAGER }}
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
           if [ "$ADD_CHINA_SMART_MANAGER" = "true" ] || [ "$ADD_CHINA_SMART_MANAGER" = "True" ]; then
@@ -401,6 +444,7 @@ jobs:
           fi
 
       - name: Add Samsung flagship apps - ${{ inputs.ADD_SAMSUNG_FLAGSHIP_APPS }}
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
           if [ "$ADD_SAMSUNG_FLAGSHIP_APPS" = "true" ] || [ "$ADD_SAMSUNG_FLAGSHIP_APPS" = "True" ]; then
@@ -408,6 +452,7 @@ jobs:
           fi
 
       - name: Add custom features - ${{ inputs.ADD_CUSTOM_FEATURES }}
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
           if [ "$ADD_CUSTOM_FEATURES" = "true" ] || [ "$ADD_CUSTOM_FEATURES" = "True" ]; then
@@ -415,6 +460,7 @@ jobs:
           fi
 
       - name: Patch flag secure and secure folder - ${{ inputs.PATCH_FLAG_SECURE }} - ${{ inputs.PATCH_SECURE_FOLDER }}
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
           if [ "$PATCH_FLAG_SECURE" = "true" ] || [ "$PATCH_FLAG_SECURE" = "True" ] || [ "$PATCH_SECURE_FOLDER" = "true" ] || [ "$PATCH_SECURE_FOLDER" = "True" ]; then
@@ -433,6 +479,7 @@ jobs:
           fi
 
       - name: Patch Bluetooth library - ${{ inputs.PATCH_BLUETOOTH_LIBRARY }}
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
           if [ "$PATCH_BLUETOOTH_LIBRARY" = "true" ] || [ "$PATCH_BLUETOOTH_LIBRARY" = "True" ]; then
@@ -440,6 +487,7 @@ jobs:
           fi
 
       - name: Apply remaining features and patches
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
           trap 'echo "ERROR: line=${LINENO} file=${BASH_SOURCE[0]} command=${BASH_COMMAND}"; echo "FUNCNAME: ${FUNCNAME[*]}"' ERR
@@ -450,6 +498,7 @@ jobs:
           set +x
 
       - name: Apply ROM build ID and verify target overlay
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           set -eo pipefail
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
@@ -546,11 +595,13 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build images - ${{ inputs.OUTPUT_FILESYSTEM }}
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
           BUILD_IMG "$FIRM_DIR/$TARGET_DEVICE" "all" "$OUTPUT_FILESYSTEM" "$OUT_DIR"
 
       - name: Package selected recovery output
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           set -euo pipefail
           if [ "$BUILD_RECOVERY_INSTALLER" != "true" ] && [ "$BUILD_RECOVERY_INSTALLER" != "True" ]; then
@@ -577,6 +628,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Assemble selected output
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           set -euo pipefail
           echo "BUILD_TIME=$(TZ='UTC' date '+%Y-%m-%d %H:%M:%S UTC')" >> "$GITHUB_ENV"
@@ -639,6 +691,7 @@ jobs:
             ${{ env.COMPAT_REPORT_PATH }}
 
       - name: Report artifact availability
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           set -euo pipefail
           if [ "${{ steps.upload-rom.outcome }}" != "success" ]; then
@@ -650,7 +703,35 @@ jobs:
             echo "Selected output, SHA-256 sidecar, and compatibility report uploaded." >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: Collect fatal build errors
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        if: always() && inputs.BUILD_ERROR_MODE == 'debug'
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT="$GITHUB_WORKSPACE/zinerom-build-error-report.txt"
+          {
+            echo "ZineROM Build Debug Report"
+            echo "Commit: $GITHUB_SHA"
+            echo "Target: ${{ inputs.STOCK_DEVICE }}"
+            echo "One UI: ${{ inputs.ONE_UI_GENERATION }}"
+            echo "Output: ${{ inputs.OUTPUT_MODE }}"
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            if [ -s "${ZINEROM_BUILD_ERROR_LOG:-}" ]; then cat "$ZINEROM_BUILD_ERROR_LOG"; else echo "No Bash ERR trap events were recorded. Inspect step logs for tool-specific failures."; fi
+          } > "$REPORT"
+          cat "$REPORT"
+
+      - name: Upload debug error report
+        if: always() && inputs.BUILD_ERROR_MODE == 'debug'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZineROM-build-debug-report-${{ github.run_id }}
+          path: zinerom-build-error-report.txt
+          if-no-files-found: warn
+          retention-days: 14
       - name: Publish selected output and GoFile mirror
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         env:
           GIT_TOKEN: ${{ github.token }}
         run: |
