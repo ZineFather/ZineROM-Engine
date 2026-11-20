@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - main
+      - zinerom-engine
       - "feat/**"
       - "fix/**"
   pull_request:
@@ -76,6 +77,9 @@ jobs:
 
       - name: Installer safety (mocked recovery)
         run: bash tests/test_installer_safety.sh
+
+      - name: Compatibility preflight
+        run: bash tests/test_compatibility_preflight.sh
 
       - name: Firmware source handling
         run: bash tests/test_firmware_source.sh
