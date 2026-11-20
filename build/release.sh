@@ -155,6 +155,7 @@ fi
 # mirror or the workflow artifact still carries the complete ZIP.
 ASSET_LINES=""
 ASSET_WARNINGS=""
+OUTPUT_ASSET_UPLOADED=false
 
 # GitHub's hard limit is 2 GiB per release asset (2147483648 bytes). Refuse
 # larger files up front instead of streaming gigabytes and failing at the end.
@@ -188,6 +189,7 @@ upload_asset() {
       "https://uploads.github.com/repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?name=${encoded}")"; then
     url="$(printf '%s' "$response" | jq -er '.browser_download_url' 2>/dev/null || true)"
     echo "Attached release asset: ${name} -> ${url:-unknown}"
+    if [ "$file" = "$ZIP_PATH" ]; then OUTPUT_ASSET_UPLOADED=true; fi
     ASSET_LINES="${ASSET_LINES}
 - \`${name}\`: ${url:-attached}"
   else
@@ -216,7 +218,7 @@ if [ -n "$ASSET_LINES$ASSET_WARNINGS" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; th
   } >> "$GITHUB_STEP_SUMMARY"
 fi
 
-if [ -n "$GOFILE_LINK" ] || [ -n "$ASSET_LINES" ] || [ "${OUTPUT_ARTIFACT_AVAILABLE:-false}" = "true" ]; then
+if [ -n "$GOFILE_LINK" ] || [ "$OUTPUT_ASSET_UPLOADED" = "true" ] || [ "${OUTPUT_ARTIFACT_AVAILABLE:-false}" = "true" ]; then
   echo "Selected output is downloadable from a release, mirror, or Actions artifact."
 else
   echo "::error title=No downloadable output::GoFile, GitHub release assets, and the Actions artifact all failed."
