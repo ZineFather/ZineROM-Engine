@@ -17,7 +17,7 @@ on:
         description: "ROM version used in the on-device build ID, ZIP filename, and release"
         required: true
         type: string
-        default: "3.3.5"
+        default: "3.3.6"
 
       STOCK_DEVICE:
         description: "Target device profile; only A52s, A15, A16 and A24 have the selected output pipeline."
@@ -99,12 +99,6 @@ on:
           - ext4
           - f2fs
         default: "erofs"
-
-      COMPRESS_IMG_TO_XZ:
-        description: "Compress images to .xz format (the recovery installer is always built from raw images first)"
-        required: true
-        type: boolean
-        default: false
 
       DEBLOAT_ROM:
         description: "Debloat downloaded ROM"
@@ -219,7 +213,6 @@ jobs:
             echo "PATCH_SECURE_FOLDER=${{ inputs.PATCH_SECURE_FOLDER }}"
             echo "PATCH_BLUETOOTH_LIBRARY=${{ inputs.PATCH_BLUETOOTH_LIBRARY }}"
             echo "OUTPUT_FILESYSTEM=${{ inputs.OUTPUT_FILESYSTEM }}"
-            echo "COMPRESS_IMG_TO_XZ=${{ inputs.COMPRESS_IMG_TO_XZ }}"
           } | tee -a "$GITHUB_ENV"
           printf 'TARGET_DEVICE_FIRMWARE_URL=%s\n' "$TARGET_DEVICE_FIRMWARE_URL" >> "$GITHUB_ENV"
 
