@@ -11,6 +11,7 @@ STOCK_DEVICE_CPU_ABILIST=arm64-v8a,armeabi-v7a,armeabi
 TARGET_NAME=A52s
 TARGET_PROFILE=A52s5G
 TARGET_MODEL=SM-A528B
+STOCK_DEVICE_CHIPSET=Qualcomm
 
 # Recovery installer identity: ids a recovery may report for this device.
 TARGET_DISPLAY=Galaxy A52s 5G
