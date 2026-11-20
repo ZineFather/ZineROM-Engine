@@ -1271,9 +1271,9 @@ PATCH_BT_LIB() {
     done
 
     if [ "$PATCHED" -eq 0 ]; then
-        echo -e "- No known Bluetooth patch pattern matched."
+        echo -e "- No known Bluetooth patch pattern matched; refusing to skip the selected patch."
         rm -rf "$BT_LIB_FILE"
-        return 0
+        return 1
     fi
 
     return 0
