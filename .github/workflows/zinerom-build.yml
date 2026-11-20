@@ -629,18 +629,18 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: ZineROM_\${{ env.TARGET_NAME }}_\${{ inputs.OUTPUT_MODE }}
+          name: ZineROM_${{ env.TARGET_NAME }}_${{ inputs.OUTPUT_MODE }}
           if-no-files-found: error
           retention-days: 14
           path: |
-            \${{ env.ZIP_PATH }}
-            \${{ env.ZIP_PATH }}.sha256
-            \${{ env.COMPAT_REPORT_PATH }}
+            ${{ env.ZIP_PATH }}
+            ${{ env.ZIP_PATH }}.sha256
+            ${{ env.COMPAT_REPORT_PATH }}
 
       - name: Report artifact availability
         run: |
           set -euo pipefail
-          if [ "\${{ steps.upload-rom.outcome }}" != "success" ]; then
+          if [ "${{ steps.upload-rom.outcome }}" != "success" ]; then
             printf '### Artifact unavailable\n\nGitHub Actions rejected the output artifact, likely because the repository artifact quota is exhausted. The release/mirror step below may still provide a download.\n' >> "$GITHUB_STEP_SUMMARY"
             echo "::warning title=Artifact unavailable::Check the release or GoFile link for this selected output."
           else
@@ -649,7 +649,7 @@ jobs:
 
       - name: Publish selected output and GoFile mirror
         env:
-          GIT_TOKEN: \${{ github.token }}
+          GIT_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           bash build/release.sh
