@@ -703,7 +703,18 @@ jobs:
             echo "Selected output, SHA-256 sidecar, and compatibility report uploaded." >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: Block publishing when debug errors were collected
+        if: inputs.BUILD_ERROR_MODE == 'debug'
+        shell: bash
+        run: |
+          if [ -s "${ZINEROM_BUILD_ERROR_LOG:-}" ]; then
+            echo "ZINEROM_BUILD_HAS_ERRORS=true" >> "$GITHUB_ENV"
+            echo "Publishing is disabled because debug mode collected fatal build errors."
+          else
+            echo "ZINEROM_BUILD_HAS_ERRORS=false" >> "$GITHUB_ENV"
+          fi
       - name: Publish selected output and GoFile mirror
+        if: env.ZINEROM_BUILD_HAS_ERRORS != 'true'
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         env:
           GIT_TOKEN: ${{ github.token }}
