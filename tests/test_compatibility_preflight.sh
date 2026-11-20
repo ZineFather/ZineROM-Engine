@@ -13,7 +13,7 @@ EOF
 : > "$TMP/fw/vendor/etc/vintf/manifest.xml"
 : > "$TMP/fw/vendor/etc/selinux/vendor_sepolicy.cil"
 bash "$SCRIPT" "$ROOT/target/A52s" "$TMP/fw" 8.5 full-installer ext4 "$TMP/out/report.md" >/dev/null
-grep -q 'One UI: 8.5 / 80500' "$TMP/out/report.md"
+grep -q 'Requested / detected One UI: 8.5 / 80500' "$TMP/out/report.md"
 grep -q 'Hardware boot / functions | NOT TESTED' "$TMP/out/report.md"
 grep -q 'Kernel/config | UNVERIFIED' "$TMP/out/report.md"
 if bash "$SCRIPT" "$ROOT/target/A52s" "$TMP/fw" 7.0 full-installer ext4 "$TMP/out/mismatch.md" >/dev/null 2>&1; then
