@@ -184,6 +184,7 @@ jobs:
             echo "FIRM_DIR=$(pwd)/FW"
             echo "OUT_DIR=$(pwd)/OUT"
             echo "WORK_DIR=$(pwd)/WORK"
+            echo "BUILD_LOG_PATH=$(pwd)/WORK/build.log"
             echo "DEVICES_DIR=$(pwd)/target"
             echo "APKTOOL=$(pwd)/ZineROM/tools/java/apktool.jar"
             echo "VNDKS_COLLECTION=$(pwd)/ZineROM/vndks"
@@ -547,8 +548,9 @@ jobs:
 
       - name: Build images - ${{ inputs.OUTPUT_FILESYSTEM }}
         run: |
+          set -o pipefail
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
-          BUILD_IMG "$FIRM_DIR/$TARGET_DEVICE" "all" "$OUTPUT_FILESYSTEM" "$OUT_DIR"
+          BUILD_IMG "$FIRM_DIR/$TARGET_DEVICE" "all" "$OUTPUT_FILESYSTEM" "$OUT_DIR" 2>&1 | tee "$BUILD_LOG_PATH"
 
       - name: Package selected recovery output
         run: |
@@ -567,7 +569,12 @@ jobs:
             "Full Integrated Installer ZIP") INSTALLER_ZIP_PATH="$WORK_DIR/ZineROM_Full_Installer_${TARGET_NAME}.zip" ;;
             *) echo "No recovery package is selected."; exit 1 ;;
           esac
-          bash ZineROM/engine/package_installer.sh "$TARGET_DIR" "$OUT_DIR" "$INSTALLER_ZIP_PATH"
+          case "$OUTPUT_MODE" in
+            "Three-Image Recovery ZIP") PACKAGE_MODE=recovery-images ;;
+            "Full Integrated Installer ZIP") PACKAGE_MODE=full-installer ;;
+            *) echo "No installer mode selected."; exit 1 ;;
+          esac
+          bash ZineROM/engine/package_installer.sh "$TARGET_DIR" "$OUT_DIR" "$INSTALLER_ZIP_PATH" "$PACKAGE_MODE" 2>&1 | tee -a "$BUILD_LOG_PATH"
           echo "INSTALLER_ZIP_PATH=$INSTALLER_ZIP_PATH" >> "$GITHUB_ENV"
           {
             printf '### Recovery installer\n\n'
@@ -637,6 +644,7 @@ jobs:
             ${{ env.ZIP_PATH }}
             ${{ env.ZIP_PATH }}.sha256
             ${{ env.COMPAT_REPORT_PATH }}
+            ${{ env.BUILD_LOG_PATH }}
 
       - name: Report artifact availability
         run: |
