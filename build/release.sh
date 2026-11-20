@@ -93,8 +93,8 @@ ${GOFILE_LINK:-The selected output is attached below when its size allows.}
 - CPU ABI list: $CPU_ABILIST
 
 #### Build details
+- Output mode: $OUTPUT_MODE
 - Filesystem: ${OUTPUT_FILESYSTEM:-Unknown}
-- Compressed images: ${COMPRESS_IMG_TO_XZ:-Unknown}
 - UI 8 tethering APEX: ${USE_UI_8_TETHERING_APEX:-Unknown}
 - ZineROM Info app: ${ADD_ZINEROM_INFO_APP:-Unknown}
 - ZinDeX app: ${ADD_ZINDEX_APP:-Unknown}
