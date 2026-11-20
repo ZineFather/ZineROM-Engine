@@ -165,7 +165,11 @@ for required in installer.conf META-INF/com/google/android/update-binary; do
 done
 for part in $PARTITIONS; do
     grep -qF -- "$part.img" <<< "$LISTING" || fail "Generated ZIP is missing $part.img."
+    expected="$(sed -n "s/^INSTALLER_SHA256_$part=//p" "$CONF" | head -n 1)"
+    actual="$(unzip -p "$TMP_ZIP" "$part.img" | sha256sum | cut -d ' ' -f 1)"
+    [[ -n "$expected" && "$actual" == "$expected" ]] || fail "Packaged $part.img checksum does not match installer.conf."
 done
+unzip -tqq "$TMP_ZIP" || fail "The generated installer ZIP failed its CRC integrity check."
 
 mv -f -- "$TMP_ZIP" "$INSTALLER_ZIP"
 sha256sum "$INSTALLER_ZIP" > "${INSTALLER_ZIP}.sha256"
