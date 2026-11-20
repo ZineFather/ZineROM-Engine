@@ -59,8 +59,9 @@ done
 KERNEL="unverified (kernel version/config not declared in target metadata)"
 SOURCE_VNDK="$(prop ro.vndk.version)"; [[ -n "$SOURCE_VNDK" ]] || SOURCE_VNDK="unknown"
 [[ -n "$VNDK" ]] || VNDK="unknown"
-SOURCE_FIRMWARE="$TARGET_DEVICE"; [[ -n "$SOURCE_FIRMWARE" ]] || SOURCE_FIRMWARE="unspecified"
-[[ -n "$VERSION" ]] && SOURCE_FIRMWARE="$SOURCE_FIRMWARE / $VERSION"
+SOURCE_FIRMWARE="$(printenv TARGET_DEVICE 2>/dev/null || true)"; [[ -n "$SOURCE_FIRMWARE" ]] || SOURCE_FIRMWARE="unspecified"
+VERSION_LABEL="$(printenv VERSION 2>/dev/null || true)"
+[[ -n "$VERSION_LABEL" ]] && SOURCE_FIRMWARE="$SOURCE_FIRMWARE / $VERSION_LABEL"
 [[ -n "$SEPARATE_SYSTEM_EXT" ]] || SEPARATE_SYSTEM_EXT="unspecified"
 mkdir -p "$(dirname "$REPORT")"
 {
