@@ -116,8 +116,13 @@ mkdir -p "$(dirname "$REPORT")"
  printf -- '- Requested / detected One UI: %s / %s (ro.build.version.oneui=%s)\n' "$REQUESTED_UI" "$ACTUAL_UI" "$ACTUAL_UI"
  printf -- '- Android: %s; source firmware: %s\n' "$ACTUAL_ANDROID" "$SOURCE_FIRMWARE"
  printf -- '- Output mode: %s; filesystem: %s\n\n' "$OUTPUT_MODE" "$FILESYSTEM"
+ printf '## Compatibility matrix\n\n| Component | One UI 6.1 | One UI 7 | One UI 8 | One UI 8.5 |\n|---|---|---|---|---|\n'
+ printf '| Framework generation |'
+ for generation in 6.1 7.0 8.0 8.5; do if [[ "$REQUESTED_UI" == "$generation" ]]; then printf ' source property matched; port unverified |'; else printf ' not selected in this run |'; fi; done
+ printf '\n| Kernel, firmware, HAL, VINTF, SELinux | unverified | unverified | unverified | unverified |\n'
+ printf '| Patch support | declared metadata; runtime unverified | declared metadata; runtime unverified | declared metadata; runtime unverified | declared metadata; runtime unverified |\n\n'
  printf '| Component | Status | Evidence |\n|---|---|---|\n'
- printf '| Framework | MATCH | Selected generation equals extracted build properties; framework components remain source-version specific. |\n'
+ printf '| Framework source | SOURCE MATCH | Selected generation equals extracted build properties; target port remains unverified. |\n'
  printf '| Kernel/config | UNVERIFIED | %s |\n' "$KERNEL"
  printf '| Vendor interface | UNVERIFIED | Target VNDK %s; donor VNDK %s; no compatibility declaration exists. |\n' "$VNDK" "$SOURCE_VNDK"
  printf '| Firmware | UNVERIFIED | Donor %s; target-specific firmware requirements are not pinned. |\n' "$SOURCE_FIRMWARE"
