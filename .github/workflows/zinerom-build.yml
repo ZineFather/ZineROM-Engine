@@ -569,7 +569,11 @@ jobs:
             exit 0
           fi
 
-          INSTALLER_ZIP_PATH="$WORK_DIR/ZineROM_${TARGET_NAME}_V${ROM_VERSION}_Recovery.zip"
+          case "$OUTPUT_MODE" in
+            "Three-Image Recovery ZIP") INSTALLER_ZIP_PATH="$WORK_DIR/ZineROM_Recovery_Images_${TARGET_NAME}.zip" ;;
+            "Full Integrated Installer ZIP") INSTALLER_ZIP_PATH="$WORK_DIR/ZineROM_Full_Installer_${TARGET_NAME}.zip" ;;
+            *) echo "No recovery package is selected."; exit 1 ;;
+          esac
           bash ZineROM/engine/package_installer.sh "$TARGET_DIR" "$OUT_DIR" "$INSTALLER_ZIP_PATH"
           echo "INSTALLER_ZIP_PATH=$INSTALLER_ZIP_PATH" >> "$GITHUB_ENV"
           {
@@ -579,90 +583,73 @@ jobs:
             printf -- '- SHA-256: `%s`\n' "$(awk '{print $1}' "${INSTALLER_ZIP_PATH}.sha256")"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Compress images and create ROM ZIP - ${{ inputs.COMPRESS_IMG_TO_XZ }}
+      - name: Assemble selected output
         run: |
           set -euo pipefail
-          echo "BUILD_TIME=$(TZ='Egypt' date '+%Y-%m-%d %I:%M:%S %p')" >> "$GITHUB_ENV"
-          ZIP_NAME="ZineROM_${TARGET_NAME}_V${ROM_VERSION}.zip"
-          ZIP_PATH="$OUT_DIR/$ZIP_NAME"
-
-          if [ "$COMPRESS_IMG_TO_XZ" = "true" ] || [ "$COMPRESS_IMG_TO_XZ" = "True" ]; then
-              echo "Compressing all .img files to .xz (level 9)..."
-              for img in "$OUT_DIR"/*.img; do
-                  [ -f "$img" ] || continue
-                  echo "Compressing $img"
-                  xz -9 -T0 "$img"
-              done
+          echo "BUILD_TIME=$(TZ='UTC' date '+%Y-%m-%d %H:%M:%S UTC')" >> "$GITHUB_ENV"
+          if [ "$OUTPUT_MODE" = "DSU System Image" ]; then
+            source_image="$OUT_DIR/system.img"
+            [ -s "$source_image" ] || { echo "DSU build did not produce system.img." >&2; exit 1; }
+            output_image="$WORK_DIR/ZineROM_DSU_$TARGET_NAME.img"
+            magic="$(od -An -N4 -tx1 "$source_image" | tr -d ' \n')"
+            if [ "$magic" = "3aff26ed" ]; then
+              cp "$source_image" "$output_image"
+            else
+              img2simg "$source_image" "$output_image"
+            fi
+            verify_raw="$WORK_DIR/dsu-system-verify.raw"
+            simg2img "$output_image" "$verify_raw"
+            source_sha="$(sha256sum "$source_image" | awk '{print $1}')"
+            verify_sha="$(sha256sum "$verify_raw" | awk '{print $1}')"
+            rm -f "$verify_raw"
+            [ "$source_sha" = "$verify_sha" ] || { echo "DSU sparse image round-trip checksum mismatch." >&2; exit 1; }
+            ZIP_PATH="$output_image"
+          else
+            [ -s "$INSTALLER_ZIP_PATH" ] || { echo "Selected installer was not created." >&2; exit 1; }
+            unzip -tqq "$INSTALLER_ZIP_PATH"
+            ZIP_PATH="$INSTALLER_ZIP_PATH"
           fi
-
-          echo "Creating zip: $ZIP_NAME"
-          7z a -tzip "$ZIP_PATH" "$OUT_DIR"/* -mx=5
-
-          sha256sum "$ZIP_PATH" > "${ZIP_PATH}.sha256"
+          sha256sum "$ZIP_PATH" > "$ZIP_PATH.sha256"
           {
             echo "ZIP_PATH=$ZIP_PATH"
-            echo "ZIP_SHA256=$(awk '{print $1}' "${ZIP_PATH}.sha256")"
+            echo "ZIP_SHA256=$(awk '{print $1}' "$ZIP_PATH.sha256")"
           } >> "$GITHUB_ENV"
-
           {
-            printf '### ROM package\n\n'
-            printf -- '- File: `%s`\n' "$ZIP_NAME"
-            printf -- '- Size: `%s`\n' "$(du -h "$ZIP_PATH" | cut -f1)"
-            printf -- '- SHA-256: `%s`\n' "$(awk '{print $1}' "${ZIP_PATH}.sha256")"
+            printf '### Selected output\n\n'
+            printf -- '- Device: %s (%s)\n' "$TARGET_NAME" "$TARGET_MODEL"
+            printf -- '- One UI: %s\n' "$ONE_UI_GENERATION"
+            printf -- '- Mode: %s\n' "$OUTPUT_MODE"
+            printf -- '- File: %s\n' "$(basename "$ZIP_PATH")"
+            printf -- '- Size: %s\n' "$(du -h "$ZIP_PATH" | cut -f1)"
+            printf -- '- SHA-256: %s\n' "$(awk '{print $1}' "$ZIP_PATH.sha256")"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload ROM package artifact
+      - name: Upload selected output artifact
         id: upload-rom
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: ZineROM_${{ env.TARGET_NAME }}_V${{ inputs.ROM_VERSION }}
+          name: ZineROM_\${{ env.TARGET_NAME }}_\${{ inputs.OUTPUT_MODE }}
           if-no-files-found: error
           retention-days: 14
           path: |
-            ${{ env.ZIP_PATH }}
-            ${{ env.ZIP_PATH }}.sha256
-
-      - name: Upload recovery installer artifact
-        id: upload-installer
-        if: env.INSTALLER_ZIP_PATH != ''
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: ZineROM_${{ env.TARGET_NAME }}_V${{ inputs.ROM_VERSION }}_Recovery
-          if-no-files-found: error
-          retention-days: 14
-          path: |
-            ${{ env.INSTALLER_ZIP_PATH }}
-            ${{ env.INSTALLER_ZIP_PATH }}.sha256
+            \${{ env.ZIP_PATH }}
+            \${{ env.ZIP_PATH }}.sha256
+            \${{ env.COMPAT_REPORT_PATH }}
 
       - name: Report artifact availability
         run: |
           set -euo pipefail
-          # The upload actions are continue-on-error because the account's
-          # artifact storage quota is shared and frequently exhausted. Say so
-          # in plain words instead of hiding it behind a green step.
-          failed=""
-          if [ "${{ steps.upload-rom.outcome }}" != "success" ]; then
-            failed="ROM package"
-          fi
-          if [ "${{ steps.upload-installer.outcome }}" != "success" ] && [ "${{ steps.upload-installer.outcome }}" != "skipped" ]; then
-            failed="${failed:+$failed and }recovery installer"
-          fi
-          if [ -n "$failed" ]; then
-            {
-              printf '### Artifacts unavailable\n\n'
-              printf 'GitHub rejected the artifact upload for the %s (artifact storage quota).\n' "$failed"
-              printf 'The complete package is still on the GoFile mirror, and the release carries the SHA-256 sidecars.\n'
-            } >> "$GITHUB_STEP_SUMMARY"
-            printf '::warning title=Artifact quota::The %s could not be stored as a workflow artifact. Use the GoFile mirror from the release.\n' "$failed"
+          if [ "\${{ steps.upload-rom.outcome }}" != "success" ]; then
+            printf '### Artifact unavailable\n\nGitHub Actions rejected the output artifact, likely because the repository artifact quota is exhausted. The release/mirror step below may still provide a download.\n' >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=Artifact unavailable::Check the release or GoFile link for this selected output."
           else
-            echo "Artifacts uploaded: ROM package and recovery installer." >> "$GITHUB_STEP_SUMMARY"
+            echo "Selected output, SHA-256 sidecar, and compatibility report uploaded." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Publish release and GoFile mirror
+      - name: Publish selected output and GoFile mirror
         env:
-          GIT_TOKEN: ${{ github.token }}
+          GIT_TOKEN: \${{ github.token }}
         run: |
           set -euo pipefail
           bash build/release.sh
