@@ -48,6 +48,51 @@ case "$SEPARATE_SYSTEM_EXT:$PARTITIONS" in
  FALSE:*system_ext*) echo "ERROR: $TARGET_NAME has no separate system_ext partition but installer config includes it." >&2; exit 1 ;;
  FALSE:*|:*) ;;
 esac
+
+REPO_ROOT="$(cd "$TARGET_DIR/../.." && pwd)"
+PATCH_CATALOG="$REPO_ROOT/ZineROM/configs/patches.conf"
+[[ -s "$PATCH_CATALOG" ]] || { echo "ERROR: patch compatibility catalog is missing." >&2; exit 1; }
+list_has() { case ",$1," in *",$2,"*) return 0 ;; *) return 1 ;; esac; }
+patch_enabled() {
+ case "$1" in
+  PATCH_FLAG_SECURE) [[ "$(printenv PATCH_FLAG_SECURE 2>/dev/null || true)" == true || "$(printenv PATCH_FLAG_SECURE 2>/dev/null || true)" == True ]] ;;
+  PATCH_SECURE_FOLDER) [[ "$(printenv PATCH_SECURE_FOLDER 2>/dev/null || true)" == true || "$(printenv PATCH_SECURE_FOLDER 2>/dev/null || true)" == True ]] ;;
+  PATCH_BLUETOOTH_LIBRARY) [[ "$(printenv PATCH_BLUETOOTH_LIBRARY 2>/dev/null || true)" == true || "$(printenv PATCH_BLUETOOTH_LIBRARY 2>/dev/null || true)" == True ]] ;;
+  APPLY_CUSTOM_FEATURES) [[ "$(printenv ADD_CUSTOM_FEATURES 2>/dev/null || true)" == true || "$(printenv ADD_CUSTOM_FEATURES 2>/dev/null || true)" == True ]] ;;
+  PATCH_SELINUX|DISABLE_SECURITY) return 0 ;;
+  *) return 1 ;;
+ esac
+}
+PATCH_STATUS=""
+PREVIOUS_ORDER=0
+for patch in APPLY_CUSTOM_FEATURES PATCH_FLAG_SECURE PATCH_SECURE_FOLDER PATCH_BLUETOOTH_LIBRARY PATCH_SELINUX DISABLE_SECURITY; do
+ patch_enabled "$patch" || continue
+ row="$(awk -F'|' -v id="$patch" '$1 == id { print; exit }' "$PATCH_CATALOG")"
+ [[ -n "$row" ]] || { echo "ERROR: selected patch '$patch' has no compatibility declaration." >&2; exit 1; }
+ IFS='|' read -r patch_id devices generations dependencies conflicts required_paths order <<< "$row"
+ list_has "$devices" "$TARGET_NAME" || { echo "ERROR: patch '$patch' does not support target '$TARGET_NAME' (supports: $devices)." >&2; exit 1; }
+ list_has "$generations" "$REQUESTED_UI" || { echo "ERROR: patch '$patch' does not support One UI $REQUESTED_UI (supports: $generations)." >&2; exit 1; }
+ [[ "$order" =~ ^[0-9]+$ ]] || { echo "ERROR: patch '$patch' has an invalid order '$order'." >&2; exit 1; }
+ (( order > PREVIOUS_ORDER )) || { echo "ERROR: patch order conflict at '$patch' (order $order follows $PREVIOUS_ORDER)." >&2; exit 1; }
+ PREVIOUS_ORDER="$order"
+ for dependency in \${dependencies//,/ }; do
+  patch_enabled "$dependency" || { echo "ERROR: patch '$patch' requires selected patch '$dependency'." >&2; exit 1; }
+ done
+ for conflict in \${conflicts//,/ }; do
+  patch_enabled "$conflict" && { echo "ERROR: selected patches '$patch' and '$conflict' conflict." >&2; exit 1; }
+ done
+ for source_path in \${required_paths//,/ }; do
+  [[ -e "$FIRMWARE_DIR/$source_path" ]] || { echo "ERROR: patch '$patch' requires source component '$source_path'." >&2; exit 1; }
+ done
+ PATCH_STATUS="\${PATCH_STATUS:+$PATCH_STATUS, }$patch"
+done
+if [[ "$(printenv PATCH_BLUETOOTH_LIBRARY 2>/dev/null || true)" == true || "$(printenv PATCH_BLUETOOTH_LIBRARY 2>/dev/null || true)" == True ]]; then
+ compgen -G "$FIRMWARE_DIR/system/system/apex/com.android.bt*.apex" >/dev/null || {
+  echo "ERROR: Bluetooth patch selected but source firmware has no Bluetooth APEX." >&2; exit 1;
+ }
+fi
+PATCH_STATUS="\${PATCH_STATUS:-none}"
+
 VENDOR_MANIFEST="missing"
 for file in "$FIRMWARE_DIR"/vendor/etc/vintf/manifest.xml "$FIRMWARE_DIR"/vendor/manifest.xml; do
  if [[ -s "$file" ]]; then VENDOR_MANIFEST="present (not compatibility-tested)"; break; fi
