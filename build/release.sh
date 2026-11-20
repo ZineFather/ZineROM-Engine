@@ -205,6 +205,9 @@ upload_asset "${ZIP_PATH}.sha256"
 if [ -n "${COMPAT_REPORT_PATH:-}" ] && [ -s "$COMPAT_REPORT_PATH" ]; then
   upload_asset "$COMPAT_REPORT_PATH"
 fi
+if [ -n "${BUILD_LOG_PATH:-}" ] && [ -s "$BUILD_LOG_PATH" ]; then
+  upload_asset "$BUILD_LOG_PATH"
+fi
 if [ -n "${INSTALLER_ZIP_PATH:-}" ]; then
   upload_asset "$INSTALLER_ZIP_PATH"
   upload_asset "${INSTALLER_ZIP_PATH}.sha256"
