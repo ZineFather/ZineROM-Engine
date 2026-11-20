@@ -24,17 +24,11 @@ The A52s target is identified as Qualcomm SM7325. One UI 7, 8 and 8.5 builds are
 
 A successful source check confirms that the selected donor generation matches the extracted firmware properties and that declared partition and patch inputs are present. It does not establish that a port boots or that device hardware works.
 
-## 🛠️ What We Do
+## Engine capabilities
 
-- 🔄 **Adapt** different One UI generations seamlessly across devices.
-- 🧩 **Combine & Modify** system structures from different device bases.
-- ⚙️ **Build & Patch** custom system binaries and framework libraries (`services.jar`, `ssrm.jar`, etc.).
-- 🚀 **Boost Performance** and maximize overall system responsiveness.
-- 🔋 **Optimize Power** consumption and refine battery profiles.
-- 🔬 **Experiment** with cross-generation system components and features.
-- 🧪 **Test** various framework and base image combinations for peak stability.
+The engine downloads and extracts Samsung firmware on GitHub Actions, applies target overlays and selected patches, generates partition images, and packages one selected output. Existing targets remain in the repository; the new three-mode workflow currently exposes A52s, A15, A16 and A24.
 
----
+Hardware compatibility is reported from checked-in metadata and source inspection. Boot and hardware function status are only reported after real-device testing.
 
 ## 🗂️ Repository layout
 
