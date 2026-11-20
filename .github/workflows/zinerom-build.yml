@@ -703,6 +703,14 @@ jobs:
             echo "Selected output, SHA-256 sidecar, and compatibility report uploaded." >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: Publish selected output and GoFile mirror
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        env:
+          GIT_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash build/release.sh
+
       - name: Collect fatal build errors
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         if: always() && inputs.BUILD_ERROR_MODE == 'debug'
@@ -730,10 +738,3 @@ jobs:
           path: zinerom-build-error-report.txt
           if-no-files-found: warn
           retention-days: 14
-      - name: Publish selected output and GoFile mirror
-        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
-        env:
-          GIT_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          bash build/release.sh
