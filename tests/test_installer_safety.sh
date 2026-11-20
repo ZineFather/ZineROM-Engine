@@ -68,7 +68,8 @@ cmp -n "$prod_size" "$TEST_DIR/blocks/product" "$TEST_DIR/images/product.img"
 
 # ------------------------------------------------ exact variant gate
 make_blocks
-if TEST_MODEL=SM-A528B2 TEST_DEVICE=unknown run_installer > "$TEST_DIR/wrong-model.log" 2>&1; then
+if TEST_MODEL=SM-A528B2 TEST_DEVICE=unknown ZINEROM_TEST_BLOCK_DIR="$TEST_DIR/blocks" PATH="$TEST_DIR/bin:$PATH" \\
+    sh "$UPDATE_BINARY" 3 1 "$TEST_DIR/out/installer.zip" > "$TEST_DIR/wrong-model.log" 2>&1; then
     echo "FAIL: installer accepted a similar but different model." >&2
     exit 1
 fi
