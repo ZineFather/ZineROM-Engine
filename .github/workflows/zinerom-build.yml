@@ -634,9 +634,11 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${{ steps.upload-rom.outcome }}" != "success" ]; then
+            echo "OUTPUT_ARTIFACT_AVAILABLE=false" >> "$GITHUB_ENV"
             printf '### Artifact unavailable\n\nGitHub Actions rejected the output artifact, likely because the repository artifact quota is exhausted. The release/mirror step below may still provide a download.\n' >> "$GITHUB_STEP_SUMMARY"
             echo "::warning title=Artifact unavailable::Check the release or GoFile link for this selected output."
           else
+            echo "OUTPUT_ARTIFACT_AVAILABLE=true" >> "$GITHUB_ENV"
             echo "Selected output, SHA-256 sidecar, and compatibility report uploaded." >> "$GITHUB_STEP_SUMMARY"
           fi
 
