@@ -98,10 +98,14 @@ run_module() {
     MODULE_ORDER="$order"
     for item in ${requires//,/ }; do
         dependency="$(find "$PATCH_ROOT" -type f -name "$item.sh" -print -quit 2>/dev/null || true)"
+        if [[ -z "$dependency" && -n "$TARGET_DIR" ]]; then dependency="$(find "$TARGET_DIR/patches" -type f -name "$item.sh" -print -quit 2>/dev/null || true)"; fi
         [[ -n "$dependency" ]] || { echo "ERROR: patch $patch_id requires missing patch $item." >&2; FAILED=1; return 1; }
+        dependency_order="$(sed -n 's/^ORDER=//p' "${dependency%.sh}.meta" | head -n 1)"
+        [[ "$dependency_order" =~ ^[0-9]+$ ]] && (( dependency_order < order )) || { echo "ERROR: patch dependency $item must have a lower ORDER than $patch_id." >&2; FAILED=1; return 1; }
     done
     for item in ${conflicts//,/ }; do
         conflict="$(find "$PATCH_ROOT" -type f -name "$item.sh" -print -quit 2>/dev/null || true)"
+        if [[ -z "$conflict" && -n "$TARGET_DIR" ]]; then conflict="$(find "$TARGET_DIR/patches" -type f -name "$item.sh" -print -quit 2>/dev/null || true)"; fi
         [[ -z "$conflict" ]] || { echo "ERROR: selected patches $patch_id and $item conflict." >&2; FAILED=1; return 1; }
     done
     for item in ${components//,/ }; do
