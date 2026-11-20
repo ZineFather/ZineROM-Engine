@@ -234,7 +234,8 @@ esac
 BLOCK_LIST=""
 for part in $INSTALLER_PARTITIONS; do
     case "$part" in
-        *[!a-z0-9_]*) fail "Invalid partition name '$part' in installer.conf." ;;
+        system|product|system_ext) ;;
+        *) fail "Partition '$part' is not an allowed ZineROM system output." ;;
     esac
 
     size="$(value_of "INSTALLER_SIZE_$part")"
