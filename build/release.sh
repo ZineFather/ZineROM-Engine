@@ -24,6 +24,7 @@ fi
 BUILD_TIME="${BUILD_TIME:-Unknown}"
 CUSTOM_BUILD_ID="${CUSTOM_BUILD_ID:-${ROM_NAME} V${ROM_VERSION} [${PORTED_DEVICE_MODEL}]}"
 BASE_FIRMWARE_VERSION="${VERSION:-Unknown}"
+OUTPUT_MODE="${OUTPUT_MODE:-Full Integrated Installer ZIP}"
 ANDROID_VERSION="${ANDROID_VERSION:-Unknown}"
 ONE_UI_VERSION="${ONE_UI_VERSION:-Unknown}"
 CPU_ABILIST="${CPU_ABILIST:-Unknown}"
@@ -76,7 +77,7 @@ fi
 
 RELEASE_BODY="$(cat <<EOF
 #### Download
-${GOFILE_LINK:-ZIP and installer are attached to this release below (GitHub rejects single assets above 2 GiB).}
+${GOFILE_LINK:-The selected output is attached below when its size allows.}
 
 #### ROM build
 - Engine: ZineROM Engine
@@ -98,7 +99,7 @@ ${GOFILE_LINK:-ZIP and installer are attached to this release below (GitHub reje
 - ZineROM Info app: ${ADD_ZINEROM_INFO_APP:-Unknown}
 - ZinDeX app: ${ADD_ZINDEX_APP:-Unknown}
 - Build time: $BUILD_TIME
-- ZIP size: $FILE_SIZE
+- Output size: $FILE_SIZE
 - MD5: $MD5_SUM
 - SHA-256: $SHA256_SUM
 EOF
@@ -199,6 +200,9 @@ upload_asset() {
 
 upload_asset "$ZIP_PATH"
 upload_asset "${ZIP_PATH}.sha256"
+if [ -n "${COMPAT_REPORT_PATH:-}" ] && [ -s "$COMPAT_REPORT_PATH" ]; then
+  upload_asset "$COMPAT_REPORT_PATH"
+fi
 if [ -n "${INSTALLER_ZIP_PATH:-}" ]; then
   upload_asset "$INSTALLER_ZIP_PATH"
   upload_asset "${INSTALLER_ZIP_PATH}.sha256"
@@ -212,8 +216,9 @@ if [ -n "$ASSET_LINES$ASSET_WARNINGS" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; th
   } >> "$GITHUB_STEP_SUMMARY"
 fi
 
-if [ -n "$GOFILE_LINK" ] || [ -n "$ASSET_LINES" ]; then
-  echo "Package is downloadable from at least one mirror."
+if [ -n "$GOFILE_LINK" ] || [ -n "$ASSET_LINES" ] || [ "${OUTPUT_ARTIFACT_AVAILABLE:-false}" = "true" ]; then
+  echo "Selected output is downloadable from a release, mirror, or Actions artifact."
 else
-  echo "::warning title=No reachable download mirror::GoFile and GitHub release assets both refused the package; check the workflow run artifacts if the artifact quota allows."
+  echo "::error title=No downloadable output::GoFile, GitHub release assets, and the Actions artifact all failed."
+  exit 1
 fi
