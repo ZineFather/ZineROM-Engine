@@ -16,3 +16,7 @@ TARGET_MODEL=SM-A528B
 TARGET_DISPLAY=Galaxy A52s 5G
 INSTALLER_MODELS=SM-A528B a52sxq A52s5G
 INSTALLER_PARTITIONS=system product
+
+# Cross-generation ports remain blocked until these are backed by verified sources.
+A52S_KERNEL_PROFILE=UNVERIFIED
+A52S_VENDOR_PROFILE=UNVERIFIED
