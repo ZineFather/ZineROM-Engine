@@ -344,6 +344,8 @@ jobs:
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
           EXTRACT_FIRMWARE_IMG "$FIRM_DIR/$TARGET_DEVICE" "all"
 
+      - name: Validate source generation and compatibility selections
+        run: |
       - name: Install optional ZineROM apps
         run: |
           set -euo pipefail
