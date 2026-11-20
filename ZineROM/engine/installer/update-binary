@@ -212,13 +212,13 @@ say "Models : ${INSTALLER_MODELS}"
 say "This package writes: ${INSTALLER_PARTITIONS}"
 
 DEVICE_IDS="$(getprop ro.product.device 2>/dev/null || true) $(getprop ro.product.model 2>/dev/null || true) $(getprop ro.build.product 2>/dev/null || true) $(getprop ro.product.vendor.device 2>/dev/null || true)"
-DEVICE_IDS_LC="$(printf '%s' "$DEVICE_IDS" | tr '[:upper:]' '[:lower:]')"
 MODEL_MATCH=0
 for model in $INSTALLER_MODELS; do
     model_lc="$(printf '%s' "$model" | tr '[:upper:]' '[:lower:]')"
-    case "$DEVICE_IDS_LC" in
-        *"$model_lc"*) MODEL_MATCH=1 ;;
-    esac
+    for device_id in $DEVICE_IDS; do
+        device_id_lc="$(printf '%s' "$device_id" | tr '[:upper:]' '[:lower:]')"
+        [ "$device_id_lc" = "$model_lc" ] && MODEL_MATCH=1
+    done
 done
 [ "$MODEL_MATCH" -eq 1 ] || fail "Wrong device. This package is for ${TARGET_DISPLAY:-$TARGET_NAME} (${INSTALLER_MODELS}); recovery reports: ${DEVICE_IDS:-unknown}"
 
