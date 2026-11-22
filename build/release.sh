@@ -119,7 +119,7 @@ case "$OUTPUT_MODE" in
   "Three-Image Recovery ZIP")
     RELEASE_BODY="${RELEASE_BODY}
 
-> This is an image-only manual recovery bundle. It has no updater-binary and is not installable through the recovery ZIP installer interface."
+> This is a flashable recovery ZIP for system, product and system_ext. It uses the device-gated recovery installer with pre-write validation, partition-capacity checks, checksums, readback verification and logs. CI packaged it but did not flash a device."
     ;;
   "DSU System Image")
     RELEASE_BODY="${RELEASE_BODY}

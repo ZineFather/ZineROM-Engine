@@ -48,7 +48,7 @@ on:
         default: false
 
       OUTPUT_MODE:
-        description: "Build exactly one output. Three-Image Recovery ZIP is an image-only manual bundle; Full Integrated Installer ZIP is the flashable recovery installer."
+        description: "Build exactly one output. Three-Image Recovery ZIP is a flashable system/product/system_ext package; Full Integrated Installer ZIP is the full target-configured installer."
         required: true
         type: choice
         options:
@@ -633,7 +633,7 @@ jobs:
             "Three-Image Recovery ZIP")
               SELECTED_PACKAGE_PATH="$WORK_DIR/ZineROM_Recovery_Images_${TARGET_NAME}.zip"
               bash ZineROM/engine/package_image_bundle.sh "$TARGET_DIR" "$OUT_DIR" "$SELECTED_PACKAGE_PATH"
-              echo "Image-only bundle: no updater-binary; no automatic flashing." | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "Flashable three-partition recovery ZIP packaged with device checks, capacity checks, checksums, readback verification and logs. CI does not execute flashing." | tee -a "$GITHUB_STEP_SUMMARY"
               ;;
             "Full Integrated Installer ZIP")
               SELECTED_PACKAGE_PATH="$WORK_DIR/ZineROM_Full_Installer_${TARGET_NAME}.zip"

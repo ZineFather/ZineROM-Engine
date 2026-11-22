@@ -213,10 +213,10 @@ Select one output mode per run:
 | Mode | Output | Meaning |
 | --- | --- | --- |
 | **DSU System Image** | `ZineROM_DSU_<Target>.img` + `.sha256` | Ext4 system-image candidate. Kernel DSU config, metadata partition, userdata filesystem, free space and loader support remain unverified. |
-| **Three-Image Recovery ZIP** | `ZineROM_Recovery_Images_<Target>.zip` + `.sha256` | Exactly three configured raw images plus manifest. Image-only manual recovery bundle; no updater-binary and not installable through the recovery ZIP installer interface. |
+| **Three-Image Recovery ZIP** | `ZineROM_Recovery_Images_<Target>.zip` + `.sha256` | Flashable recovery ZIP for exactly system, product and system_ext. Reuses the device-gated installer core with pre-write checks, partition-capacity validation, checksums, readback verification and logs. |
 | **Full Integrated Installer ZIP** | `ZineROM_Full_Installer_<Target>.zip` + `.sha256` | Device-gated recovery installer containing every partition listed in the target config. This is the flashable ZIP output; CI never flashes devices. |
 
-The three modes are independent: only the selected output is assembled and uploaded. The three-image mode is available only for targets configured with exactly three installer partitions; A52s currently has two and is intentionally rejected for that mode.
+The three modes are independent: only the selected output is assembled and uploaded. The three-image mode is available only for targets configured with system, product and system_ext; A52s currently has two partitions and is intentionally rejected for that mode. It is a flashable recovery ZIP, not a manual image bundle.
 
 Every successful output includes a SHA-256 sidecar and compatibility report. The workflow summary records the selected target, One UI generation, output mode, build/package status, checksum, and the Actions run URL for logs. The selected output, checksum and compatibility report are uploaded as an Actions artifact and attached to the release when size limits allow; GoFile remains a mirror fallback. Artifact quota failures are reported explicitly rather than shown as successful uploads.
 
