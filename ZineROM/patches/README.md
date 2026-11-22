@@ -100,9 +100,18 @@ Reviewed upstream `SN-Abdullah-Al-Noman/QuantumROM` at commit
   `DISABLE_SIGNATURE_VERIFICATION` function are exposed as separate
   opt-in workflow choices. Their risk descriptions are shown on the Run
   workflow screen.
-- Existing `PATCH_FLAG_SECURE` and `PATCH_SECURE_FOLDER` options now default
-  to off. The screenshot/privacy and Knox implications are stated beside each
-  choice.
+- `PATCH_SECURE_FOLDER` is enabled by default at the user's request.
+  QuantumROM's implementation has explicit Android 15/16/17 branches and
+  patches `DarManagerService.isDeviceRootKeyInstalled()` plus
+  `isKnoxKeyInstallable()` to return false. For Android 17 / One UI 9 it
+  targets `smali/com/android/server/knox/dar/DarManagerService.smali`.
+  This is a Knox DAR compatibility workaround, not proof that every Secure
+  Folder dependency works on every One UI 9 device. It overrides Knox
+  root-key availability checks and may affect other Knox-dependent features.
+  A regression test checks the Android 16/17 method paths; real-device setup
+  and runtime validation are still required.
+- `PATCH_FLAG_SECURE` remains off by default. Its screenshot/privacy
+  implications are stated beside the workflow choice.
 - `PATCH_SELINUX` and `DISABLE_SECURITY` are no longer run unconditionally.
   They are separately selectable; the latter changes FRP and FBE/FDE
   configuration and is marked high risk.
