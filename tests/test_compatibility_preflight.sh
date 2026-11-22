@@ -32,6 +32,17 @@ grep -q 'Requested / detected One UI: 8.5 / 80500' "$TMP/out/report.md"
 grep -q 'Hardware boot / functions | NOT TESTED' "$TMP/out/report.md"
 grep -q 'Kernel/config | UNVERIFIED' "$TMP/out/report.md"
 grep -q 'Patch compatibility | DECLARED' "$TMP/out/report.md"
+
+# Disabled opt-in patches must not be reported as selected by default.
+env -u PATCH_FLAG_SECURE -u PATCH_SECURE_FOLDER -u PATCH_BLUETOOTH_LIBRARY \
+  -u ADD_CUSTOM_FEATURES -u PATCH_SELINUX_COMPAT -u DISABLE_SECURITY_FEATURES \
+  bash "$SCRIPT" "$TARGET" "$FW" 8.5 full-installer ext4 "$TMP/out/default-patches.md" >/dev/null
+grep -q 'Selected patches: none;' "$TMP/out/default-patches.md"
+
+# SELinux compatibility edits are opt-in and must appear only when explicitly enabled.
+PATCH_SELINUX_COMPAT=true \
+  bash "$SCRIPT" "$TARGET" "$FW" 8.5 full-installer ext4 "$TMP/out/selinux-opt-in.md" >/dev/null
+grep -q 'Selected patches: PATCH_SELINUX;' "$TMP/out/selinux-opt-in.md"
 cat > "$FW/system/system/build.prop" <<'EOF'
 ro.build.version.oneui=60100
 ro.system.build.version.release=14
