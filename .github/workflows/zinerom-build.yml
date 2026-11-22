@@ -169,6 +169,12 @@ on:
         type: boolean
         default: false
 
+      PATCH_SHARED_USER_ID_BYPASS:
+        description: "CRITICAL INTEGRITY RISK: bypasses Android shared-user signing compatibility checks on Android 15/17. Off by default."
+        required: true
+        type: boolean
+        default: false
+
       LOWER_APK_SIGNATURE_SCHEME:
         description: "SECURITY RISK: lowers the minimum APK signature scheme requirement (v1 compatibility). Off by default."
         required: true
@@ -265,6 +271,7 @@ jobs:
             echo "PATCH_FLAG_SECURE=${{ inputs.PATCH_FLAG_SECURE }}"
             echo "PATCH_SECURE_FOLDER=${{ inputs.PATCH_SECURE_FOLDER }}"
             echo "PATCH_PRIVATE_SHARE=${{ inputs.PATCH_PRIVATE_SHARE }}"
+            echo "PATCH_SHARED_USER_ID_BYPASS=${{ inputs.PATCH_SHARED_USER_ID_BYPASS }}"
             echo "LOWER_APK_SIGNATURE_SCHEME=${{ inputs.LOWER_APK_SIGNATURE_SCHEME }}"
             echo "PATCH_KNOX_GUARD=${{ inputs.PATCH_KNOX_GUARD }}"
             echo "PATCH_SELINUX_COMPAT=${{ inputs.PATCH_SELINUX_COMPAT }}"
@@ -606,7 +613,7 @@ jobs:
           set -euo pipefail
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
           FRAMEWORK_PATCH_SELECTED=false
-          for flag in PATCH_FLAG_SECURE PATCH_SECURE_FOLDER PATCH_PRIVATE_SHARE LOWER_APK_SIGNATURE_SCHEME PATCH_KNOX_GUARD; do
+          for flag in PATCH_FLAG_SECURE PATCH_SECURE_FOLDER PATCH_PRIVATE_SHARE PATCH_SHARED_USER_ID_BYPASS LOWER_APK_SIGNATURE_SCHEME PATCH_KNOX_GUARD; do
             if [ "${!flag:-false}" = "true" ]; then FRAMEWORK_PATCH_SELECTED=true; fi
           done
           if [ "$FRAMEWORK_PATCH_SELECTED" = true ]; then
@@ -615,6 +622,7 @@ jobs:
             [ "$PATCH_FLAG_SECURE" = "true" ] && PATCH_FLAG_SECURE "$FIRM_DIR/$TARGET_DEVICE" "$WORK_DIR/services"
             [ "$PATCH_SECURE_FOLDER" = "true" ] && PATCH_SECURE_FOLDER "$FIRM_DIR/$TARGET_DEVICE" "$WORK_DIR/services"
             [ "$PATCH_PRIVATE_SHARE" = "true" ] && PATCH_PRIVATE_SHARE "$WORK_DIR/services"
+            [ "$PATCH_SHARED_USER_ID_BYPASS" = "true" ] && PATCH_APK_SHARED_USER_ID_VERIFICATION "$FIRM_DIR/$TARGET_DEVICE" "$WORK_DIR/services"
             [ "$LOWER_APK_SIGNATURE_SCHEME" = "true" ] && DISABLE_SIGNATURE_VERIFICATION "$WORK_DIR/services"
             [ "$PATCH_KNOX_GUARD" = "true" ] && PATCH_KNOX_GUARD "$WORK_DIR/services"
             if [ -f "$WORK_DIR/services.jar" ]; then
