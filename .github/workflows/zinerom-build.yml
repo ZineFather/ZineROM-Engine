@@ -430,6 +430,12 @@ jobs:
           set -euo pipefail
           FW_URL_ID="${FW_URL%%\?*}"
           FW_URL_ID="${FW_URL_ID%%\#*}"
+          if [[ "$FW_SOURCE" == "Samloader" && "$FW_MODEL" == "SM-A736B" && -z "$FW_VERSION" ]]; then
+            case "$ONE_UI_GENERATION" in
+              "6.1") FW_VERSION="A736BXXU7EXDC/A736BOJM7EXDC/A736BXXU7EXDC" ;;
+              "8.0") FW_VERSION="A736BXXSCGZH1/A736BOJMCGZH1/A736BXXSCGZH1" ;;
+            esac
+          fi
           if [[ "$FW_SOURCE" == "Samloader" && -z "$FW_VERSION" ]]; then
             chmod +x ZineROM/tools/samloader/samloader
             FW_VERSION="$(ZineROM/tools/samloader/samloader check-update --model "$FW_MODEL" --region "$FW_CSC")"
