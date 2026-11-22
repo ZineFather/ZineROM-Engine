@@ -27,6 +27,15 @@ on:
         required: false
         type: string
         default: ""
+      A73_ONE_UI_BASE:
+        description: "A73 preset: pins the verified Egypt firmware release for One UI 6.1 or 8.0. Applies only to SM-A736B + Samloader."
+        required: true
+        type: choice
+        options:
+          - "8.0"
+          - "6.1"
+          - "Custom / not A73 preset"
+        default: "8.0"
       FIRMWARE_SOURCE:
         description: "Samloader resolves by model/CSC; SamFW mode accepts a direct HTTPS firmware-file URL."
         required: true
@@ -76,6 +85,7 @@ jobs:
           CSC: ${{ inputs.CSC }}
           REQUESTED_VERSION: ${{ inputs.FIRMWARE_VERSION }}
           FIRMWARE_URL: ${{ inputs.FIRMWARE_URL }}
+          A73_ONE_UI_BASE: ${{ inputs.A73_ONE_UI_BASE }}
         run: |
           set -euo pipefail
           if [[ "$MODEL_CHOICE" == "Custom model" ]]; then
@@ -85,7 +95,183 @@ jobs:
           fi
           [[ "$MODEL" =~ ^SM-[A-Za-z0-9]+$ ]] || { echo "::error::Enter an exact Samsung model in SM-XXXX format."; exit 1; }
           VERSION="$REQUESTED_VERSION"
-          if [[ "$VERSION" == *$'\n'* || "$VERSION" == *$'\r'* ]]; then
+          if [[ "$MODEL" == "SM-A736B" && "$SOURCE" == "Samloader" ]]; then
+            case "$A73_ONE_UI_BASE" in
+              "6.1") PINNED_A73_VERSION="A736BXXU7EXDC/A736BOJM7EXDC/A736BXXU7EXDC" ;;
+              "8.0") PINNED_A73_VERSION="A736BXXSCGZH1/A736BOJMCGZH1/A736BXXSCGZH1" ;;
+              *) PINNED_A73_VERSION="" ;;
+            esac
+            if [[ -n "$PINNED_A73_VERSION" ]]; then
+              if [[ -n "$VERSION" && "$VERSION" != "$PINNED_A73_VERSION" ]]; then
+                echo "::error::The selected A73 One UI preset requires its pinned EGY firmware tuple. Clear FIRMWARE_VERSION or choose Custom / not A73 preset."
+                exit 1
+              fi
+              VERSION="$PINNED_A73_VERSION"
+            fi
+          fi
+          if [[ "$VERSION" == *            echo "::error::Firmware version contains an invalid line break."; exit 1
+          fi
+          case "$SOURCE" in
+            Samloader)
+              [[ "$CSC" =~ ^[A-Za-z0-9]{3}$ ]] || { echo "::error::Samloader requires a three-character CSC."; exit 1; }
+              [[ -z "$FIRMWARE_URL" ]] || { echo "::error::Clear FIRMWARE_URL when using Samloader."; exit 1; }
+              chmod +x ZineROM/tools/samloader/samloader
+              if [[ -z "$VERSION" ]]; then
+                VERSION="$(ZineROM/tools/samloader/samloader check-update --model "$MODEL" --region "$CSC")"
+              fi
+              [[ -n "$VERSION" ]] || { echo "::error::Could not resolve a firmware version for $MODEL / $CSC."; exit 1; }
+              CACHE_ID="$MODEL|$CSC|$VERSION|samloader"
+              ;;
+            "SamFW Direct Link")
+              [[ "$FIRMWARE_URL" == https://* ]] || { echo "::error::Direct-link mode requires a direct HTTPS firmware-file URL."; exit 1; }
+              [[ "$FIRMWARE_URL" != *$'\n'* && "$FIRMWARE_URL" != *$'\r'* ]] || { echo "::error::Firmware URL contains an invalid line break."; exit 1; }
+              URL_ID="${FIRMWARE_URL%%\?*}"
+              URL_ID="${URL_ID%%\#*}"
+              CACHE_ID="$MODEL|$VERSION|direct|$URL_ID"
+              ;;
+            *)
+              echo "::error::Unsupported firmware source."; exit 1
+              ;;
+          esac
+          KEY_HASH="$(printf '%s' "$CACHE_ID" | sha256sum | awk '{print $1}')"
+          {
+            echo "model=$MODEL"
+            echo "version=$VERSION"
+            echo "key=zinerom-fw-v1-$KEY_HASH"
+          } >> "$GITHUB_OUTPUT"
+          echo "Resolved model: $MODEL; source: $SOURCE; version label: ${VERSION:-URL-pinned}"
+
+      - name: Restore firmware archive
+        id: firmware-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .zinerom-firmware-cache
+          key: ${{ steps.firmware.outputs.key }}
+
+      - name: Download or reuse firmware archive
+        id: archive
+        env:
+          MODEL: ${{ steps.firmware.outputs.model }}
+          CSC: ${{ inputs.CSC }}
+          SOURCE: ${{ inputs.FIRMWARE_SOURCE }}
+          VERSION: ${{ steps.firmware.outputs.version }}
+          FIRMWARE_URL: ${{ inputs.FIRMWARE_URL }}
+        run: |
+          set -euo pipefail
+          export ZINEROM_FIRMWARE_CACHE_DIR="$PWD/.zinerom-firmware-cache"
+          source ZineROM/engine/ZineROM.sh
+          DOWNLOAD_FIRMWARE "$MODEL" "$CSC" "$PWD/FW" "$VERSION" "$SOURCE" "$FIRMWARE_URL"
+          ARCHIVE="$(find "$PWD/FW/$MODEL" -maxdepth 1 -type f -name '*.zip' -size +0c -print -quit)"
+          [[ -n "$ARCHIVE" ]] || { echo "::error::Downloaded firmware archive is missing."; exit 1; }
+          SIZE_MB="$(du -m "$ARCHIVE" | awk '{print $1}')"
+          SHA256="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
+          {
+            echo "### Firmware cache result"
+            echo ""
+            echo "- Model: `$MODEL`"
+            echo "- Source: `$SOURCE`"
+            echo "- CSC: `${CSC:-not used}`"
+            echo "- Version: `${VERSION:-URL-pinned}`"
+            echo "- Archive size: `$SIZE_MB MB`"
+            echo "- SHA-256: `$SHA256`"
+            echo "- Cache hit: `${{ steps.firmware-cache.outputs.cache-hit }}`"
+            echo "- Cache identity excludes signed URL query parameters."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$SIZE_MB" -lt 9000 ]]; then
+            echo "cacheable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Archive is larger than the conservative 9 GB cache threshold; it is available for this run but will not be saved to Actions cache."
+            echo "cacheable=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Save firmware archive cache
+        if: success() && steps.firmware-cache.outputs.cache-hit != 'true' && steps.archive.outputs.cacheable == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .zinerom-firmware-cache
+          key: ${{ steps.firmware.outputs.key }}
+\n'* || "$VERSION" == *            echo "::error::Firmware version contains an invalid line break."; exit 1
+          fi
+          case "$SOURCE" in
+            Samloader)
+              [[ "$CSC" =~ ^[A-Za-z0-9]{3}$ ]] || { echo "::error::Samloader requires a three-character CSC."; exit 1; }
+              [[ -z "$FIRMWARE_URL" ]] || { echo "::error::Clear FIRMWARE_URL when using Samloader."; exit 1; }
+              chmod +x ZineROM/tools/samloader/samloader
+              if [[ -z "$VERSION" ]]; then
+                VERSION="$(ZineROM/tools/samloader/samloader check-update --model "$MODEL" --region "$CSC")"
+              fi
+              [[ -n "$VERSION" ]] || { echo "::error::Could not resolve a firmware version for $MODEL / $CSC."; exit 1; }
+              CACHE_ID="$MODEL|$CSC|$VERSION|samloader"
+              ;;
+            "SamFW Direct Link")
+              [[ "$FIRMWARE_URL" == https://* ]] || { echo "::error::Direct-link mode requires a direct HTTPS firmware-file URL."; exit 1; }
+              [[ "$FIRMWARE_URL" != *$'\n'* && "$FIRMWARE_URL" != *$'\r'* ]] || { echo "::error::Firmware URL contains an invalid line break."; exit 1; }
+              URL_ID="${FIRMWARE_URL%%\?*}"
+              URL_ID="${URL_ID%%\#*}"
+              CACHE_ID="$MODEL|$VERSION|direct|$URL_ID"
+              ;;
+            *)
+              echo "::error::Unsupported firmware source."; exit 1
+              ;;
+          esac
+          KEY_HASH="$(printf '%s' "$CACHE_ID" | sha256sum | awk '{print $1}')"
+          {
+            echo "model=$MODEL"
+            echo "version=$VERSION"
+            echo "key=zinerom-fw-v1-$KEY_HASH"
+          } >> "$GITHUB_OUTPUT"
+          echo "Resolved model: $MODEL; source: $SOURCE; version label: ${VERSION:-URL-pinned}"
+
+      - name: Restore firmware archive
+        id: firmware-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .zinerom-firmware-cache
+          key: ${{ steps.firmware.outputs.key }}
+
+      - name: Download or reuse firmware archive
+        id: archive
+        env:
+          MODEL: ${{ steps.firmware.outputs.model }}
+          CSC: ${{ inputs.CSC }}
+          SOURCE: ${{ inputs.FIRMWARE_SOURCE }}
+          VERSION: ${{ steps.firmware.outputs.version }}
+          FIRMWARE_URL: ${{ inputs.FIRMWARE_URL }}
+        run: |
+          set -euo pipefail
+          export ZINEROM_FIRMWARE_CACHE_DIR="$PWD/.zinerom-firmware-cache"
+          source ZineROM/engine/ZineROM.sh
+          DOWNLOAD_FIRMWARE "$MODEL" "$CSC" "$PWD/FW" "$VERSION" "$SOURCE" "$FIRMWARE_URL"
+          ARCHIVE="$(find "$PWD/FW/$MODEL" -maxdepth 1 -type f -name '*.zip' -size +0c -print -quit)"
+          [[ -n "$ARCHIVE" ]] || { echo "::error::Downloaded firmware archive is missing."; exit 1; }
+          SIZE_MB="$(du -m "$ARCHIVE" | awk '{print $1}')"
+          SHA256="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
+          {
+            echo "### Firmware cache result"
+            echo ""
+            echo "- Model: `$MODEL`"
+            echo "- Source: `$SOURCE`"
+            echo "- CSC: `${CSC:-not used}`"
+            echo "- Version: `${VERSION:-URL-pinned}`"
+            echo "- Archive size: `$SIZE_MB MB`"
+            echo "- SHA-256: `$SHA256`"
+            echo "- Cache hit: `${{ steps.firmware-cache.outputs.cache-hit }}`"
+            echo "- Cache identity excludes signed URL query parameters."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$SIZE_MB" -lt 9000 ]]; then
+            echo "cacheable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Archive is larger than the conservative 9 GB cache threshold; it is available for this run but will not be saved to Actions cache."
+            echo "cacheable=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Save firmware archive cache
+        if: success() && steps.firmware-cache.outputs.cache-hit != 'true' && steps.archive.outputs.cacheable == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .zinerom-firmware-cache
+          key: ${{ steps.firmware.outputs.key }}
+\r'* ]]; then
             echo "::error::Firmware version contains an invalid line break."; exit 1
           fi
           case "$SOURCE" in
