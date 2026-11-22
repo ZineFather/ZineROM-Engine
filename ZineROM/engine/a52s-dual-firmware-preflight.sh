@@ -109,7 +109,7 @@ mkdir -p "$(dirname "$REPORT")"
   printf '| Android SDK | %s | %s |\n' "${TARGET_SDK:-unknown}" "$DONOR_SDK"
   printf '| One UI property | %s | %s |\n' "${TARGET_ONEUI:-unknown}" "$DONOR_UI"
   printf '| VNDK version | %s | %s |\n' "${TARGET_VNDK:-unknown}" "${DONOR_VNDK:-unknown}"
-  printf '| Vendor VINTF manifest | present | not used from donor |\n'
+  printf '| Target VINTF manifest | present | not used from donor |\n'
   printf '| Kernel boot image | %s bytes; SHA-256 %s | not selected |\n' "$(file_size "$BOOT_IMAGE")" "$(file_sha "$BOOT_IMAGE")"
   printf '| Platform sepolicy | not selected | %s |\n' "${PLATFORM_SEPOLICY:-missing}"
   printf '| Vendor sepolicy | %s | not selected |\n\n' "${VENDOR_SEPOLICY:-missing}"
