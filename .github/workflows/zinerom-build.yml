@@ -163,41 +163,11 @@ on:
         type: boolean
         default: true
 
-      PATCH_PRIVATE_SHARE:
-        description: "INTEGRITY RISK: forces Private Share integrity verification to report success. Off by default."
-        required: true
-        type: boolean
-        default: false
-
-      PATCH_SHARED_USER_ID_BYPASS:
-        description: "CRITICAL INTEGRITY RISK: bypasses Android shared-user signing compatibility checks on Android 15/17. Off by default."
-        required: true
-        type: boolean
-        default: false
-
-      LOWER_APK_SIGNATURE_SCHEME:
-        description: "SECURITY RISK: lowers the minimum APK signature scheme requirement (v1 compatibility). Off by default."
-        required: true
-        type: boolean
-        default: false
-
-      PATCH_KNOX_GUARD:
-        description: "SECURITY RISK: disables Knox Guard protections. Off by default."
-        required: true
-        type: boolean
-        default: false
-
-      PATCH_SELINUX_COMPAT:
-        description: "SECURITY RISK: removes selected incompatible SELinux policy entries; may weaken policy enforcement. Off by default."
-        required: true
-        type: boolean
-        default: false
-
-      DISABLE_SECURITY_FEATURES:
-        description: "HIGH RISK: disables FRP and FBE/FDE encryption configuration and removes TLC ICC components. May reduce data protection and require a clean data setup. Off by default."
-        required: true
-        type: boolean
-        default: false
+      ADVANCED_SECURITY_PATCHES:
+        description: "Comma-separated opt-in patches: PATCH_PRIVATE_SHARE,PATCH_SHARED_USER_ID_BYPASS,LOWER_APK_SIGNATURE_SCHEME,PATCH_KNOX_GUARD,PATCH_SELINUX_COMPAT,DISABLE_SECURITY_FEATURES. Leave empty for safe defaults."
+        required: false
+        type: string
+        default: ""
 
       ACKNOWLEDGE_SECURITY_RISKS:
         description: "Required if any SECURITY RISK / INTEGRITY RISK option above is enabled."
@@ -232,6 +202,7 @@ jobs:
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         env:
           TARGET_DEVICE_FIRMWARE_URL: ${{ inputs.TARGET_DEVICE_FIRMWARE_URL }}
+          ADVANCED_SECURITY_PATCHES: ${{ inputs.ADVANCED_SECURITY_PATCHES }}
         run: |
           set -euo pipefail
           if [[ "$TARGET_DEVICE_FIRMWARE_URL" == *$'\n'* || "$TARGET_DEVICE_FIRMWARE_URL" == *$'\r'* ]]; then
@@ -270,12 +241,20 @@ jobs:
             echo "ADD_ZINDEX_APP=${{ inputs.ADD_ZINDEX_APP }}"
             echo "PATCH_FLAG_SECURE=${{ inputs.PATCH_FLAG_SECURE }}"
             echo "PATCH_SECURE_FOLDER=${{ inputs.PATCH_SECURE_FOLDER }}"
-            echo "PATCH_PRIVATE_SHARE=${{ inputs.PATCH_PRIVATE_SHARE }}"
-            echo "PATCH_SHARED_USER_ID_BYPASS=${{ inputs.PATCH_SHARED_USER_ID_BYPASS }}"
-            echo "LOWER_APK_SIGNATURE_SCHEME=${{ inputs.LOWER_APK_SIGNATURE_SCHEME }}"
-            echo "PATCH_KNOX_GUARD=${{ inputs.PATCH_KNOX_GUARD }}"
-            echo "PATCH_SELINUX_COMPAT=${{ inputs.PATCH_SELINUX_COMPAT }}"
-            echo "DISABLE_SECURITY_FEATURES=${{ inputs.DISABLE_SECURITY_FEATURES }}"
+            declare -A ADVANCED_PATCH_SELECTION=()
+            IFS=',' read -r -a ADVANCED_PATCH_LIST <<< "$ADVANCED_SECURITY_PATCHES"
+            for patch in "${ADVANCED_PATCH_LIST[@]}"; do
+              patch="$(printf '%s' "$patch" | tr -d '[:space:]')"
+              [ -z "$patch" ] && continue
+              case "$patch" in
+                PATCH_PRIVATE_SHARE|PATCH_SHARED_USER_ID_BYPASS|LOWER_APK_SIGNATURE_SCHEME|PATCH_KNOX_GUARD|PATCH_SELINUX_COMPAT|DISABLE_SECURITY_FEATURES) ;;
+                *) echo "::error::Unsupported ADVANCED_SECURITY_PATCHES entry: $patch"; exit 1 ;;
+              esac
+              ADVANCED_PATCH_SELECTION["$patch"]=true
+            done
+            for patch in PATCH_PRIVATE_SHARE PATCH_SHARED_USER_ID_BYPASS LOWER_APK_SIGNATURE_SCHEME PATCH_KNOX_GUARD PATCH_SELINUX_COMPAT DISABLE_SECURITY_FEATURES; do
+              echo "$patch=${ADVANCED_PATCH_SELECTION[$patch]:-false}"
+            done
             echo "ACKNOWLEDGE_SECURITY_RISKS=${{ inputs.ACKNOWLEDGE_SECURITY_RISKS }}"
             echo "PATCH_BLUETOOTH_LIBRARY=${{ inputs.PATCH_BLUETOOTH_LIBRARY }}"
             echo "OUTPUT_FILESYSTEM=${{ inputs.OUTPUT_FILESYSTEM }}"
