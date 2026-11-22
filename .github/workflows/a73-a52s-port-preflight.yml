@@ -1,0 +1,134 @@
+name: A73 to A52s One UI 8 port preflight
+
+run-name: A73 One UI 8 -> A52s compatibility preflight
+
+on:
+  workflow_dispatch:
+    inputs:
+      A73_FIRMWARE_URL:
+        description: 'Direct HTTPS A73 (SM-A736B) firmware archive URL'
+        required: true
+        type: string
+      A52S_FIRMWARE_URL:
+        description: 'Direct HTTPS A52s (SM-A528B) stock firmware archive URL'
+        required: true
+        type: string
+      A73_FIRMWARE_LABEL:
+        description: 'A73 firmware build label for the report'
+        required: false
+        type: string
+        default: 'One UI 8.0'
+      A52S_FIRMWARE_LABEL:
+        description: 'A52s firmware build label for the report'
+        required: false
+        type: string
+        default: 'Stock reference'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: a73-a52s-port-preflight
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Extract both firmwares and inspect compatibility
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout port branch
+        uses: actions/checkout@v4
+        with:
+          ref: port/a73-oneui8-a52s
+
+      - name: Validate inputs and prepare workspace
+        env:
+          A73_URL: ${{ inputs.A73_FIRMWARE_URL }}
+          A52S_URL: ${{ inputs.A52S_FIRMWARE_URL }}
+        run: |
+          set -euo pipefail
+          [[ "$A73_URL" == https://* ]] || { echo 'A73 URL must use HTTPS' >&2; exit 1; }
+          [[ "$A52S_URL" == https://* ]] || { echo 'A52s URL must use HTTPS' >&2; exit 1; }
+          [[ "$A73_URL" != *$'\n'* && "$A73_URL" != *$'\r'* ]] || exit 1
+          [[ "$A52S_URL" != *$'\n'* && "$A52S_URL" != *$'\r'* ]] || exit 1
+          mkdir -p FW WORK OUT
+
+      - name: Install extraction dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full lz4 android-sdk-libsparse-utils erofs-utils e2fsprogs f2fs-tools fuse2fs fuse build-essential python3 python3-pip zip unzip openjdk-21-jdk jq perl xxd kmod curl wget
+          sudo modprobe loop || true
+          for i in {0..15}; do sudo mknod -m 0660 /dev/loop$i b 7 $i 2>/dev/null || true; done
+
+      - name: Download A73 donor firmware
+        env:
+          A73_URL: ${{ inputs.A73_FIRMWARE_URL }}
+        run: |
+          set -euo pipefail
+          source ZineROM/engine/ZineROM.sh
+          DOWNLOAD_FIRMWARE SM-A736B '' "$PWD/FW" '${{ inputs.A73_FIRMWARE_LABEL }}' 'SamFW Direct Link' "$A73_URL"
+
+      - name: Download A52s target firmware
+        env:
+          A52S_URL: ${{ inputs.A52S_FIRMWARE_URL }}
+        run: |
+          set -euo pipefail
+          source ZineROM/engine/ZineROM.sh
+          DOWNLOAD_FIRMWARE SM-A528B '' "$PWD/FW" '${{ inputs.A52S_FIRMWARE_LABEL }}' 'SamFW Direct Link' "$A52S_URL"
+
+      - name: Extract both firmware archives
+        run: |
+          set -euo pipefail
+          source ZineROM/engine/ZineROM.sh
+          for model in SM-A736B SM-A528B; do
+            echo "::group::Extract $model"
+            EXTRACT_FIRMWARE "$PWD/FW/$model"
+            EXTRACT_SUPER_IMG "$PWD/FW/$model"
+            EXTRACT_FIRMWARE_IMG "$PWD/FW/$model" all
+            echo '::endgroup::'
+          done
+
+      - name: Run dual-firmware port preflight
+        id: report
+        run: |
+          set -euo pipefail
+          chmod +x ZineROM/engine/validate-dual-firmware-port.sh
+          set +e
+          bash ZineROM/engine/validate-dual-firmware-port.sh "$PWD/FW/SM-A736B" "$PWD/FW/SM-A528B" 2>&1 | tee WORK/a73-a52s-preflight.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          echo "exit_code=$rc" >> "$GITHUB_OUTPUT"
+          {
+            echo '# A73 -> A52s One UI 8 port preflight'
+            echo
+            echo '- Donor: SM-A736B / ${{ inputs.A73_FIRMWARE_LABEL }}'
+            echo '- Target hardware reference: SM-A528B / ${{ inputs.A52S_FIRMWARE_LABEL }}'
+            echo "- Result exit code: $rc"
+            echo
+            echo '## Preflight output'
+            echo '---'
+            cat WORK/a73-a52s-preflight.log
+            echo '---'
+            echo
+            echo 'Static inspection only. It does not validate boot, kernel, HAL, camera, fingerprint, SELinux, or runtime compatibility. No flashable image or ZIP is produced.'
+          } > WORK/a73-a52s-preflight-report.md
+          exit 0
+
+      - name: Upload preflight report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a73-a52s-oneui8-preflight
+          path: |
+            WORK/a73-a52s-preflight.log
+            WORK/a73-a52s-preflight-report.md
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Fail when compatibility blockers are found
+        if: steps.report.outputs.exit_code != '0'
+        run: |
+          echo 'Preflight found blocking compatibility issues. Review the uploaded report.'
+          exit 1
