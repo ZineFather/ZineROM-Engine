@@ -126,10 +126,10 @@ on:
         default: false
 
       PATCH_SECURE_FOLDER:
-        description: "SECURITY RISK: bypasses Samsung Secure Folder Knox key checks. Off by default."
+        description: "Secure Folder compatibility patch (QuantumROM Android 12-17 path). Enabled by default. Overrides DAR Knox root-key availability checks; other Knox-dependent features may be affected."
         required: true
         type: boolean
-        default: false
+        default: true
 
       PATCH_PRIVATE_SHARE:
         description: "INTEGRITY RISK: forces Private Share integrity verification to report success. Off by default."
