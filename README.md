@@ -289,3 +289,22 @@ every push to `main` and on pull requests:
 ZineROM Engine is maintained by **ZineFather**. Original licenses and credits of
 bundled tools and third-party components are preserved in `LICENSE` and in the
 respective tool directories.
+
+## Donor firmware archive cache
+
+The engine can retain downloaded Samsung firmware archives between GitHub Actions runs. Cache identity is separated by exact model, CSC, firmware version, and source. SamFW signed query tokens are excluded from the cache identity while the firmware file path remains part of it.
+
+Use **Actions → Warm Samsung firmware cache → Run workflow** to pre-cache a donor archive without running a ROM build.
+
+Supported donor model variants in the cache warmer:
+
+| Model | Firmware track verified from current update listings |
+|---|---|
+| Galaxy M55 5G — SM-M556B | One UI 6.1, 7, 8 and 8.5 |
+| Galaxy S23+ — SM-S916B | One UI 6.1, 7, 8 and 8.5 |
+| Galaxy S23+ — SM-S916N | One UI 6.1, 7, 8, 8.5 and 9 |
+
+The cache warmer downloads the selected model/CSC firmware archive and stores it under a version-specific cache key. Select the CSC that belongs to the exact model variant. Older generations can be cached by supplying their exact firmware version.
+
+**Important:** Firmware caching only avoids repeat downloads. It does not port firmware, establish A52s compatibility, or prove that camera, fingerprint, telephony, or any other hardware function works. M55 One UI 9 and A52s One UI 7/8/8.5/9 must not be marked supported without an actual firmware release (for the donor) and device-level integration/testing (for the target). GitHub Actions cache is temporary and subject to repository storage/retention limits; it is not permanent firmware storage.
+
