@@ -89,16 +89,37 @@ Reviewed upstream `SN-Abdullah-Al-Noman/QuantumROM` at commit
 - The MediaTek SDK 37.0 Bluetooth APEX payload is already maintained under
   `mtk/bt-apex/37.0` with an upstream blob check and local SHA-256 manifest.
 
-### Deliberately not imported
+### Imported behind explicit opt-in controls
 
-- `PATCH_APK_SHARED_USER_ID_VERIFICATION` replaces Android's
-  `canJoinSharedUserId()` result with unconditional success on Android 15/17.
-  That weakens package-signature compatibility enforcement, so it is not
-  enabled or copied into the default engine pipeline.
-- QuantumROM's OCR/Important Apps functions download external ZIP payloads
-  for Android 14–16. ZineROM keeps its existing version-gated implementation
-  rather than introducing unpinned payload downloads or claiming Android 17
-  compatibility.
+- `PATCH_APK_SHARED_USER_ID_VERIFICATION` is now available as
+  `PATCH_SHARED_USER_ID_BYPASS`. It is restricted to Android 15/17, defaults
+  to off, and requires explicit `ACKNOWLEDGE_SECURITY_RISKS=true` because it
+  forces `canJoinSharedUserId()` to succeed and weakens package-signature
+  compatibility enforcement.
+- `PATCH_PRIVATE_SHARE`, `PATCH_KNOX_GUARD`, and the existing
+  `DISABLE_SIGNATURE_VERIFICATION` function are exposed as separate
+  opt-in workflow choices. Their risk descriptions are shown on the Run
+  workflow screen.
+- Existing `PATCH_FLAG_SECURE` and `PATCH_SECURE_FOLDER` options now default
+  to off. The screenshot/privacy and Knox implications are stated beside each
+  choice.
+- `PATCH_SELINUX` and `DISABLE_SECURITY` are no longer run unconditionally.
+  They are separately selectable; the latter changes FRP and FBE/FDE
+  configuration and is marked high risk.
+- Bluetooth library patching remains independently selectable and guarded by
+  Android-version byte signatures.
+
+### Not copied as a blind upstream transplant
+
+- OCR and Important Apps ZIP payloads are only verified by the inspected
+  upstream implementation for Android 14–16. They remain version-gated; no
+  Android 17 support is claimed.
+- QuantumROM's SSRM policy patch depends on target-specific DVFS/SIOP policy
+  filenames. It was not copied wholesale because those source-side target
+  values are not validated as a complete mapping for ZineROM target profiles.
+- QuantumROM's firmware/download helpers and device payload layout are not
+  copied over ZineROM's own cache, source validation, target registry, and
+  compatibility preflight pipeline.
 
 ### Optional patch risk controls
 
