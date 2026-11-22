@@ -6,7 +6,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 # Supported A52s stock generation must pass.
-bash "$GUARD" A52s 6.1 recovery-images >/dev/null
+bash "$GUARD" A52s 6.1 full-installer >/dev/null
 
 # A52s only has two configured installer partitions, so three-image mode must fail early.
 if bash "$GUARD" A52s 6.1 recovery-images >"$tmp/out" 2>&1; then
