@@ -8,6 +8,16 @@ trap 'rm -rf "$tmp"' EXIT
 # Supported A52s stock generation must pass.
 bash "$GUARD" A52s 6.1 recovery-images >/dev/null
 
+# A52s only has two configured installer partitions, so three-image mode must fail early.
+if bash "$GUARD" A52s 6.1 recovery-images >"$tmp/out" 2>&1; then
+  echo "FAIL: A52s passed the three-image mode without three configured partitions." >&2
+  exit 1
+fi
+grep -q 'requires exactly three configured partitions' "$tmp/out"
+
+# A15 has three configured partitions and may select the image-bundle mode (still unverified).
+bash "$GUARD" A15 6.1 recovery-images >/dev/null
+
 # Newer A52s generations must not silently inherit 6.1 kernel/vendor.
 if bash "$GUARD" A52s 8.5 full-installer true >"$tmp/out" 2>&1; then
   echo "FAIL: A52s 8.5 passed without explicit kernel/vendor profiles." >&2
