@@ -681,7 +681,21 @@ jobs:
             unzip -tqq "$SELECTED_PACKAGE_PATH"
             ZIP_PATH="$SELECTED_PACKAGE_PATH"
           fi
-          sha256sum "$ZIP_PATH" > "$ZIP_PATH.sha256"
+          ( cd "$(dirname "$ZIP_PATH")" && sha256sum "$(basename "$ZIP_PATH")" ) > "$ZIP_PATH.sha256"
+          ( cd "$(dirname "$ZIP_PATH")" && sha256sum -c "$(basename "$ZIP_PATH").sha256" )
+          case "$OUTPUT_MODE" in
+            "Full Integrated Installer ZIP") INSTALLER_VALIDATION_STATUS=PASSED ;;
+            *) INSTALLER_VALIDATION_STATUS=NOT_APPLICABLE ;;
+          esac
+          {
+            printf '\n## Validation status\n\n'
+            printf -- '- Source integration: current source revision %s\n' "$GITHUB_SHA"
+            printf -- '- Build: SUCCESSFUL\n'
+            printf -- '- Selected output package validation: PASSED\n'
+            printf -- '- Installer validation: %s\n' "$INSTALLER_VALIDATION_STATUS"
+            printf -- '- Actual device boot: NOT TESTED\n'
+            printf -- '- Hardware functionality: NOT TESTED\n'
+          } >> "$COMPAT_REPORT_PATH"
           {
             echo "ZIP_PATH=$ZIP_PATH"
             echo "ZIP_SHA256=$(awk '{print $1}' "$ZIP_PATH.sha256")"
@@ -694,6 +708,10 @@ jobs:
             printf -- '- File: %s\n' "$(basename "$ZIP_PATH")"
             printf -- '- Size: %s\n' "$(du -h "$ZIP_PATH" | cut -f1)"
             printf -- '- SHA-256: %s\n' "$(awk '{print $1}' "$ZIP_PATH.sha256")"
+            printf -- '- Build status: SUCCESSFUL\n'
+            printf -- '- Installer validation: %s\n' "$INSTALLER_VALIDATION_STATUS"
+            printf -- '- Device boot: NOT TESTED\n'
+            printf -- '- Hardware functionality: NOT TESTED\n'
             printf -- '- Compatibility report: %s\n' "$COMPAT_REPORT_PATH"
             printf -- '- Build logs: GitHub Actions run logs (%s)\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           } >> "$GITHUB_STEP_SUMMARY"
