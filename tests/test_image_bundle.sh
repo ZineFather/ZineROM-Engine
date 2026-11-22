@@ -21,7 +21,7 @@ unzip -l "$TMP/out/recovery-bundle.zip" | grep -q 'images/system_ext.img'
 if unzip -l "$TMP/out/recovery-bundle.zip" | grep -q 'META-INF'; then
   echo "ERROR: image-only bundle unexpectedly contains an installer." >&2; exit 1
 fi
-sha256sum -c "$TMP/out/recovery-bundle.zip.sha256" >/dev/null
+(cd "$TMP/out" && sha256sum -c recovery-bundle.zip.sha256 >/dev/null)
 sed -i 's/ system_ext//' "$TMP/target/config"
 if bash "$PACKAGER" "$TMP/target" "$TMP/images" "$TMP/out/invalid.zip" >/dev/null 2>&1; then
   echo "ERROR: two-partition target passed three-image bundle validation." >&2; exit 1
