@@ -5,7 +5,6 @@ set -Eeuo pipefail
 validate_security_patch_policy() {
     local -a risk_flags=(
         PATCH_FLAG_SECURE
-        PATCH_SECURE_FOLDER
         PATCH_PRIVATE_SHARE
         PATCH_SHARED_USER_ID_BYPASS
         LOWER_APK_SIGNATURE_SCHEME
@@ -13,6 +12,10 @@ validate_security_patch_policy() {
         PATCH_SELINUX_COMPAT
         DISABLE_SECURITY_FEATURES
     )
+    # Secure Folder is an explicitly requested compatibility default, not a
+    # general-purpose security bypass toggle. Validate it separately so the
+    # default-on feature does not require the global risky-patch acknowledgment.
+    local -a compatibility_flags=(PATCH_SECURE_FOLDER)
     local flag value selected=0
     local -a enabled=()
 
@@ -31,6 +34,18 @@ validate_security_patch_policy() {
         fi
     done
 
+    for flag in "${compatibility_flags[@]}"; do
+        value="${!flag:-false}"
+        case "$value" in
+            true|false) ;;
+            *)
+                echo "::error::$flag must be true or false (received: $value)."
+                return 2
+                ;;
+        esac
+    done
+
+
     case "${ACKNOWLEDGE_SECURITY_RISKS:-false}" in
         true|false) ;;
         *)
@@ -47,6 +62,12 @@ validate_security_patch_policy() {
 
     {
         echo "### Optional security patch policy"
+        echo
+        if [[ "${PATCH_SECURE_FOLDER:-true}" == true ]]; then
+            echo "- Secure Folder compatibility: enabled (DAR Knox root-key availability checks are overridden; other Knox-dependent features may be affected)."
+        else
+            echo "- Secure Folder compatibility: disabled."
+        fi
         echo
         if [[ "$selected" -eq 0 ]]; then
             echo "- Safe defaults: no security-weakening optional patches selected."
