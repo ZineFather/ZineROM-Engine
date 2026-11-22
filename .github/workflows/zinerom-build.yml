@@ -392,6 +392,7 @@ jobs:
 
       - name: Restore firmware archive cache
         id: firmware-cache
+        if: inputs.FIRMWARE_SOURCE == 'SamFW Direct Link' || inputs.TARGET_FW_VERSION != ''
         uses: actions/cache/restore@v4
         with:
           path: .zinerom-firmware-cache
@@ -408,7 +409,7 @@ jobs:
           DOWNLOAD_FIRMWARE "$TARGET_DEVICE" "$TARGET_DEVICE_CSC" "$FIRM_DIR" "$TARGET_FW_VERSION" "$FIRMWARE_SOURCE" "$TARGET_DEVICE_FIRMWARE_URL"
 
       - name: Save firmware archive cache
-        if: success() && steps.firmware-cache.outputs.cache-hit != 'true'
+        if: success() && (inputs.FIRMWARE_SOURCE == 'SamFW Direct Link' || inputs.TARGET_FW_VERSION != '') && steps.firmware-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: .zinerom-firmware-cache
