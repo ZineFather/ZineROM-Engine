@@ -1,0 +1,101 @@
+name: Warm Samsung firmware cache
+
+on:
+  workflow_dispatch:
+    inputs:
+      MODEL:
+        description: "Firmware donor model (choose the exact hardware variant)"
+        required: true
+        type: choice
+        options:
+          - SM-M556B
+          - SM-S916B
+          - SM-S916N
+        default: SM-M556B
+      CSC:
+        description: "Three-character CSC for the selected model (for example INS, EUX, or KOO)"
+        required: true
+        type: string
+      FIRMWARE_VERSION:
+        description: "Optional exact Samsung firmware version; leave empty to resolve the latest version for this model/CSC"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zinerom-firmware-cache-${{ inputs.MODEL }}-${{ inputs.CSC }}-${{ inputs.FIRMWARE_VERSION }}
+  cancel-in-progress: false
+
+jobs:
+  warm-cache:
+    name: Cache ${{ inputs.MODEL }} firmware
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve exact firmware version
+        id: firmware
+        env:
+          MODEL: ${{ inputs.MODEL }}
+          CSC: ${{ inputs.CSC }}
+          REQUESTED_VERSION: ${{ inputs.FIRMWARE_VERSION }}
+        run: |
+          set -euo pipefail
+          [[ "$CSC" =~ ^[A-Za-z0-9]{3}$ ]] || { echo "::error::CSC must be exactly three alphanumeric characters."; exit 1; }
+          chmod +x ZineROM/tools/samloader/samloader
+          VERSION="$REQUESTED_VERSION"
+          if [[ -z "$VERSION" ]]; then
+            VERSION="$(ZineROM/tools/samloader/samloader check-update --model "$MODEL" --region "$CSC")"
+          fi
+          [[ -n "$VERSION" && "$VERSION" != *$'\n'* && "$VERSION" != *$'\r'* ]] || { echo "::error::Could not resolve a valid firmware version."; exit 1; }
+          KEY_HASH="$(printf '%s' "$MODEL|$CSC|$VERSION|samloader" | sha256sum | awk '{print $1}')"
+          {
+            echo "version=$VERSION"
+            echo "key=zinerom-fw-v1-$KEY_HASH"
+          } >> "$GITHUB_OUTPUT"
+          echo "Resolved $MODEL / $CSC / $VERSION"
+
+      - name: Restore firmware archive
+        id: firmware-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .zinerom-firmware-cache
+          key: ${{ steps.firmware.outputs.key }}
+
+      - name: Download or reuse firmware archive
+        env:
+          MODEL: ${{ inputs.MODEL }}
+          CSC: ${{ inputs.CSC }}
+          VERSION: ${{ steps.firmware.outputs.version }}
+        run: |
+          set -euo pipefail
+          export ZINEROM_FIRMWARE_CACHE_DIR="$PWD/.zinerom-firmware-cache"
+          source ZineROM/engine/ZineROM.sh
+          DOWNLOAD_FIRMWARE "$MODEL" "$CSC" "$PWD/FW" "$VERSION" Samloader ""
+          ARCHIVE="$(find "$PWD/FW/$MODEL" -maxdepth 1 -type f -name '*.zip' -size +0c -print -quit)"
+          [[ -n "$ARCHIVE" ]] || { echo "::error::Downloaded firmware archive is missing."; exit 1; }
+          SIZE_MB="$(du -m "$ARCHIVE" | awk '{print $1}')"
+          SHA256="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
+          {
+            echo "### Firmware cache result"
+            echo ""
+            echo "- Model: `$MODEL`"
+            echo "- CSC: `$CSC`"
+            echo "- Version: `$VERSION`"
+            echo "- Archive size: `$SIZE_MB MB`"
+            echo "- SHA-256: `$SHA256`"
+            echo "- Archive is cached by exact model, CSC, and firmware version."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "ARCHIVE_SIZE_MB=$SIZE_MB" >> "$GITHUB_ENV"
+
+      - name: Save firmware archive cache
+        if: success() && steps.firmware-cache.outputs.cache-hit != 'true' && env.ARCHIVE_SIZE_MB != ''
+        uses: actions/cache/save@v4
+        with:
+          path: .zinerom-firmware-cache
+          key: ${{ steps.firmware.outputs.key }}
