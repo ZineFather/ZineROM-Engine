@@ -100,6 +100,33 @@ Reviewed upstream `SN-Abdullah-Al-Noman/QuantumROM` at commit
   rather than introducing unpinned payload downloads or claiming Android 17
   compatibility.
 
+### Optional patch risk controls
+
+The build workflow exposes optional patch inputs directly on the **Run workflow**
+screen. All security- or integrity-weakening options default to `false` and
+are checked by `ZineROM/engine/security-patch-policy.sh` before firmware work
+starts. Enabling any of them also requires
+`ACKNOWLEDGE_SECURITY_RISKS=true`.
+
+| Workflow input | Effect | Risk |
+| --- | --- | --- |
+| `PATCH_FLAG_SECURE` | Removes screenshot / screen-record restrictions | Privacy protection is reduced |
+| `PATCH_SECURE_FOLDER` | Bypasses selected Knox Secure Folder key checks | Secure Folder trust and protection may be impaired |
+| `PATCH_PRIVATE_SHARE` | Forces Private Share integrity verification to return true | Integrity result can be misleading |
+| `PATCH_SHARED_USER_ID_BYPASS` | Imports QuantumROM's Android 15/17 shared-user signing bypass | Weakens package-signature compatibility enforcement |
+| `LOWER_APK_SIGNATURE_SCHEME` | Lowers the minimum APK signature scheme requirement | Permits weaker legacy signing schemes |
+| `PATCH_KNOX_GUARD` | Disables Knox Guard service behavior | Removes an anti-theft / device-protection layer |
+| `PATCH_SELINUX_COMPAT` | Removes selected incompatible SELinux policy entries | May weaken or alter SELinux enforcement |
+| `DISABLE_SECURITY_FEATURES` | Disables FRP markers and FBE/FDE configuration; removes TLC ICC components | High risk to device/data protection; requires careful clean-install planning |
+
+Bluetooth library patching remains separately selectable and version-guarded.
+The safe default preserves FRP, encryption configuration, Knox checks,
+signature enforcement, screenshot protections, and SELinux policy.
+
+Do not enable a risk option just to make a build pass. First inspect the
+compatibility failure and confirm that the specific patch is required for the
+selected Android base and device.
+
 ### Workflow policy
 
 Keep ZineROM's existing ordered pipeline: target resolution and policy checks,
