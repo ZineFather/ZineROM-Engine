@@ -43,4 +43,18 @@ sed -i 's/INSTALLER_PARTITIONS=system product/INSTALLER_PARTITIONS=system produc
 if bash "$SCRIPT" "$TARGET" "$FW" 8.5 full-installer ext4 "$TMP/out/layout.md" >/dev/null 2>&1; then
   echo "ERROR: missing system_ext source layout was accepted." >&2; exit 1
 fi
-echo "PASS: compatibility preflight, patch ordering, generation and partition guards."
+# A selected patch must not run when its declared dependency is disabled.
+awk -F'|' 'BEGIN { OFS="|" } $1=="PATCH_SECURE_FOLDER" { $4="PATCH_FLAG_SECURE" } { print }' \
+  "$ROOT/ZineROM/configs/patches.conf" > "$TMP/dependency.conf"
+if ZINEROM_PATCH_CATALOG="$TMP/dependency.conf" PATCH_FLAG_SECURE=false PATCH_SECURE_FOLDER=true \
+  bash "$SCRIPT" "$TARGET" "$FW" 8.5 full-installer ext4 "$TMP/out/dependency.md" >/dev/null 2>&1; then
+  echo "ERROR: patch dependency failure was accepted." >&2; exit 1
+fi
+# Unknown dependency references in the catalog itself must fail closed.
+awk -F'|' 'BEGIN { OFS="|" } $1=="PATCH_SECURE_FOLDER" { $4="MISSING_PATCH" } { print }' \
+  "$ROOT/ZineROM/configs/patches.conf" > "$TMP/invalid-catalog.conf"
+if ZINEROM_PATCH_CATALOG="$TMP/invalid-catalog.conf" \
+  bash "$SCRIPT" "$TARGET" "$FW" 8.5 full-installer ext4 "$TMP/out/catalog.md" >/dev/null 2>&1; then
+  echo "ERROR: unknown patch dependency was accepted." >&2; exit 1
+fi
+echo "PASS: compatibility preflight, patch ordering, dependencies, generation and partition guards."
