@@ -400,6 +400,7 @@ jobs:
           bash tests/test_android17_app_gate.sh
           bash tests/test_android17_flag_secure.sh
           bash tests/test_security_patch_policy.sh
+          bash tests/test_secure_folder_patch.sh
           bash tests/test_shared_user_bypass.sh
           bash tests/test_build_profile_guard.sh
           bash tests/test_compatibility_preflight.sh
