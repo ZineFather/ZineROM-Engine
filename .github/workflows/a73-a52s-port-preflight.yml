@@ -5,24 +5,26 @@ run-name: A73 One UI 8 -> A52s compatibility preflight
 on:
   workflow_dispatch:
     inputs:
-      A73_FIRMWARE_URL:
-        description: 'Direct HTTPS A73 (SM-A736B) firmware archive URL'
+      A73_CSC:
+        description: 'A73 donor firmware CSC (EGY recommended)'
         required: true
         type: string
-      A52S_FIRMWARE_URL:
-        description: 'Direct HTTPS A52s (SM-A528B) stock firmware archive URL'
+        default: 'EGY'
+      A52S_CSC:
+        description: 'A52s stock firmware CSC (EGY recommended)'
         required: true
         type: string
-      A73_FIRMWARE_LABEL:
-        description: 'A73 firmware build label for the report'
+        default: 'EGY'
+      A73_FIRMWARE_VERSION:
+        description: 'Optional exact Samloader version; leave blank for latest available'
         required: false
         type: string
-        default: 'One UI 8.0'
-      A52S_FIRMWARE_LABEL:
-        description: 'A52s firmware build label for the report'
+        default: ''
+      A52S_FIRMWARE_VERSION:
+        description: 'Optional exact Samloader version; leave blank for latest available'
         required: false
         type: string
-        default: 'Stock reference'
+        default: ''
 
 permissions:
   contents: read
@@ -33,7 +35,7 @@ concurrency:
 
 jobs:
   preflight:
-    name: Extract both firmwares and inspect compatibility
+    name: Download, extract and inspect both firmwares
     runs-on: ubuntu-22.04
     timeout-minutes: 360
     steps:
@@ -49,14 +51,16 @@ jobs:
 
       - name: Validate inputs and prepare workspace
         env:
-          A73_URL: ${{ inputs.A73_FIRMWARE_URL }}
-          A52S_URL: ${{ inputs.A52S_FIRMWARE_URL }}
+          A73_CSC: ${{ inputs.A73_CSC }}
+          A52S_CSC: ${{ inputs.A52S_CSC }}
+          A73_VERSION: ${{ inputs.A73_FIRMWARE_VERSION }}
+          A52S_VERSION: ${{ inputs.A52S_FIRMWARE_VERSION }}
         run: |
           set -euo pipefail
-          [[ "$A73_URL" == https://* ]] || { echo 'A73 URL must use HTTPS' >&2; exit 1; }
-          [[ "$A52S_URL" == https://* ]] || { echo 'A52s URL must use HTTPS' >&2; exit 1; }
-          [[ "$A73_URL" != *$'\n'* && "$A73_URL" != *$'\r'* ]] || exit 1
-          [[ "$A52S_URL" != *$'\n'* && "$A52S_URL" != *$'\r'* ]] || exit 1
+          [[ "$A73_CSC" =~ ^[A-Za-z0-9]{3}$ ]] || { echo 'Invalid A73 CSC' >&2; exit 1; }
+          [[ "$A52S_CSC" =~ ^[A-Za-z0-9]{3}$ ]] || { echo 'Invalid A52s CSC' >&2; exit 1; }
+          [[ "$A73_VERSION" != *$'\n'* && "$A73_VERSION" != *$'\r'* ]] || exit 1
+          [[ "$A52S_VERSION" != *$'\n'* && "$A52S_VERSION" != *$'\r'* ]] || exit 1
           mkdir -p FW WORK OUT
 
       - name: Install extraction dependencies
@@ -67,21 +71,23 @@ jobs:
           sudo modprobe loop || true
           for i in {0..15}; do sudo mknod -m 0660 /dev/loop$i b 7 $i 2>/dev/null || true; done
 
-      - name: Download A73 donor firmware
+      - name: Download A73 donor firmware through Samloader
         env:
-          A73_URL: ${{ inputs.A73_FIRMWARE_URL }}
+          A73_CSC: ${{ inputs.A73_CSC }}
+          A73_VERSION: ${{ inputs.A73_FIRMWARE_VERSION }}
         run: |
           set -euo pipefail
           source ZineROM/engine/ZineROM.sh
-          DOWNLOAD_FIRMWARE SM-A736B '' "$PWD/FW" '${{ inputs.A73_FIRMWARE_LABEL }}' 'SamFW Direct Link' "$A73_URL"
+          DOWNLOAD_FIRMWARE SM-A736B "$A73_CSC" "$PWD/FW" "$A73_VERSION" Samloader
 
-      - name: Download A52s target firmware
+      - name: Download A52s target firmware through Samloader
         env:
-          A52S_URL: ${{ inputs.A52S_FIRMWARE_URL }}
+          A52S_CSC: ${{ inputs.A52S_CSC }}
+          A52S_VERSION: ${{ inputs.A52S_FIRMWARE_VERSION }}
         run: |
           set -euo pipefail
           source ZineROM/engine/ZineROM.sh
-          DOWNLOAD_FIRMWARE SM-A528B '' "$PWD/FW" '${{ inputs.A52S_FIRMWARE_LABEL }}' 'SamFW Direct Link' "$A52S_URL"
+          DOWNLOAD_FIRMWARE SM-A528B "$A52S_CSC" "$PWD/FW" "$A52S_VERSION" Samloader
 
       - name: Extract both firmware archives
         run: |
@@ -109,8 +115,10 @@ jobs:
           {
             echo '# A73 -> A52s One UI 8 port preflight'
             echo
-            echo '- Donor: SM-A736B / ${{ inputs.A73_FIRMWARE_LABEL }}'
-            echo '- Target hardware reference: SM-A528B / ${{ inputs.A52S_FIRMWARE_LABEL }}'
+            echo "- Donor CSC: ${{ inputs.A73_CSC }}"
+            echo "- Target CSC: ${{ inputs.A52S_CSC }}"
+            echo "- Donor requested version: ${{ inputs.A73_FIRMWARE_VERSION || 'latest available' }}"
+            echo "- Target requested version: ${{ inputs.A52S_FIRMWARE_VERSION || 'latest available' }}"
             echo "- Result exit code: $rc"
             echo
             echo '## Preflight output'
