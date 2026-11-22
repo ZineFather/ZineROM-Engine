@@ -21,20 +21,52 @@ SRC_MOUNT="${FIRM_DIR}/${IMG_NAME_BASE}_mount"
 FILE_CONTEXTS="${FIRM_DIR}/config/${IMG_NAME_BASE}_file_contexts"
 FS_CONFIG="${FIRM_DIR}/config/${IMG_NAME_BASE}_fs_config"
 
-# umount img if previously mounted
-umount "$SRC_MOUNT" 2>/dev/null || true
+# F2FS images need a loop-backed mount. GitHub-hosted runners execute
+# workflow steps as the unprivileged runner user, so mount/losetup must use sudo.
+run_privileged() {
+    if [ "${EUID:-$(id -u)}" -eq 0 ]; then
+        "$@"
+    elif command -v sudo >/dev/null 2>&1; then
+        sudo -n "$@"
+    else
+        echo "ERROR: mounting F2FS images requires root privileges or passwordless sudo." >&2
+        return 1
+    fi
+}
+
 rm -rf "$SRC_MOUNT"
-
 rm -rf "${FIRM_DIR}/$IMG_NAME_BASE"
-mkdir "${FIRM_DIR}/$IMG_NAME_BASE"
-
-# config directory
+mkdir -p "${FIRM_DIR}/$IMG_NAME_BASE"
 mkdir -p "${FIRM_DIR}/config"
 mkdir -p "$SRC_MOUNT"
 
+LOOP_DEVICE=""
+MOUNT_ACTIVE=false
+cleanup_mount() {
+    if [ "$MOUNT_ACTIVE" = true ]; then
+        run_privileged umount "$SRC_MOUNT" 2>/dev/null || true
+        MOUNT_ACTIVE=false
+    fi
+    if [ -n "$LOOP_DEVICE" ]; then
+        run_privileged losetup -d "$LOOP_DEVICE" 2>/dev/null || true
+        LOOP_DEVICE=""
+    fi
+    rm -rf "$SRC_MOUNT"
+}
+trap cleanup_mount EXIT
 
-# Mount img
-mount -o ro "$IMG_NAME" "$SRC_MOUNT"
+if ! LOOP_DEVICE="$(run_privileged losetup --find --show --read-only "$IMG_NAME")"; then
+    echo "ERROR: unable to allocate a read-only loop device for F2FS image: $IMG_NAME" >&2
+    echo "Diagnostics: /dev/loop-control=$( [ -c /dev/loop-control ] && echo present || echo missing ); loop module=$( [ -d /sys/module/loop ] && echo loaded || echo unavailable )" >&2
+    run_privileged losetup -f >&2 || true
+    exit 1
+fi
+
+if ! run_privileged mount -t f2fs -o ro "$LOOP_DEVICE" "$SRC_MOUNT"; then
+    echo "ERROR: failed to mount F2FS image via $LOOP_DEVICE: $IMG_NAME" >&2
+    exit 1
+fi
+MOUNT_ACTIVE=true
 
 FC_SOURCE=$(find "$SRC_MOUNT" -type f \( \
 -name "file_contexts" -o \
@@ -166,6 +198,6 @@ GENERATE_FILE_CONTEXTS
 echo "- Extracting ${IMG_NAME_BASE}"
 cp -ar "$SRC_MOUNT"/* "${FIRM_DIR}/$IMG_NAME_BASE"
 
-# umount and delete mounted folder
-umount "$SRC_MOUNT" 2>/dev/null || true
-rm -rf "$SRC_MOUNT"
+# EXIT trap unmounts the image and detaches its loop device safely.
+cleanup_mount
+trap - EXIT
