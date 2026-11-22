@@ -4,6 +4,7 @@
 
 > A flexible Samsung One UI ROM engine for custom firmware bases, system modifications, performance, and experimentation.
 > Maintained by **ZineFather**.
+> Primary development branch: `zinerom-engine`. The `main` ref is kept synchronized to the same commit for default-branch compatibility.
 
 Firmware can be acquired in either of two ways from the build workflow. Select **Samloader** and enter the base firmware's three-character CSC/region code to let Samloader check and download firmware. Or select **SamFW Direct Link** and paste the direct HTTPS file URL produced by SamFW's download button; do not paste the SamFW model or firmware information page URL.
 

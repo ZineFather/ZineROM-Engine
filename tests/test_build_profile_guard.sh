@@ -15,8 +15,11 @@ if bash "$GUARD" A52s 6.1 recovery-images >"$tmp/out" 2>&1; then
 fi
 grep -q 'requires exactly three configured partitions' "$tmp/out"
 
-# A15 has three configured partitions and may select the image-bundle mode (still unverified).
-bash "$GUARD" A15 6.1 recovery-images >/dev/null
+# A15, A16 and A24 have the configured system/product/system_ext layout.
+# Their donor-generation compatibility remains explicitly unverified.
+for target in A15 A16 A24; do
+  bash "$GUARD" "$target" 6.1 recovery-images >/dev/null
+done
 
 # Newer A52s generations must not silently inherit 6.1 kernel/vendor.
 if bash "$GUARD" A52s 8.5 full-installer true >"$tmp/out" 2>&1; then
