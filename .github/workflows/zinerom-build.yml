@@ -65,7 +65,7 @@ on:
         default: true
 
       TARGET_DEVICE:
-        description: "Donor firmware model (A52s One UI 8 experiments: SM-A736B for A73 or SM-M556B for M55). This pipeline still requires a verified A52s kernel/vendor profile before producing flashable output."
+        description: "Donor firmware model from ZineROM/configs/firmware-bases.conf (or enter any exact custom Samsung model). The cache is reused automatically when model, CSC, version and source match. This pipeline still requires a verified A52s kernel/vendor profile before producing flashable output."
         required: true
         type: string
         default: "SM-A528B"
@@ -416,6 +416,7 @@ jobs:
           bash tests/test_build_profile_guard.sh
           bash tests/test_compatibility_preflight.sh
           bash tests/test_image_bundle.sh
+          bash tests/test_firmware_base_catalog.sh
 
       - name: Calculate firmware cache key
         id: firmware-cache-key
