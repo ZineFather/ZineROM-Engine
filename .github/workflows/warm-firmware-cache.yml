@@ -68,6 +68,7 @@ jobs:
           key: ${{ steps.firmware.outputs.key }}
 
       - name: Download or reuse firmware archive
+        id: archive
         env:
           MODEL: ${{ inputs.MODEL }}
           CSC: ${{ inputs.CSC }}
@@ -91,10 +92,15 @@ jobs:
             echo "- SHA-256: `$SHA256`"
             echo "- Archive is cached by exact model, CSC, and firmware version."
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "ARCHIVE_SIZE_MB=$SIZE_MB" >> "$GITHUB_ENV"
+          if [[ "$SIZE_MB" -lt 9000 ]]; then
+            echo "cacheable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Archive is larger than the conservative 9 GB cache threshold; it will be downloaded for this run but not saved to Actions cache."
+            echo "cacheable=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Save firmware archive cache
-        if: success() && steps.firmware-cache.outputs.cache-hit != 'true' && env.ARCHIVE_SIZE_MB != ''
+        if: success() && steps.firmware-cache.outputs.cache-hit != 'true' && steps.archive.outputs.cacheable == 'true'
         uses: actions/cache/save@v4
         with:
           path: .zinerom-firmware-cache
