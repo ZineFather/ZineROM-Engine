@@ -60,3 +60,51 @@ Run it directly:
 ZINEROM_PATCH_LOG_DIR="$PWD/WORK/patch-logs" \
   bash ZineROM/patches/run.sh FW/SM-A528B target/A52s
 ```
+
+
+## QuantumROM upstream audit — 2026-11-22
+
+Reviewed upstream `SN-Abdullah-Al-Noman/QuantumROM` at commit
+`228ef2d4d06a691c3f8f77db029ac58ee2f50ad5` (main).
+
+### Imported into this engine
+
+- Android 17 `ScreenRecordingCallbackController.dispatchCallbacks()`
+  handling was added to `PATCH_FLAG_SECURE`. It is selected only by the
+  Android 15/16/17 branch of that patch function.
+- Regression coverage is in `tests/test_android17_flag_secure.sh` and is
+  included in both the engine test workflow and the build self-checks.
+
+### Already implemented; do not duplicate
+
+- Android 17 Bluetooth library signature/replacement patterns are already in
+  `PATCH_BT_LIB`.
+- Android 17 Secure Folder method handling is already in `PATCH_SECURE_FOLDER`.
+- Android 17 Photo Editor AI handling is already in
+  `ADD_SAMSUNG_FLAGSHIP_APPS`. OCR and Important Apps payloads remain gated
+  off for Android 17 because the upstream workflow does not establish verified
+  Android 17 payload compatibility for them.
+- Private Share, HEX patching, OMC decoding, and flagship-app integration
+  already have ZineROM implementations.
+- The MediaTek SDK 37.0 Bluetooth APEX payload is already maintained under
+  `mtk/bt-apex/37.0` with an upstream blob check and local SHA-256 manifest.
+
+### Deliberately not imported
+
+- `PATCH_APK_SHARED_USER_ID_VERIFICATION` replaces Android's
+  `canJoinSharedUserId()` result with unconditional success on Android 15/17.
+  That weakens package-signature compatibility enforcement, so it is not
+  enabled or copied into the default engine pipeline.
+- QuantumROM's OCR/Important Apps functions download external ZIP payloads
+  for Android 14–16. ZineROM keeps its existing version-gated implementation
+  rather than introducing unpinned payload downloads or claiming Android 17
+  compatibility.
+
+### Workflow policy
+
+Keep ZineROM's existing ordered pipeline: target resolution and policy checks,
+firmware cache/download, extraction, compatibility preflight, target config,
+patch modules, feature integrations, framework patches, image build, selected
+package validation, checksums, artifact upload, and fatal-error reporting.
+QuantumROM's shorter workflow is a reference for feature coverage, not a
+replacement for ZineROM's device/output guards and debug reporting.
