@@ -308,3 +308,10 @@ The cache warmer downloads the selected model/CSC firmware archive and stores it
 
 **Important:** Firmware caching only avoids repeat downloads. It does not port firmware, establish A52s compatibility, or prove that camera, fingerprint, telephony, or any other hardware function works. M55 One UI 9 and A52s One UI 7/8/8.5/9 must not be marked supported without an actual firmware release (for the donor) and device-level integration/testing (for the target). GitHub Actions cache is temporary and subject to repository storage/retention limits; it is not permanent firmware storage.
 
+
+
+### A52s One UI 9 selection status
+
+One UI 9.0 is now present in the build selector so the requested generation is represented explicitly. The A52s compatibility registry marks it **blocked** until a verified donor integration, A52s kernel/vendor/HAL profile, Android release mapping, and real-device validation are available. Selecting it must stop during preflight; this is intentional and does not create a flashable build.
+
+For One UI 8.0 donor research, use exact model IDs **SM-M556B (Galaxy M55)** and **SM-A736B (Galaxy A73)**. A73 is the closer starting point for the A52s Snapdragon 778G platform, while M55 is a separate Snapdragon 7 Gen 1 donor. Similar SoC family does not establish firmware or hardware compatibility.
