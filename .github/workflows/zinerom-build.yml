@@ -113,11 +113,35 @@ on:
         type: boolean
         default: true
 
-      ADD_SAMSUNG_APP_PACK:
-        description: "Add China Smart Manager and Samsung flagship apps (version-gated)."
+      ADD_CHINA_SMART_MANAGER:
+        description: "Add China Smart Manager (version and source-file gated)."
         required: true
         type: boolean
         default: true
+
+      ADD_SAMSUNG_FLAGSHIP_APPS:
+        description: "Add Samsung flagship applications (version and source-file gated)."
+        required: true
+        type: boolean
+        default: true
+
+      ADD_CUSTOM_FEATURES:
+        description: "Apply ZineROM Samsung custom-feature configuration."
+        required: true
+        type: boolean
+        default: true
+
+      ADD_ZINEROM_INFO_APP:
+        description: "Preinstall the ZineROM Info application."
+        required: true
+        type: boolean
+        default: true
+
+      ADD_ZINDEX_APP:
+        description: "Preinstall optional ZinDeX privileged application."
+        required: true
+        type: boolean
+        default: false
 
       PATCH_FLAG_SECURE:
         description: "SECURITY RISK: disables screenshot/screen-record protection. Off by default."
@@ -231,11 +255,11 @@ jobs:
             echo "BUILD_RECOVERY_INSTALLER=$BUILD_RECOVERY_INSTALLER"
             echo "DEBLOAT_ROM=${{ inputs.DEBLOAT_ROM }}"
             echo "USE_UI_8_TETHERING_APEX=${{ inputs.USE_UI_8_TETHERING_APEX }}"
-            echo "ADD_CHINA_SMART_MANAGER=${{ inputs.ADD_SAMSUNG_APP_PACK }}"
-            echo "ADD_SAMSUNG_FLAGSHIP_APPS=${{ inputs.ADD_SAMSUNG_APP_PACK }}"
-            echo "ADD_CUSTOM_FEATURES=true"
-            echo "ADD_ZINEROM_INFO_APP=true"
-            echo "ADD_ZINDEX_APP=false"
+            echo "ADD_CHINA_SMART_MANAGER=${{ inputs.ADD_CHINA_SMART_MANAGER }}"
+            echo "ADD_SAMSUNG_FLAGSHIP_APPS=${{ inputs.ADD_SAMSUNG_FLAGSHIP_APPS }}"
+            echo "ADD_CUSTOM_FEATURES=${{ inputs.ADD_CUSTOM_FEATURES }}"
+            echo "ADD_ZINEROM_INFO_APP=${{ inputs.ADD_ZINEROM_INFO_APP }}"
+            echo "ADD_ZINDEX_APP=${{ inputs.ADD_ZINDEX_APP }}"
             echo "PATCH_FLAG_SECURE=${{ inputs.PATCH_FLAG_SECURE }}"
             echo "PATCH_SECURE_FOLDER=${{ inputs.PATCH_SECURE_FOLDER }}"
             echo "PATCH_PRIVATE_SHARE=${{ inputs.PATCH_PRIVATE_SHARE }}"
@@ -502,6 +526,8 @@ jobs:
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           set -euo pipefail
+          ADD_ZINEROM_INFO_APP="${ADD_ZINEROM_INFO_APP:-true}"
+          ADD_ZINDEX_APP="${ADD_ZINDEX_APP:-false}"
           bash ZineROM/engine/install_optional_apps.sh "$FIRM_DIR/$TARGET_DEVICE" "$ADD_ZINEROM_INFO_APP" "$ADD_ZINDEX_APP" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Decode odm, omc
