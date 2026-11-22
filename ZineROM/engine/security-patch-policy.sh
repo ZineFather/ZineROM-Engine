@@ -3,6 +3,8 @@
 set -Eeuo pipefail
 
 validate_security_patch_policy() {
+    : "${PATCH_SECURE_FOLDER:=true}"
+
     local -a risk_flags=(
         PATCH_FLAG_SECURE
         PATCH_PRIVATE_SHARE
