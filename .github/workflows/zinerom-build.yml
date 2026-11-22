@@ -377,11 +377,30 @@ jobs:
           bash tests/test_compatibility_preflight.sh
           bash tests/test_image_bundle.sh
 
+      - name: Restore firmware archive cache
+        id: firmware-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .zinerom-firmware-cache
+          key: zinerom-fw-v1-${{ hashFiles('.github/workflows/zinerom-build.yml') }}-${{ hashFiles('ZineROM/engine/ZineROM.sh') }}-${{ hashFiles('target/**/config') }}-${{ inputs.TARGET_DEVICE }}-${{ inputs.FIRMWARE_SOURCE }}-${{ inputs.TARGET_DEVICE_CSC }}-${{ inputs.TARGET_FW_VERSION }}-${{ hashFiles('') }}-${{ inputs.TARGET_DEVICE_FIRMWARE_URL }}
+
+      - name: Configure firmware cache path
+        run: |
+          echo "ZINEROM_FIRMWARE_CACHE_DIR=$(pwd)/.zinerom-firmware-cache" >> "$GITHUB_ENV"
+
       - name: Download firmware ▶️ ${{ inputs.TARGET_DEVICE }}
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
           DOWNLOAD_FIRMWARE "$TARGET_DEVICE" "$TARGET_DEVICE_CSC" "$FIRM_DIR" "$TARGET_FW_VERSION" "$FIRMWARE_SOURCE" "$TARGET_DEVICE_FIRMWARE_URL"
+
+      - name: Save firmware archive cache
+        if: success() && steps.firmware-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .zinerom-firmware-cache
+          key: zinerom-fw-v1-${{ hashFiles('.github/workflows/zinerom-build.yml') }}-${{ hashFiles('ZineROM/engine/ZineROM.sh') }}-${{ hashFiles('target/**/config') }}-${{ inputs.TARGET_DEVICE }}-${{ inputs.FIRMWARE_SOURCE }}-${{ inputs.TARGET_DEVICE_CSC }}-${{ inputs.TARGET_FW_VERSION }}-${{ hashFiles('') }}-${{ inputs.TARGET_DEVICE_FIRMWARE_URL }}
+
 
       - name: Extract firmware
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
