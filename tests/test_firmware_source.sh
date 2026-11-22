@@ -18,7 +18,7 @@ printf 'fixture direct firmware archive\n' > "$TEST_DIR/source.zip"
 cat > "$TEST_DIR/bin/curl" <<'MOCK_CURL'
 #!/usr/bin/env bash
 set -Eeuo pipefail
-printf '%s\\n' called >> "$MOCK_CURL_CALLS"
+printf '%s\n' called >> "$MOCK_CURL_CALLS"
 output=''
 url=''
 while [[ $# -gt 0 ]]; do
