@@ -95,17 +95,39 @@ ${GOFILE_LINK:-ZIP and installer are attached to this release below (GitHub reje
 
 #### Build details
 - Filesystem: ${OUTPUT_FILESYSTEM:-Unknown}
-- Compatibility report: ${COMPAT_REPORT_PATH:-not generated}
+- Compatibility report: ${COMPAT_REPORT_PATH:+attached as a release asset}${COMPAT_REPORT_PATH:-not generated}
 - Compressed images: ${COMPRESS_IMG_TO_XZ:-Unknown}
 - UI 8 tethering APEX: ${USE_UI_8_TETHERING_APEX:-Unknown}
 - ZineROM Info app: ${ADD_ZINEROM_INFO_APP:-Unknown}
 - ZinDeX app: ${ADD_ZINDEX_APP:-Unknown}
 - Build time: $BUILD_TIME
-- ZIP size: $FILE_SIZE
+- Build status: SUCCESSFUL (selected output exists and passed packaging validation)
+- Source revision: ${GITHUB_SHA:-unknown}
+- Actual device boot: NOT TESTED
+- Hardware functionality: NOT TESTED
+- Build logs: ${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID:-unknown}
+- Output size: $FILE_SIZE
 - MD5: $MD5_SUM
 - SHA-256: $SHA256_SUM
 EOF
 )"
+case "$OUTPUT_MODE" in
+  "Three-Image Recovery ZIP")
+    RELEASE_BODY="${RELEASE_BODY}
+
+> This is an image-only manual recovery bundle. It has no updater-binary and is not installable through the recovery ZIP installer interface."
+    ;;
+  "DSU System Image")
+    RELEASE_BODY="${RELEASE_BODY}
+
+> This is a DSU system-image candidate. Target kernel DSU configuration, metadata partition, userdata filesystem, free space and loader support remain unverified."
+    ;;
+  "Full Integrated Installer ZIP")
+    RELEASE_BODY="${RELEASE_BODY}
+
+> This is the device-gated recovery installer. CI packaged and validated it but did not flash a device."
+    ;;
+esac
 
 if [ -n "$GOFILE_WARNING" ]; then
   RELEASE_BODY="${RELEASE_BODY}
