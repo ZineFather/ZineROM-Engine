@@ -152,19 +152,55 @@ on:
         default: false
 
       PATCH_FLAG_SECURE:
-        description: "Bypass screenshot and screen record detection"
+        description: "SECURITY RISK: disables screenshot/screen-record protection. Off by default."
         required: true
         type: boolean
-        default: true
+        default: false
 
       PATCH_SECURE_FOLDER:
-        description: "Patch Samsung Secure Folder"
+        description: "SECURITY RISK: bypasses Samsung Secure Folder Knox key checks. Off by default."
         required: true
         type: boolean
-        default: true
+        default: false
+
+      PATCH_PRIVATE_SHARE:
+        description: "INTEGRITY RISK: forces Private Share integrity verification to report success. Off by default."
+        required: true
+        type: boolean
+        default: false
+
+      LOWER_APK_SIGNATURE_SCHEME:
+        description: "SECURITY RISK: lowers the minimum APK signature scheme requirement (v1 compatibility). Off by default."
+        required: true
+        type: boolean
+        default: false
+
+      PATCH_KNOX_GUARD:
+        description: "SECURITY RISK: disables Knox Guard protections. Off by default."
+        required: true
+        type: boolean
+        default: false
+
+      PATCH_SELINUX_COMPAT:
+        description: "SECURITY RISK: removes selected incompatible SELinux policy entries; may weaken policy enforcement. Off by default."
+        required: true
+        type: boolean
+        default: false
+
+      DISABLE_SECURITY_FEATURES:
+        description: "HIGH RISK: disables FRP and FBE/FDE encryption configuration and removes TLC ICC components. May reduce data protection and require a clean data setup. Off by default."
+        required: true
+        type: boolean
+        default: false
+
+      ACKNOWLEDGE_SECURITY_RISKS:
+        description: "Required if any SECURITY RISK / INTEGRITY RISK option above is enabled."
+        required: true
+        type: boolean
+        default: false
 
       PATCH_BLUETOOTH_LIBRARY:
-        description: "Patch Bluetooth library"
+        description: "Patch Bluetooth library (version/signature guarded)."
         required: true
         type: boolean
         default: true
@@ -228,10 +264,23 @@ jobs:
             echo "ADD_ZINDEX_APP=${{ inputs.ADD_ZINDEX_APP }}"
             echo "PATCH_FLAG_SECURE=${{ inputs.PATCH_FLAG_SECURE }}"
             echo "PATCH_SECURE_FOLDER=${{ inputs.PATCH_SECURE_FOLDER }}"
+            echo "PATCH_PRIVATE_SHARE=${{ inputs.PATCH_PRIVATE_SHARE }}"
+            echo "LOWER_APK_SIGNATURE_SCHEME=${{ inputs.LOWER_APK_SIGNATURE_SCHEME }}"
+            echo "PATCH_KNOX_GUARD=${{ inputs.PATCH_KNOX_GUARD }}"
+            echo "PATCH_SELINUX_COMPAT=${{ inputs.PATCH_SELINUX_COMPAT }}"
+            echo "DISABLE_SECURITY_FEATURES=${{ inputs.DISABLE_SECURITY_FEATURES }}"
+            echo "ACKNOWLEDGE_SECURITY_RISKS=${{ inputs.ACKNOWLEDGE_SECURITY_RISKS }}"
             echo "PATCH_BLUETOOTH_LIBRARY=${{ inputs.PATCH_BLUETOOTH_LIBRARY }}"
             echo "OUTPUT_FILESYSTEM=${{ inputs.OUTPUT_FILESYSTEM }}"
           } | tee -a "$GITHUB_ENV"
           printf 'TARGET_DEVICE_FIRMWARE_URL=%s\n' "$TARGET_DEVICE_FIRMWARE_URL" >> "$GITHUB_ENV"
+
+      - name: Validate optional security patch selection
+        shell: bash
+        run: |
+          set -euo pipefail
+          source ZineROM/engine/security-patch-policy.sh
+          validate_security_patch_policy
 
       - name: Initialize build error collector
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
@@ -550,23 +599,29 @@ jobs:
               APPLY_CUSTOM_FEATURES "$FIRM_DIR/$TARGET_DEVICE"
           fi
 
-      - name: Patch flag secure and secure folder - ${{ inputs.PATCH_FLAG_SECURE }} - ${{ inputs.PATCH_SECURE_FOLDER }}
+      - name: Apply optional framework patches
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
+          set -euo pipefail
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
-          if [ "$PATCH_FLAG_SECURE" = "true" ] || [ "$PATCH_FLAG_SECURE" = "True" ] || [ "$PATCH_SECURE_FOLDER" = "true" ] || [ "$PATCH_SECURE_FOLDER" = "True" ]; then
-              INSTALL_FRAMEWORK "$APKTOOL" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework/framework-res.apk"
-              DECOMPILE "$APKTOOL" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework/services.jar" "$WORK_DIR"
-          fi
-          if [ "$PATCH_FLAG_SECURE" = "true" ] || [ "$PATCH_FLAG_SECURE" = "True" ]; then
-              PATCH_FLAG_SECURE "$FIRM_DIR/$TARGET_DEVICE" "$WORK_DIR/services"
-          fi
-          if [ "$PATCH_SECURE_FOLDER" = "true" ] || [ "$PATCH_SECURE_FOLDER" = "True" ]; then
-              PATCH_SECURE_FOLDER "$FIRM_DIR/$TARGET_DEVICE" "$WORK_DIR/services"
-          fi
-          if [ -f "$WORK_DIR/services.jar" ]; then
+          FRAMEWORK_PATCH_SELECTED=false
+          for flag in PATCH_FLAG_SECURE PATCH_SECURE_FOLDER PATCH_PRIVATE_SHARE LOWER_APK_SIGNATURE_SCHEME PATCH_KNOX_GUARD; do
+            if [ "${!flag:-false}" = "true" ]; then FRAMEWORK_PATCH_SELECTED=true; fi
+          done
+          if [ "$FRAMEWORK_PATCH_SELECTED" = true ]; then
+            INSTALL_FRAMEWORK "$APKTOOL" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework/framework-res.apk"
+            DECOMPILE "$APKTOOL" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework/services.jar" "$WORK_DIR"
+            [ "$PATCH_FLAG_SECURE" = "true" ] && PATCH_FLAG_SECURE "$FIRM_DIR/$TARGET_DEVICE" "$WORK_DIR/services"
+            [ "$PATCH_SECURE_FOLDER" = "true" ] && PATCH_SECURE_FOLDER "$FIRM_DIR/$TARGET_DEVICE" "$WORK_DIR/services"
+            [ "$PATCH_PRIVATE_SHARE" = "true" ] && PATCH_PRIVATE_SHARE "$WORK_DIR/services"
+            [ "$LOWER_APK_SIGNATURE_SCHEME" = "true" ] && DISABLE_SIGNATURE_VERIFICATION "$WORK_DIR/services"
+            [ "$PATCH_KNOX_GUARD" = "true" ] && PATCH_KNOX_GUARD "$WORK_DIR/services"
+            if [ -f "$WORK_DIR/services.jar" ]; then
               mv -f "$WORK_DIR/services.jar" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework/"
-              echo "✅ services.jar moved to rom."
+              echo "services.jar moved to ROM."
+            fi
+          else
+            echo "No optional framework security patches selected; original services.jar retained."
           fi
 
       - name: Patch Bluetooth library - ${{ inputs.PATCH_BLUETOOTH_LIBRARY }}
@@ -584,8 +639,16 @@ jobs:
           trap 'echo "ERROR: line=${LINENO} file=${BASH_SOURCE[0]} command=${BASH_COMMAND}"; echo "FUNCNAME: ${FUNCNAME[*]}"' ERR
           PS4='+ ${BASH_SOURCE}:${LINENO}: '
           set -x
-          PATCH_SELINUX "$FIRM_DIR/$TARGET_DEVICE"
-          DISABLE_SECURITY "$FIRM_DIR/$TARGET_DEVICE"
+          if [ "$PATCH_SELINUX_COMPAT" = "true" ]; then
+            PATCH_SELINUX "$FIRM_DIR/$TARGET_DEVICE"
+          else
+            echo "Skipping SELinux compatibility edits (safe default)."
+          fi
+          if [ "$DISABLE_SECURITY_FEATURES" = "true" ]; then
+            DISABLE_SECURITY "$FIRM_DIR/$TARGET_DEVICE"
+          else
+            echo "Keeping FRP and data-encryption configuration unchanged (safe default)."
+          fi
           set +x
 
       - name: Apply ROM build ID and verify target overlay
