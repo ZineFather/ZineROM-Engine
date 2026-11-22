@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Validate build selections before firmware processing or image generation.
+set -Eeuo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+REGISTRY="$ROOT/ZineROM/configs/targets.conf"
+COMPAT="$ROOT/ZineROM/configs/compatibility.conf"
+
+usage() {
+  echo "Usage: $0 <target> <oneui: 6.1|7.0|8.0|8.5> <output: dsu|recovery-images|full-installer> [allow-experimental]" >&2
+  exit 2
+}
+[[ $# -ge 3 && $# -le 4 ]] || usage
+target="$1"; oneui="$2"; output="$3"; acknowledge="${4:-false}"
+[[ -f "$REGISTRY" && -f "$COMPAT" ]] || { echo "ERROR: build registries are missing." >&2; exit 1; }
+case "$oneui" in 6.1|7.0|8.0|8.5) ;; *) echo "ERROR: unsupported One UI generation '$oneui'." >&2; exit 1;; esac
+case "$output" in dsu|recovery-images|full-installer) ;; *) echo "ERROR: unknown output mode '$output'." >&2; exit 1;; esac
+folder="$(awk -F'|' -v k="$target" '$1==k || $2==k || $3==k {print $1; exit}' "$REGISTRY")"
+[[ -n "$folder" && -d "$ROOT/target/$folder" ]] || { echo "ERROR: unknown or unavailable target '$target'." >&2; exit 1; }
+line="$(awk -F'|' -v t="$folder" -v v="$oneui" '$1==t && ($2==v || $2=="*") {print; exit}' "$COMPAT")"
+status="$(printf '%s' "$line" | awk -F'|' '{print $3}')"
+notes="$(printf '%s' "$line" | awk -F'|' '{print $4}')"
+if [[ -z "$line" ]]; then
+  echo "ERROR: no compatibility declaration for $folder / One UI $oneui." >&2; exit 1
+fi
+case "$status" in
+  supported) ;;
+  experimental)
+    if [[ "$acknowledge" != "true" ]]; then
+      echo "ERROR: $folder / One UI $oneui is EXPERIMENTAL. Set ALLOW_EXPERIMENTAL_PORT=true to acknowledge an unverified cross-generation build." >&2
+      exit 1
+    fi
+    echo "WARNING: experimental port acknowledged; this does not establish boot or hardware compatibility."
+    ;;
+  unverified)
+    echo "WARNING: no validated generation matrix exists for $folder. Verify source firmware and device configuration manually."
+    ;;
+  blocked) echo "ERROR: build blocked: $notes" >&2; exit 1 ;;
+  *) echo "ERROR: invalid compatibility status '$status'." >&2; exit 1;;
+esac
+if [[ "$folder" == "A52s" && "$oneui" != "6.1" ]]; then
+  config="$ROOT/target/A52s/config"
+  for key in A52S_KERNEL_PROFILE A52S_VENDOR_PROFILE; do
+    value="$(sed -n "s/^$key=//p" "$config" | head -n1 | tr -d '\r')"
+    if [[ -z "$value" || "$value" == "UNVERIFIED" ]]; then
+      echo "ERROR: A52s One UI $oneui requires explicit $key evidence in target/A52s/config. Refusing to guess kernel/vendor compatibility." >&2
+      exit 1
+    fi
+  done
+fi
+case "$output" in
+  dsu) echo "Selected output: DSU system image. DSU compatibility must be validated against the target's DSU requirements." ;;
+  recovery-images) echo "Selected output: recovery image ZIP. Only configured partitions will be packaged." ;;
+  full-installer) echo "Selected output: integrated device-gated installer ZIP." ;;
+esac
+echo "PASS: $folder / One UI $oneui / $output ($status). $notes"
