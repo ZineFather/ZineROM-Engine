@@ -7,7 +7,7 @@ TARGET_FW="$1"
 DONOR_FW="$2"
 REQUESTED_UI="$3"
 REPORT="$4"
-ROOT="$(cd "$(dirname "\${BASH_SOURCE[0]}")/../.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CONFIG="$ROOT/target/A52s/config"
 
 [[ -d "$TARGET_FW" && -d "$DONOR_FW" ]] || { echo "ERROR: both extracted firmware directories are required." >&2; exit 1; }
@@ -44,11 +44,11 @@ DONOR_UI="$(prop "$DONOR_FW" ro.build.version.oneui)"
 DONOR_ANDROID="$(prop "$DONOR_FW" ro.system.build.version.release)"
 [[ -n "$DONOR_ANDROID" ]] || DONOR_ANDROID="$(prop "$DONOR_FW" ro.build.version.release)"
 [[ "$DONOR_UI" == "$EXPECTED_UI" ]] || {
-  echo "ERROR: selected One UI $REQUESTED_UI expects ro.build.version.oneui=$EXPECTED_UI; donor reports '\${DONOR_UI:-missing}'." >&2
+  echo "ERROR: selected One UI $REQUESTED_UI expects ro.build.version.oneui=$EXPECTED_UI; donor reports '${DONOR_UI:-missing}'." >&2
   exit 1
 }
 [[ "$DONOR_ANDROID" == "$EXPECTED_ANDROID" ]] || {
-  echo "ERROR: selected One UI $REQUESTED_UI expects Android $EXPECTED_ANDROID; donor reports '\${DONOR_ANDROID:-missing}'." >&2
+  echo "ERROR: selected One UI $REQUESTED_UI expects Android $EXPECTED_ANDROID; donor reports '${DONOR_ANDROID:-missing}'." >&2
   exit 1
 }
 
@@ -94,20 +94,20 @@ mkdir -p "$(dirname "$REPORT")"
   printf -- '- Result: **EVIDENCE COLLECTION PASSED**; compatibility is not certified.\n'
   printf -- '- Target hardware: Galaxy A52s 5G (SM-A528B, a52sxq, Snapdragon 778G / SM7325).\n'
   printf -- '- Donor generation requested / detected: One UI %s / %s (Android %s).\n' "$REQUESTED_UI" "$DONOR_UI" "$DONOR_ANDROID"
-  printf -- '- Donor firmware model: %s\n' "\${DONOR_MODEL:-SM-A736B (workflow-selected)}"
+  printf -- '- Donor firmware model: %s\n' "${DONOR_MODEL:-SM-A736B (workflow-selected)}"
   printf -- '- Target firmware model: %s\n\n' "$TARGET_MODEL"
   printf '## Firmware evidence\n\n| Component | A52s target firmware | Donor firmware |\n|---|---|---|\n'
-  printf '| Android release | %s | %s |\n' "\${TARGET_ANDROID:-unknown}" "$DONOR_ANDROID"
-  printf '| One UI property | %s | %s |\n' "\${TARGET_ONEUI:-unknown}" "$DONOR_UI"
-  printf '| VNDK version | %s | %s |\n' "\${TARGET_VNDK:-unknown}" "\${DONOR_VNDK:-unknown}"
+  printf '| Android release | %s | %s |\n' "${TARGET_ANDROID:-unknown}" "$DONOR_ANDROID"
+  printf '| One UI property | %s | %s |\n' "${TARGET_ONEUI:-unknown}" "$DONOR_UI"
+  printf '| VNDK version | %s | %s |\n' "${TARGET_VNDK:-unknown}" "${DONOR_VNDK:-unknown}"
   printf '| Vendor VINTF manifest | present | not used from donor |\n'
   printf '| Kernel boot image | %s bytes; SHA-256 %s | not selected |\n' "$(file_size "$BOOT_IMAGE")" "$(file_sha "$BOOT_IMAGE")"
-  printf '| Platform sepolicy | not selected | %s |\n' "\${PLATFORM_SEPOLICY:-missing}"
-  printf '| Vendor sepolicy | %s | not selected |\n\n' "\${VENDOR_SEPOLICY:-missing}"
+  printf '| Platform sepolicy | not selected | %s |\n' "${PLATFORM_SEPOLICY:-missing}"
+  printf '| Vendor sepolicy | %s | not selected |\n\n' "${VENDOR_SEPOLICY:-missing}"
   printf '## Target vendor HAL declarations\n\n%s\n\n' "$HAL_SUMMARY"
   printf '## Donor system compatibility metadata\n\n'
   if [[ -n "$SYSTEM_MATRIX" ]]; then
-    printf -- '- Donor compatibility matrix: %s (present; semantic VINTF compatibility still requires a proper matrix check).\n' "\${SYSTEM_MATRIX#"$DONOR_FW"/}"
+    printf -- '- Donor compatibility matrix: %s (present; semantic VINTF compatibility still requires a proper matrix check).\n' "${SYSTEM_MATRIX#"$DONOR_FW"/}"
   else
     printf -- '- Donor compatibility matrix: **missing** in inspected standard locations.\n'
   fi
