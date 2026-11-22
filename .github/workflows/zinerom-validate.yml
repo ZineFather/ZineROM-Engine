@@ -88,6 +88,15 @@ jobs:
 
       - name: Android 17 app gate
         run: bash tests/test_android17_app_gate.sh
+ 
+      - name: Build profile guard
+        run: bash tests/test_build_profile_guard.sh
+
+      - name: Compatibility preflight
+        run: bash tests/test_compatibility_preflight.sh
+
+      - name: Three-image bundle packaging
+        run: bash tests/test_image_bundle.sh
 
       - name: Branding report (non-fatal)
         continue-on-error: true
