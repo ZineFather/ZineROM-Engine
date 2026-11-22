@@ -20,6 +20,12 @@ done
 
 need '      ROM_NAME:'
 need 'echo "ROM_NAME=${{ inputs.ROM_NAME }}"'
+need '      ADVANCED_SECURITY_PATCHES:'
+need 'ADVANCED_SECURITY_PATCHES: ${{ inputs.ADVANCED_SECURITY_PATCHES }}'
+need 'PATCH_PRIVATE_SHARE|PATCH_SHARED_USER_ID_BYPASS|LOWER_APK_SIGNATURE_SCHEME|PATCH_KNOX_GUARD|PATCH_SELINUX_COMPAT|DISABLE_SECURITY_FEATURES'
+
+input_count="$(awk '/^permissions:/{exit} /^      [A-Z][A-Z0-9_]+:/{count++} END{print count+0}' "$WF")"
+[ "$input_count" -le 25 ] || fail "workflow_dispatch has $input_count inputs; GitHub allows at most 25."
 
 need 'bash ZineROM/engine/install_optional_apps.sh "$FIRM_DIR/$TARGET_DEVICE" "$ADD_ZINEROM_INFO_APP" "$ADD_ZINDEX_APP"'
 need 'ADD_ZINEROM_INFO_APP="${ADD_ZINEROM_INFO_APP:-true}"'
