@@ -933,13 +933,13 @@ jobs:
             exit 1
           fi
           LOOP_TEST="$(mktemp)"
-          trap 'sudo losetup -d "$LOOP_TEST_DEVICE" 2>/dev/null || true; rm -f "$LOOP_TEST"' EXIT
+          LOOP_TEST_DEVICE=""
+          trap 'if [[ -n "$LOOP_TEST_DEVICE" ]]; then sudo losetup -d "$LOOP_TEST_DEVICE" 2>/dev/null || true; fi; rm -f "$LOOP_TEST"' EXIT
           truncate -s 4M "$LOOP_TEST"
           LOOP_TEST_DEVICE="$(sudo losetup --find --show "$LOOP_TEST")"
           [[ -b "$LOOP_TEST_DEVICE" ]] || { echo "::error::losetup did not return a usable block device."; exit 1; }
           sudo losetup -d "$LOOP_TEST_DEVICE"
           LOOP_TEST_DEVICE=""
-          trap 'rm -f "$LOOP_TEST"' EXIT
           echo "Loop device support verified. Available device: $(sudo losetup -f)"
 
       - name: Engine self-checks
