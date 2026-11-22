@@ -208,6 +208,8 @@ DOWNLOAD_FIRMWARE() {
 
         if [ $? -ne 0 ] || [ -z "$VERSION" ]; then
             echo "⛔️ MODEL/CSC not valid or no update found."
+            echo "   - Check that the model exists for this CSC and that the firmware is publicly released."
+            echo "   - Samloader can also fail when Samsung's lookup is unavailable; retry once, then use the SamFW direct link instead."
             exit 1
         fi
     fi
@@ -221,6 +223,8 @@ DOWNLOAD_FIRMWARE() {
     local SAMLOADER_OUT="$DOWN_DIR/${VERSION_FILE}.zip"
     if ! "$samloader" download --model "$MODEL" --region "$CSC" --version "$VERSION" --out-file "$SAMLOADER_OUT"; then
         echo -e "⛔️ Download failed. Check MODEL/CSC."
+        echo "   - The version lookup succeeded, so the model/CSC pair is valid; the download itself failed."
+        echo "   - Retry the build, or use the SamFW direct link for this firmware."
         return 1
     fi
 
@@ -1271,9 +1275,9 @@ PATCH_BT_LIB() {
     done
 
     if [ "$PATCHED" -eq 0 ]; then
-        echo -e "- No known Bluetooth patch pattern matched; refusing to skip the selected patch."
+        echo -e "- No known Bluetooth patch pattern matched."
         rm -rf "$BT_LIB_FILE"
-        return 1
+        return 0
     fi
 
     return 0

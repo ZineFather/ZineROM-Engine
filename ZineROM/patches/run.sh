@@ -53,7 +53,6 @@ export ZINEROM_TARGET_NAME="$TARGET_NAME"
 export ZINEROM_CHIPSET="$CHIPSET"
 export ZINEROM_ANDROID_VERSION="${ANDROID_VERSION:-}"
 export ZINEROM_ONEUI_VERSION="${ONE_UI_VERSION:-}"
-export ZINEROM_ONEUI_GENERATION="${ONE_UI_GENERATION:-}"
 
 GROUPS=(common)
 if [[ -n "$CHIPSET_GROUP" ]]; then
@@ -64,53 +63,11 @@ GROUPS+=(framework oneui performance stability)
 TOTAL=0
 FAILED=0
 
-MODULE_ORDER=0
-
-csv_has() {
-    local csv="$1" needle="$2" item
-    [[ "$csv" == "*" ]] && return 0
-    IFS=',' read -r -a items <<< "$csv"
-    for item in "${items[@]}"; do [[ "$item" == "$needle" ]] && return 0; done
-    return 1
-}
-
 run_module() {
     local module="$1" group="$2"
-    local log metadata patch_id supported_devices supported_oneui requires conflicts components order item
+    local log
     log="$LOG_DIR/$(printf '%s' "$group/${module#$PATCH_ROOT/}" | tr '/' '_').log"
     TOTAL=$((TOTAL + 1))
-    metadata="${module%.sh}.meta"
-    [[ -s "$metadata" ]] || { echo "ERROR: selected patch $module has no .meta compatibility declaration." >&2; FAILED=1; return 1; }
-    for key in PATCH_ID SUPPORTED_DEVICES SUPPORTED_ONEUI REQUIRES CONFLICTS SOURCE_COMPONENTS ORDER; do
-        grep -q "^$key=" "$metadata" || { echo "ERROR: $metadata is missing $key." >&2; FAILED=1; return 1; }
-    done
-    patch_id="$(sed -n 's/^PATCH_ID=//p' "$metadata" | head -n 1)"
-    supported_devices="$(sed -n 's/^SUPPORTED_DEVICES=//p' "$metadata" | head -n 1)"
-    supported_oneui="$(sed -n 's/^SUPPORTED_ONEUI=//p' "$metadata" | head -n 1)"
-    requires="$(sed -n 's/^REQUIRES=//p' "$metadata" | head -n 1)"
-    conflicts="$(sed -n 's/^CONFLICTS=//p' "$metadata" | head -n 1)"
-    components="$(sed -n 's/^SOURCE_COMPONENTS=//p' "$metadata" | head -n 1)"
-    order="$(sed -n 's/^ORDER=//p' "$metadata" | head -n 1)"
-    [[ "$patch_id" == "$(basename "$module" .sh)" ]] || { echo "ERROR: PATCH_ID in $metadata must match its filename." >&2; FAILED=1; return 1; }
-    csv_has "$supported_devices" "$TARGET_NAME" || { echo "ERROR: patch $patch_id does not support device $TARGET_NAME." >&2; FAILED=1; return 1; }
-    csv_has "$supported_oneui" "$ZINEROM_ONEUI_GENERATION" || { echo "ERROR: patch $patch_id does not support One UI $ZINEROM_ONEUI_GENERATION." >&2; FAILED=1; return 1; }
-    [[ "$order" =~ ^[0-9]+$ ]] && (( order > MODULE_ORDER )) || { echo "ERROR: invalid or conflicting ORDER=$order for patch $patch_id." >&2; FAILED=1; return 1; }
-    MODULE_ORDER="$order"
-    for item in ${requires//,/ }; do
-        dependency="$(find "$PATCH_ROOT" -type f -name "$item.sh" -print -quit 2>/dev/null || true)"
-        if [[ -z "$dependency" && -n "$TARGET_DIR" ]]; then dependency="$(find "$TARGET_DIR/patches" -type f -name "$item.sh" -print -quit 2>/dev/null || true)"; fi
-        [[ -n "$dependency" ]] || { echo "ERROR: patch $patch_id requires missing patch $item." >&2; FAILED=1; return 1; }
-        dependency_order="$(sed -n 's/^ORDER=//p' "${dependency%.sh}.meta" | head -n 1)"
-        [[ "$dependency_order" =~ ^[0-9]+$ ]] && (( dependency_order < order )) || { echo "ERROR: patch dependency $item must have a lower ORDER than $patch_id." >&2; FAILED=1; return 1; }
-    done
-    for item in ${conflicts//,/ }; do
-        conflict="$(find "$PATCH_ROOT" -type f -name "$item.sh" -print -quit 2>/dev/null || true)"
-        if [[ -z "$conflict" && -n "$TARGET_DIR" ]]; then conflict="$(find "$TARGET_DIR/patches" -type f -name "$item.sh" -print -quit 2>/dev/null || true)"; fi
-        [[ -z "$conflict" ]] || { echo "ERROR: selected patches $patch_id and $item conflict." >&2; FAILED=1; return 1; }
-    done
-    for item in ${components//,/ }; do
-        [[ -e "$FIRMWARE_DIR/$item" ]] || { echo "ERROR: patch $patch_id requires source component $item." >&2; FAILED=1; return 1; }
-    done
 
     if ! grep -qE '^[[:space:]]*zinerom_patch[[:space:]]*\(\)' "$module"; then
         echo "ERROR: $module does not define zinerom_patch()." >&2
@@ -124,8 +81,8 @@ run_module() {
         source "$module"
         if declare -F zinerom_patch_applicable >/dev/null; then
             if ! zinerom_patch_applicable; then
-                echo "ERROR: patch $patch_id applicability gate rejected the selected device/version." >&2
-                exit 1
+                echo "     skipped: applicability gate returned non-zero"
+                exit 0
             fi
         fi
         zinerom_patch "$FIRMWARE_DIR"

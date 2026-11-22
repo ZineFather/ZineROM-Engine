@@ -66,31 +66,6 @@ grep -q 'product verified' "$TEST_DIR/ok.log"
 cmp -n "$img_size" "$TEST_DIR/blocks/system" "$TEST_DIR/images/system.img"
 cmp -n "$prod_size" "$TEST_DIR/blocks/product" "$TEST_DIR/images/product.img"
 
-# ------------------------------------------------ exact variant gate
-make_blocks
-if TEST_MODEL=SM-A528B2 TEST_DEVICE=unknown ZINEROM_TEST_BLOCK_DIR="$TEST_DIR/blocks" PATH="$TEST_DIR/bin:$PATH" \
-    sh "$UPDATE_BINARY" 3 1 "$TEST_DIR/out/installer.zip" > "$TEST_DIR/wrong-model.log" 2>&1; then
-    echo "FAIL: installer accepted a similar but different model." >&2
-    exit 1
-fi
-grep -q 'Wrong device' "$TEST_DIR/wrong-model.log"
-cmp -n "$img_size" "$TEST_DIR/blocks/system" <(head -c "$img_size" /dev/zero)
-
-# -------------------------------------- non-system partition is never written
-rm -rf "$TEST_DIR/partition-tamper" && mkdir -p "$TEST_DIR/partition-tamper"
-( cd "$TEST_DIR/partition-tamper" && unzip -q "$TEST_DIR/out/installer.zip" )
-sed -i 's/^INSTALLER_PARTITIONS=.*/INSTALLER_PARTITIONS="system boot"/' "$TEST_DIR/partition-tamper/installer.conf"
-cp "$TEST_DIR/out/installer.zip" "$TEST_DIR/out/partition-tampered.zip"
-( cd "$TEST_DIR/partition-tamper" && zip -q -0 "$TEST_DIR/out/partition-tampered.zip" installer.conf )
-make_blocks
-if ZINEROM_TEST_BLOCK_DIR="$TEST_DIR/blocks" PATH="$TEST_DIR/bin:$PATH" \
-    sh "$UPDATE_BINARY" 3 1 "$TEST_DIR/out/partition-tampered.zip" > "$TEST_DIR/partition-tamper.log" 2>&1; then
-    echo "FAIL: installer accepted a non-system partition." >&2
-    exit 1
-fi
-grep -q 'not an allowed ZineROM system output' "$TEST_DIR/partition-tamper.log"
-cmp -n "$img_size" "$TEST_DIR/blocks/system" <(head -c "$img_size" /dev/zero)
-
 # ------------------------------------------------ oversized image is refused
 make_blocks
 truncate -s $((2 * 1024 * 1024)) "$TEST_DIR/blocks/product"

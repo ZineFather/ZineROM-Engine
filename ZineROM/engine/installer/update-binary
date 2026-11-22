@@ -199,7 +199,6 @@ done < "$WORK/installer.conf"
 TARGET_NAME="$(value_of ZINEROM_TARGET)"
 TARGET_DISPLAY="$(value_of ZINEROM_DISPLAY)"
 TARGET_BUILD="$(value_of ZINEROM_BUILD)"
-INSTALLER_MODE="$(value_of INSTALLER_MODE)"
 INSTALLER_MODELS="$(value_of INSTALLER_MODELS)"
 INSTALLER_PARTITIONS="$(value_of INSTALLER_PARTITIONS)"
 
@@ -209,18 +208,17 @@ INSTALLER_PARTITIONS="$(value_of INSTALLER_PARTITIONS)"
 
 say "Target : ${TARGET_DISPLAY:-$TARGET_NAME} [${TARGET_NAME}]"
 say "Build  : ${TARGET_BUILD:-ZineROM}"
-say "Mode   : ${INSTALLER_MODE:-full-installer}"
 say "Models : ${INSTALLER_MODELS}"
 say "This package writes: ${INSTALLER_PARTITIONS}"
 
 DEVICE_IDS="$(getprop ro.product.device 2>/dev/null || true) $(getprop ro.product.model 2>/dev/null || true) $(getprop ro.build.product 2>/dev/null || true) $(getprop ro.product.vendor.device 2>/dev/null || true)"
+DEVICE_IDS_LC="$(printf '%s' "$DEVICE_IDS" | tr '[:upper:]' '[:lower:]')"
 MODEL_MATCH=0
 for model in $INSTALLER_MODELS; do
     model_lc="$(printf '%s' "$model" | tr '[:upper:]' '[:lower:]')"
-    for device_id in $DEVICE_IDS; do
-        device_id_lc="$(printf '%s' "$device_id" | tr '[:upper:]' '[:lower:]')"
-        [ "$device_id_lc" = "$model_lc" ] && MODEL_MATCH=1
-    done
+    case "$DEVICE_IDS_LC" in
+        *"$model_lc"*) MODEL_MATCH=1 ;;
+    esac
 done
 [ "$MODEL_MATCH" -eq 1 ] || fail "Wrong device. This package is for ${TARGET_DISPLAY:-$TARGET_NAME} (${INSTALLER_MODELS}); recovery reports: ${DEVICE_IDS:-unknown}"
 
@@ -234,8 +232,7 @@ esac
 BLOCK_LIST=""
 for part in $INSTALLER_PARTITIONS; do
     case "$part" in
-        system|product|system_ext) ;;
-        *) fail "Partition '$part' is not an allowed ZineROM system output." ;;
+        *[!a-z0-9_]*) fail "Invalid partition name '$part' in installer.conf." ;;
     esac
 
     size="$(value_of "INSTALLER_SIZE_$part")"

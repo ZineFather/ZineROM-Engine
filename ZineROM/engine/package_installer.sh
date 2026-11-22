@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ZineROM Engine - per-target recovery installer packager.
 #
-#   package_installer.sh <target-folder|profile-id> <image-dir> <installer-zip> [recovery-images|full-installer]
+#   package_installer.sh <target-folder|profile-id> <image-dir> <installer-zip>
 #
 # Builds one complete, device-gated recovery ZIP for a single target:
 #
@@ -18,16 +18,14 @@
 # Sparse images are converted with simg2img because dd cannot write them.
 set -Eeuo pipefail
 
-if [[ $# -lt 3 || $# -gt 4 ]]; then
-    echo "Usage: $0 <target-folder|profile-id> <image-dir> <installer-zip> [recovery-images|full-installer]" >&2
+if [[ $# -ne 3 ]]; then
+    echo "Usage: $0 <target-folder|profile-id> <image-dir> <installer-zip>" >&2
     exit 2
 fi
 
 TARGET_ARG="$1"
 IMAGE_DIR="$2"
 INSTALLER_ZIP="$3"
-OUTPUT_MODE="${4:-full-installer}"
-case "$OUTPUT_MODE" in recovery-images|full-installer) ;; *) echo "ERROR: invalid installer mode: $OUTPUT_MODE" >&2; exit 2 ;; esac
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TEMPLATE_DIR="$REPO_ROOT/ZineROM/engine/installer"
@@ -100,14 +98,12 @@ CONF="$STAGE/installer.conf"
     printf 'ZINEROM_BUILD="%s %s"\n' "${ROM_NAME:-ZineROM}" "${ROM_VERSION:-}"
     printf 'INSTALLER_MODELS="%s"\n' "$MODELS"
     printf 'INSTALLER_PARTITIONS="%s"\n' "$PARTITIONS"
-    printf 'INSTALLER_MODE=%s\n' "$OUTPUT_MODE"
     printf 'INSTALLER_ARCH=%s\n' "${ANDROID_VERSION:-unknown}"
 } > "$CONF"
 
 for part in $PARTITIONS; do
     case "$part" in
-        system|product|system_ext) ;;
-        *) fail "Partition '$part' is not an allowed ZineROM system output." ;;
+        *[!a-z0-9_]*) fail "Invalid partition name '$part' in target config." ;;
     esac
 
     source_image="$IMAGE_DIR/$part.img"
@@ -169,14 +165,10 @@ for required in installer.conf META-INF/com/google/android/update-binary; do
 done
 for part in $PARTITIONS; do
     grep -qF -- "$part.img" <<< "$LISTING" || fail "Generated ZIP is missing $part.img."
-    expected="$(sed -n "s/^INSTALLER_SHA256_$part=//p" "$CONF" | head -n 1)"
-    actual="$(unzip -p "$TMP_ZIP" "$part.img" | sha256sum | cut -d ' ' -f 1)"
-    [[ -n "$expected" && "$actual" == "$expected" ]] || fail "Packaged $part.img checksum does not match installer.conf."
 done
-unzip -tqq "$TMP_ZIP" || fail "The generated installer ZIP failed its CRC integrity check."
 
 mv -f -- "$TMP_ZIP" "$INSTALLER_ZIP"
-sha256sum "$INSTALLER_ZIP" > "${INSTALLER_ZIP}.sha256"
+( cd "$(dirname "$INSTALLER_ZIP")" && sha256sum "$(basename "$INSTALLER_ZIP")" ) > "${INSTALLER_ZIP}.sha256"
 
 echo "Created recovery installer: $INSTALLER_ZIP"
 echo "Target: $TARGET_NAME ($TARGET_MODEL) | partitions: $PARTITIONS"

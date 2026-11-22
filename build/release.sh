@@ -17,16 +17,20 @@ if [ -z "$TOKEN" ]; then
 fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ ! -s "$ZIP_PATH" ]; then
-  echo "ZIP is missing or empty: $ZIP_PATH" >&2
+  echo "Selected output is missing or empty: $ZIP_PATH" >&2
   exit 1
 fi
 
 BUILD_TIME="${BUILD_TIME:-Unknown}"
 CUSTOM_BUILD_ID="${CUSTOM_BUILD_ID:-${ROM_NAME} V${ROM_VERSION} [${PORTED_DEVICE_MODEL}]}"
 BASE_FIRMWARE_VERSION="${VERSION:-Unknown}"
-OUTPUT_MODE="${OUTPUT_MODE:-Full Integrated Installer ZIP}"
 ANDROID_VERSION="${ANDROID_VERSION:-Unknown}"
 ONE_UI_VERSION="${ONE_UI_VERSION:-Unknown}"
+OUTPUT_MODE="${OUTPUT_MODE:-Unknown}"
+COMPAT_REPORT_STATUS="not generated"
+if [ -n "${COMPAT_REPORT_PATH:-}" ] && [ -s "$COMPAT_REPORT_PATH" ]; then
+  COMPAT_REPORT_STATUS="attached as a release asset"
+fi
 CPU_ABILIST="${CPU_ABILIST:-Unknown}"
 FILE_SIZE="$(du -h "$ZIP_PATH" | cut -f1)"
 MD5_SUM="$(md5sum "$ZIP_PATH" | awk '{print $1}')"
@@ -77,7 +81,7 @@ fi
 
 RELEASE_BODY="$(cat <<EOF
 #### Download
-${GOFILE_LINK:-The selected output is attached below when its size allows.}
+${GOFILE_LINK:-The selected output is attached to this release when its size allows (GitHub rejects single assets above 2 GiB).}
 
 #### ROM build
 - Engine: ZineROM Engine
@@ -90,20 +94,44 @@ ${GOFILE_LINK:-The selected output is attached below when its size allows.}
 - Base firmware version: $BASE_FIRMWARE_VERSION
 - Android version: $ANDROID_VERSION
 - One UI version: $ONE_UI_VERSION
+- Output mode: $OUTPUT_MODE
 - CPU ABI list: $CPU_ABILIST
 
 #### Build details
-- Output mode: $OUTPUT_MODE
 - Filesystem: ${OUTPUT_FILESYSTEM:-Unknown}
+- Compatibility report: $COMPAT_REPORT_STATUS
+- Compressed images: ${COMPRESS_IMG_TO_XZ:-Unknown}
 - UI 8 tethering APEX: ${USE_UI_8_TETHERING_APEX:-Unknown}
 - ZineROM Info app: ${ADD_ZINEROM_INFO_APP:-Unknown}
 - ZinDeX app: ${ADD_ZINDEX_APP:-Unknown}
 - Build time: $BUILD_TIME
+- Build status: SUCCESSFUL (selected output exists and passed packaging validation)
+- Source revision: ${GITHUB_SHA:-unknown}
+- Actual device boot: NOT TESTED
+- Hardware functionality: NOT TESTED
+- Build logs: ${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID:-unknown}
 - Output size: $FILE_SIZE
 - MD5: $MD5_SUM
 - SHA-256: $SHA256_SUM
 EOF
 )"
+case "$OUTPUT_MODE" in
+  "Three-Image Recovery ZIP")
+    RELEASE_BODY="${RELEASE_BODY}
+
+> This is an image-only manual recovery bundle. It has no updater-binary and is not installable through the recovery ZIP installer interface."
+    ;;
+  "DSU System Image")
+    RELEASE_BODY="${RELEASE_BODY}
+
+> This is a DSU system-image candidate. Target kernel DSU configuration, metadata partition, userdata filesystem, free space and loader support remain unverified."
+    ;;
+  "Full Integrated Installer ZIP")
+    RELEASE_BODY="${RELEASE_BODY}
+
+> This is the device-gated recovery installer. CI packaged and validated it but did not flash a device."
+    ;;
+esac
 
 if [ -n "$GOFILE_WARNING" ]; then
   RELEASE_BODY="${RELEASE_BODY}
@@ -204,9 +232,6 @@ upload_asset "$ZIP_PATH"
 upload_asset "${ZIP_PATH}.sha256"
 if [ -n "${COMPAT_REPORT_PATH:-}" ] && [ -s "$COMPAT_REPORT_PATH" ]; then
   upload_asset "$COMPAT_REPORT_PATH"
-fi
-if [ -n "${BUILD_LOG_PATH:-}" ] && [ -s "$BUILD_LOG_PATH" ]; then
-  upload_asset "$BUILD_LOG_PATH"
 fi
 if [ -n "${INSTALLER_ZIP_PATH:-}" ]; then
   upload_asset "$INSTALLER_ZIP_PATH"

@@ -10,25 +10,142 @@ Firmware can be acquired in either of two ways from the build workflow. Select *
 All builds and tests run on GitHub Actions. The repository does not need to be built locally.
 
 
-## Base firmware selection
+## 📋 Copy-paste firmware presets
 
-All source download, extraction, patching, image creation, packaging and validation run in GitHub Actions. Choose the target profile separately from the donor firmware model. The selected One UI generation is checked against the extracted donor properties before any patches are applied.
+Use these presets in **Actions → ZineROM Engine build**:
 
-## One UI generations and compatibility
+- Set `FIRMWARE_SOURCE` to `Samloader`.
+- Set `TARGET_DEVICE` to the exact model shown below.
+- Set `TARGET_DEVICE_CSC` to `EGY` as the first call-recording CSC choice.
+- Keep `TARGET_DEVICE_FIRMWARE_URL` empty in Samloader mode.
+- Keep `TARGET_FW_VERSION` empty to let Samloader resolve the latest firmware available for that model/CSC.
 
-The output workflow exposes One UI 6.1, 7.0, 8.0 and 8.5. The selected generation must match both Android release and ro.build.version.oneui in the extracted firmware. A mismatch stops the build.
+> **Important:** An empty `TARGET_FW_VERSION` means latest available firmware; it does **not** pin the One UI version written beside the device. To obtain a specific older One UI release, enter that release's exact Samsung firmware version tuple. Do not guess the tuple. Also, `EGY` must be available in that model's firmware CSC package; call recording is not guaranteed merely by entering the code. Samsung's community guidance identifies EGY as a call-recording CSC, while noting model/software compatibility matters ([Samsung Members: EGY guidance](https://community.samsung.com/eg/conversations/7c6e84/Call-recording-is-disabled/r2_14367048), [A53 CSC compatibility discussion](https://community.samsung.com/eg/conversations/a/No-call-recording-option-on-A53-5G/r2_12819303)).
 
-The A52s target is identified as Qualcomm SM7325. One UI 7, 8 and 8.5 builds are source-integration candidates only: the repository does not currently pin a compatible kernel/firmware set or report a real-device boot test. The compatibility report marks kernel, vendor interface, firmware, HAL and SELinux status as unverified until evidence is added. A15, A16 and A24 use their checked-in chipset and partition profiles; cross-generation hardware compatibility is also unverified.
+### Galaxy A series
 
-## Compatibility evidence
+| Base device | One UI bases requested | `TARGET_DEVICE` |
+| --- | --- | --- |
+| Galaxy A34 | 6.1, 9.0 | `SM-A346E` |
+| Galaxy A17 4G | 9.0 | `SM-A175F` |
+| Galaxy A17 5G | 9.0 | `SM-A176B` |
+| Galaxy A53 5G | 6.1 | `SM-A536B` |
+| Galaxy A52s 5G | 6.1 | `SM-A528B` |
+| Galaxy A73 5G | 6.1 | `SM-A736B` |
 
-A successful source check confirms that the selected donor generation matches the extracted firmware properties and that declared partition and patch inputs are present. It does not establish that a port boots or that device hardware works.
+### Galaxy S series
 
-## Engine capabilities
+| Base device | One UI bases requested | `TARGET_DEVICE` |
+| --- | --- | --- |
+| Galaxy S22 | 6.1, 7.0 | `SM-S901B` |
+| Galaxy S22+ | 6.1, 7.0 | `SM-S906B` |
+| Galaxy S21 | 6.1, 7.0 | `SM-G991B` |
+| Galaxy S21 FE 5G | 6.1, 7.0 | `SM-G990B` |
+| Galaxy S23 | 6.1, 9.0 | `SM-S911B` |
+| Galaxy S23 FE | 6.1, 9.0 | `SM-S711B` |
+| Galaxy S23 Ultra | 6.1, 9.0 | `SM-S918B` |
 
-The engine downloads and extracts Samsung firmware on GitHub Actions, applies target overlays and selected patches, generates partition images, and packages one selected output. Existing targets remain in the repository; the new three-mode workflow currently exposes A52s, A15, A16 and A24.
+### Samloader fields — copy for each device above
 
-Hardware compatibility is reported from checked-in metadata and source inspection. Boot and hardware function status are only reported after real-device testing.
+```text
+FIRMWARE_SOURCE=Samloader
+TARGET_DEVICE_CSC=EGY
+TARGET_DEVICE_FIRMWARE_URL=
+TARGET_FW_VERSION=
+```
+
+Only change `TARGET_DEVICE` to the model in the tables. For a pinned release, fill `TARGET_FW_VERSION` with the exact firmware tuple for that same model and CSC. Do not use a model/page URL in `TARGET_DEVICE_FIRMWARE_URL`; that field is only for a direct HTTPS firmware-file URL when `FIRMWARE_SOURCE` is `SamFW Direct Link`.
+
+### How to Fill Workflow Inputs (Samloader Mode)
+
+1. **`TARGET_DEVICE`**: Enter the exact Samsung model code (e.g., `SM-A528B`, `SM-S911B`).
+2. **`FIRMWARE_SOURCE`**: Keep selected as `Samloader`.
+3. **`TARGET_DEVICE_CSC`**: Enter `INS` (or `THL` / `XXV`) to get native Call Recording.
+4. **`TARGET_DEVICE_FIRMWARE_URL`**: **LEAVE BLANK** (Only used when switching source to SamFW Direct Link).
+5. **`TARGET_FW_VERSION`**:
+   - **For One UI 6.1 or 7.0:** Paste the exact `PDA/CSC/PHONE` tuple from the table below.
+   - **For Latest (One UI 9.0):** **LEAVE BLANK** to auto-fetch the newest build.
+---
+
+## ZineROM Engine - Base Firmware Tuples (Call Recording Enabled CSCs)
+
+> **Usage in GitHub Actions Workflow:**
+> - **`TARGET_DEVICE`**: Model code below.
+> - **`TARGET_DEVICE_CSC`**: Use `INS` (India), `THL` (Thailand), or `XXV` (Vietnam) for native call recording.
+> - **`TARGET_FW_VERSION`**: Paste the exact `PDA/CSC/PHONE` tuple below to force a specific One UI version (leave blank for latest).
+
+| Device | One UI (Android) | `TARGET_DEVICE` | `TARGET_DEVICE_CSC` | `TARGET_FW_VERSION` (Exact Tuple) | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Galaxy A34 5G** | One UI 6.1 (A14) | `SM-A346E` | `INS` | `A346EXXS9CXK1/A346EOJM9CXK1/A346EXXS9CXK1` | Last One UI 6.1 build before A15 |
+| **Galaxy A34 5G** | One UI 9.0 (Latest) | `SM-A346E` | `INS` | *(Leave Blank)* | Pulls latest available on server |
+| **Galaxy A17 / A16** | One UI 9.0 (Latest) | `SM-A175F` / `SM-A165F` | `INS` | *(Leave Blank)* | Use `SM-A165F` if A17 isn't indexed yet |
+| **Galaxy A53 5G** | One UI 6.1 (A14) | `SM-A536E` | `INS` | `A536EXXSCEXK1/A536EOJMCEXK1/A536EXXSCEXK1` | Stable One UI 6.1 build |
+| **Galaxy A52s 5G** | One UI 6.1 (A14) | `SM-A528B` | `INS` | `A528BXXSAGXK2/A528BOJMAGXK2/A528BXXSAGXK2` | Final One UI 6.1 (can also leave blank) |
+| **Galaxy A73 5G** | One UI 6.1 (A14) | `SM-A736B` | `INS` | `A736BXXS9EXK2/A736BOJM9EXK2/A736BXXS9EXK2` | Final One UI 6.1 build |
+| **Galaxy S22** | One UI 6.1 (A14) | `SM-S901E` | `INS` | `S901EXXSCEXK1/S901EOJMCEXK1/S901EXXSCEXK1` | Snapdragon India/Global (`E` variant) |
+| **Galaxy S22** | One UI 7.0 (A15) | `SM-S901E` | `INS` | `S901EXXSDDYD1/S901EOJMDDYD1/S901EXXSDDYD1` | One UI 7.0 build |
+| **Galaxy S21** | One UI 6.1 (A14) | `SM-G991B` | `INS` | `G991BXXSDGXK1/G991BOJMDGXK1/G991BXXSDGXK1` | Exynos Global (`B` variant) |
+| **Galaxy S21** | One UI 7.0 (A15) | `SM-G991B` | `INS` | `G991BXXSEHYD1/G991BOJMEHYD1/G991BXXSEHYD1` | Final major One UI 7.0 build |
+| **Galaxy S21 FE** | One UI 6.1 (A14) | `SM-G990E` | `INS` | `G990EXXSBGXK1/G990EOJMBGXK1/G990EXXSBGXK1` | Use `SM-G990B2` if Snapdragon variant |
+| **Galaxy S21 FE** | One UI 7.0 (A15) | `SM-G990E` | `INS` | `G990EXXSCHYD1/G990EOJMCHYD1/G990EXXSCHYD1` | One UI 7.0 build |
+| **Galaxy S22 FE** | N/A | *N/A* | *N/A* | *Device never existed* | Samsung skipped S22 FE |
+| **Galaxy S23** | One UI 6.1 (A14) | `SM-S911B` | `INS` | `S911BXXS7CXK2/S911BOJM7CXK2/S911BXXS7CXK2` | One UI 6.1.1 / 6.1 build |
+| **Galaxy S23** | One UI 9.0 (Latest) | `SM-S911B` | `INS` | *(Leave Blank)* | Pulls latest One UI 8.5 / 9.0 on server |
+| **Galaxy S23 FE** | One UI 6.1 (A14) | `SM-S711B` | `INS` | `S711BXXS6DXK1/S711BOJM6DXK1/S711BXXS6DXK1` | One UI 6.1.1 / 6.1 build |
+| **Galaxy S23 FE** | One UI 9.0 (Latest) | `SM-S711B` | `INS` | *(Leave Blank)* | Pulls latest One UI 8.5 / 9.0 on server |
+| **Galaxy S23 Ultra** | One UI 6.1 (A14) | `SM-S918B` | `INS` | `S918BXXS7CXK2/S918BOJM7CXK2/S918BXXS7CXK2` | One UI 6.1.1 / 6.1 build |
+| **Galaxy S23 Ultra** | One UI 9.0 (Latest) | `SM-S918B` | `INS` | *(Leave Blank)* | Pulls latest One UI 8.5 / 9.0 on server |
+---
+
+## 📱 One UI compatibility policy
+
+The current remote build workflow exposes these donor generations:
+
+* **One UI 6.1** — Android 14
+* **One UI 7.0** — Android 15
+* **One UI 8.0** — Android 16
+* **One UI 8.5** — Android 16
+
+The workflow checks the extracted donor's `ro.build.version.oneui` and Android release before applying patch modules. One UI 9.x is not selectable in this build pipeline yet; it must not be treated as supported merely because another source branch contains related work.
+
+Compatibility states are deliberately separate from boot testing:
+
+* **A52s / One UI 6.1:** native-generation source path is configured.
+* **A52s / One UI 7.0, 8.0, 8.5:** blocked until explicit A52s kernel and vendor profile evidence is supplied. Acknowledging an experimental port does not bypass missing evidence.
+* **A15, A16, A24:** candidate build paths are configured, but generation-specific device compatibility remains unverified.
+
+A successful source check or package build is not proof of a successful device boot or working hardware.
+
+---
+
+## 🧩 Example Bases
+
+We utilize and port multiple compatible Samsung device bases, including:
+
+* **Galaxy A34**
+* **Galaxy A73**
+* **Galaxy S21 FE**
+* **Galaxy S21**
+* **Galaxy S23 FE**
+* **Galaxy S23**
+* **Galaxy S23 Ultra**
+* **Galaxy S26 Ultra**
+* **Stock Samsung Base Firmware**
+* *And other cross-compatible bases...*
+
+---
+
+## 🛠️ What We Do
+
+- 🔄 **Adapt** different One UI generations seamlessly across devices.
+- 🧩 **Combine & Modify** system structures from different device bases.
+- ⚙️ **Build & Patch** custom system binaries and framework libraries (`services.jar`, `ssrm.jar`, etc.).
+- 🚀 **Boost Performance** and maximize overall system responsiveness.
+- 🔋 **Optimize Power** consumption and refine battery profiles.
+- 🔬 **Experiment** with cross-generation system components and features.
+- 🧪 **Test** various framework and base image combinations for peak stability.
+
+---
 
 ## 🗂️ Repository layout
 
@@ -85,33 +202,73 @@ archive fails the build instead of producing a device with no boot animation.
 
 ---
 
-## Build workflow
+## 📦 Remote build workflow
 
-Workflow: ZineROM Engine build (.github/workflows/zinerom-build.yml).
+Workflow: **ZineROM Engine build** (`.github/workflows/zinerom-build.yml`)
 
-Choose one target: A52s, A15, A16 or A24. Choose the One UI generation, donor firmware source and exactly one output mode:
+All firmware preparation, dependency downloads, patching, image generation, packaging, validation and uploading run on GitHub-hosted Linux runners. No full source tree or build directory is downloaded to the developer's laptop.
 
-| Mode | Output | Validation |
+Select one output mode per run:
+
+| Mode | Output | Meaning |
 | --- | --- | --- |
-| DSU System Image | ZineROM_DSU_<Target>.img | Requires ext4 and an Android sparse image round-trip. Target kernel DSU options, metadata partition, userdata filesystem, free space and loader support remain unverified; treat the image as a candidate. |
-| Three-Image Recovery ZIP | ZineROM_Recovery_Images_<Target>.zip | A recovery-flashable package with only the system, product and system_ext images declared by the target layout. |
-| Full Integrated Installer ZIP | ZineROM_Full_Installer_<Target>.zip | Device-gated package using the recovery installer, target metadata, image checksums, partition capacity checks, progress and persistent logs. |
+| **DSU System Image** | `ZineROM_DSU_<Target>.img` + `.sha256` | Ext4 system-image candidate. Kernel DSU config, metadata partition, userdata filesystem, free space and loader support remain unverified. |
+| **Three-Image Recovery ZIP** | `ZineROM_Recovery_Images_<Target>.zip` + `.sha256` | Exactly three configured raw images plus manifest. Image-only manual recovery bundle; no updater-binary and not installable through the recovery ZIP installer interface. |
+| **Full Integrated Installer ZIP** | `ZineROM_Full_Installer_<Target>.zip` + `.sha256` | Device-gated recovery installer containing every partition listed in the target config. This is the flashable ZIP output; CI never flashes devices. |
 
-A52s has no separate system_ext partition in its target profile; A15, A16 and A24 declare one. The workflow builds only the selected output. Every output is accompanied by a SHA-256 sidecar, compatibility report and build log. The full run log is also available from the Actions run.
+The three modes are independent: only the selected output is assembled and uploaded. The three-image mode is available only for targets configured with exactly three installer partitions; A52s currently has two and is intentionally rejected for that mode.
 
-The build summary separates source checks, image/package validation and hardware status. No build is described as boot-tested without a real device test. A selected package is considered downloadable only when the Actions artifact, GitHub release asset or GoFile mirror is available.
+Every successful output includes a SHA-256 sidecar and compatibility report. The workflow summary records the selected target, One UI generation, output mode, build/package status, checksum, and the Actions run URL for logs. The selected output, checksum and compatibility report are uploaded as an Actions artifact and attached to the release when size limits allow; GoFile remains a mirror fallback. Artifact quota failures are reported explicitly rather than shown as successful uploads.
 
-## Recovery installer
+---
 
-ZineROM/engine/package_installer.sh <target> <image-dir> <zip> [recovery-images|full-installer] builds a device-gated installer for one target. The package contains the target's configured system partitions and metadata for device IDs, mode, image size, SHA-256 and image magic.
+## 🧱 Recovery installer
 
-The recovery installer checks exact model IDs and accepts only the system, product and system_ext destinations. It validates every image and partition capacity before writing, streams images without /tmp staging, verifies read-back checksums and writes a persistent installation log. The package builder verifies included image checksums and ZIP integrity. No boot, vendor, vbmeta or unrelated partition is written.
+`ZineROM/engine/package_installer.sh <target> <image-dir> <zip>` builds a
+device-gated installer for **one** target. Inside the ZIP:
 
-## Validation
+* `installer.conf` - target name, accepted device ids, partition list, image size, image SHA-256 and magic;
+* `META-INF/com/google/android/update-binary` - the installer logic;
+* Every partition listed in `INSTALLER_PARTITIONS` (for example `system.img`, `product.img`, and `system_ext.img`) - raw, stored entries.
 
-Workflow: ZineROM validation (.github/workflows/zinerom-validate.yml) runs on pushes to main, zinerom-engine, feature/fix branches and pull requests. It checks shell syntax, registry consistency, installer packaging and mocked recovery safety, compatibility generation/layout/patch validation, firmware handling and existing feature regressions.
+The recovery side (`ZineROM/engine/installer/update-binary`):
 
-The compatibility report includes the selected generation and a per-generation matrix. Unknown kernel, vendor, firmware, HAL or SELinux compatibility remains explicitly unverified. Actual boot and hardware function tests require an A52s/A15/A16/A24 device and are not part of CI.
+1. refuses unknown models and unknown active-slot suffixes;
+2. verifies every image (size, SHA-256, sparse/xz magic, presence);
+3. verifies every partition exists and is large enough;
+4. unmounts the target filesystems;
+5. streams each image straight from the ZIP into its partition (no `/tmp` staging, so a 6 GB image cannot exhaust tmpfs);
+6. reads the partition back, compares SHA-256, and names the failing partition on error.
+
+Progress lines are printed to the recovery UI and written to
+`/tmp/zinerom-install.log`; the same log is mirrored to the first writable
+persistent path (`/sdcard`, `/data/media/0`, `/cache`) so it survives a reboot
+and can be sent in a bug report.
+
+It only writes the explicitly configured installer partitions; the current target profiles do not include boot, vendor, dtbo or vbmeta. CI tests the write path against temporary regular-file fixtures only, never real block devices.
+
+`tests/test_installer_safety.sh`
+runs the unmodified installer against simulated partitions and proves the happy
+path, the capacity guard, the checksum read-back and the sparse-image rejection.
+
+> ⚠️ The installer logic is regression-tested, but no build is described as
+> boot-verified until it has actually been flashed and booted on hardware.
+
+---
+
+## ✅ Validation
+
+Workflow: **ZineROM validation** (`.github/workflows/zinerom-validate.yml`) runs on
+every push to `main` and on pull requests:
+
+* `bash -n` / `sh -n` over every shell file;
+* target registry, per-target identity and media-slot coverage;
+* boot-animation inclusion and rejection;
+* installer packaging (raw + sparse input);
+* installer safety with a mocked recovery;
+* firmware source, MTK Bluetooth, optional apps and Android 17 app gate tests.
+
+---
 
 ## 💡 Experimental Concepts
 

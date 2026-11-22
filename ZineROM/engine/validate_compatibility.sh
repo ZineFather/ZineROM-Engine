@@ -8,11 +8,21 @@ TARGET_DIR="$1"; FIRMWARE_DIR="$2"; REQUESTED_UI="$3"; OUTPUT_MODE="$4"; FILESYS
 config() { sed -n "s/^$1=//p" "$TARGET_DIR/config" | head -n 1 | tr -d '\r'; }
 TARGET_NAME="$(config TARGET_NAME)"; [[ -n "$TARGET_NAME" ]] || TARGET_NAME="$(basename "$TARGET_DIR")"
 TARGET_MODEL="$(config TARGET_MODEL)"; [[ -n "$TARGET_MODEL" ]] || TARGET_MODEL="$(config PORTED_DEVICE_MODEL)"
-CHIPSET="$(config STOCK_DEVICE_CHIPSET)"; TARGET_SOC="$(config TARGET_SOC)"; VNDK="$(config STOCK_VNDK_VERSION)"
+CHIPSET="$(config STOCK_DEVICE_CHIPSET)"; VNDK="$(config STOCK_VNDK_VERSION)"
 SEPARATE_SYSTEM_EXT="$(config STOCK_HAS_SEPARATE_SYSTEM_EXT)"
 PARTITIONS="$(config INSTALLER_PARTITIONS)"; [[ -n "$PARTITIONS" ]] || PARTITIONS="system product"
+read -r -a PARTITION_LIST <<< "$PARTITIONS"
+declare -A PARTITION_SEEN=()
+for partition in "${PARTITION_LIST[@]}"; do
+ [[ "$partition" =~ ^[a-z0-9_]+$ ]] || { echo "ERROR: invalid installer partition '$partition'." >&2; exit 1; }
+ [[ -z "${PARTITION_SEEN[$partition]:-}" ]] || { echo "ERROR: duplicate installer partition '$partition'." >&2; exit 1; }
+ PARTITION_SEEN[$partition]=1
+done
+if [[ "$OUTPUT_MODE" == recovery-images && ${#PARTITION_LIST[@]} -ne 3 ]]; then
+ echo "ERROR: Three-Image Recovery ZIP requires exactly three configured partitions; target '$TARGET_NAME' has ${#PARTITION_LIST[@]}." >&2
+ exit 1
+fi
 [[ -n "$TARGET_MODEL" ]] || { echo "ERROR: target has no exact model identity." >&2; exit 1; }
-[[ -n "$TARGET_SOC" ]] || { echo "ERROR: target has no declared hardware platform." >&2; exit 1; }
 case "$TARGET_NAME" in A52s|A15|A16|A24) ;; *) echo "ERROR: unsupported output target '$TARGET_NAME'." >&2; exit 1 ;; esac
 case "$REQUESTED_UI" in 6.1|7.0|8.0|8.5) ;; *) echo "ERROR: unsupported One UI generation '$REQUESTED_UI'." >&2; exit 1 ;; esac
 case "$OUTPUT_MODE" in dsu|recovery-images|full-installer) ;; *) echo "ERROR: unsupported output mode '$OUTPUT_MODE'." >&2; exit 1 ;; esac
@@ -21,7 +31,7 @@ if [[ "$OUTPUT_MODE" == dsu && "$FILESYSTEM" != ext4 ]]; then
  echo "ERROR: DSU output currently requires ext4; got '$FILESYSTEM'." >&2; exit 1
 fi
 case "$REQUESTED_UI" in
- 6.1) EXPECTED_UI=61000; EXPECTED_ANDROID=14 ;;
+ 6.1) EXPECTED_UI=60100; EXPECTED_ANDROID=14 ;;
  7.0) EXPECTED_UI=70000; EXPECTED_ANDROID=15 ;;
  8.0) EXPECTED_UI=80000; EXPECTED_ANDROID=16 ;;
  8.5) EXPECTED_UI=80500; EXPECTED_ANDROID=16 ;;
@@ -40,7 +50,7 @@ ACTUAL_ANDROID="$(prop ro.system.build.version.release)"
 [[ -n "$ACTUAL_ANDROID" ]] || ACTUAL_ANDROID="$(prop ro.build.version.release)"
 [[ "$ACTUAL_UI" == "$EXPECTED_UI" ]] || { echo "ERROR: requested One UI $REQUESTED_UI requires ro.build.version.oneui=$EXPECTED_UI; extracted firmware reports '$ACTUAL_UI'." >&2; exit 1; }
 [[ "$ACTUAL_ANDROID" == "$EXPECTED_ANDROID" ]] || { echo "ERROR: requested One UI $REQUESTED_UI expects Android $EXPECTED_ANDROID; extracted firmware reports '$ACTUAL_ANDROID'." >&2; exit 1; }
-if [[ "$TARGET_NAME" == A52s && ( "$CHIPSET" != Qualcomm || "$TARGET_SOC" != SM7325 ) ]]; then
+if [[ "$TARGET_NAME" == A52s && "$CHIPSET" != Qualcomm ]]; then
  echo "ERROR: A52s target must identify the Snapdragon platform as Qualcomm; got '$CHIPSET'." >&2; exit 1
 fi
 case "$SEPARATE_SYSTEM_EXT:$PARTITIONS" in
@@ -50,9 +60,33 @@ case "$SEPARATE_SYSTEM_EXT:$PARTITIONS" in
  FALSE:*|:*) ;;
 esac
 
-REPO_ROOT="$(cd "$TARGET_DIR/../.." && pwd)"
+REPO_ROOT="${ZINEROM_REPO_ROOT:-$(cd "$TARGET_DIR/../.." && pwd)}"
 PATCH_CATALOG="${ZINEROM_PATCH_CATALOG:-$REPO_ROOT/ZineROM/configs/patches.conf}"
 [[ -s "$PATCH_CATALOG" ]] || { echo "ERROR: patch compatibility catalog is missing." >&2; exit 1; }
+declare -A CATALOG_IDS=()
+declare -A CATALOG_ORDERS=()
+while IFS= read -r catalog_line; do
+ catalog_line="$(printf '%s' "$catalog_line" | tr -d '\r')"
+ case "$catalog_line" in ''|'#'*) continue ;; esac
+ [[ "$(awk -F'|' '{print NF}' <<< "$catalog_line")" -eq 7 ]] || { echo "ERROR: malformed patch catalog row: $catalog_line" >&2; exit 1; }
+ IFS='|' read -r catalog_id catalog_devices catalog_generations catalog_deps catalog_conflicts catalog_paths catalog_order <<< "$catalog_line"
+ [[ "$catalog_id" =~ ^[A-Z0-9_]+$ ]] || { echo "ERROR: invalid patch id '$catalog_id'." >&2; exit 1; }
+ [[ -z "${CATALOG_IDS[$catalog_id]:-}" ]] || { echo "ERROR: duplicate patch id '$catalog_id'." >&2; exit 1; }
+ [[ "$catalog_order" =~ ^[0-9]+$ ]] || { echo "ERROR: invalid order for patch '$catalog_id'." >&2; exit 1; }
+ [[ -z "${CATALOG_ORDERS[$catalog_order]:-}" ]] || { echo "ERROR: duplicate patch order '$catalog_order'." >&2; exit 1; }
+ CATALOG_IDS[$catalog_id]=1
+ CATALOG_ORDERS[$catalog_order]="$catalog_id"
+done < "$PATCH_CATALOG"
+while IFS= read -r catalog_line; do
+ catalog_line="$(printf '%s' "$catalog_line" | tr -d '\r')"
+ case "$catalog_line" in ''|'#'*) continue ;; esac
+ IFS='|' read -r catalog_id catalog_devices catalog_generations catalog_deps catalog_conflicts catalog_paths catalog_order <<< "$catalog_line"
+ for ref in ${catalog_deps//,/ } ${catalog_conflicts//,/ }; do
+  [[ -z "$ref" ]] && continue
+  [[ -n "${CATALOG_IDS[$ref]:-}" ]] || { echo "ERROR: patch '$catalog_id' references unknown patch '$ref'." >&2; exit 1; }
+  [[ "$ref" != "$catalog_id" ]] || { echo "ERROR: patch '$catalog_id' cannot depend on or conflict with itself." >&2; exit 1; }
+ done
+done < "$PATCH_CATALOG"
 list_has() { case ",$1," in *",$2,"*) return 0 ;; *) return 1 ;; esac; }
 patch_enabled() {
  case "$1" in
@@ -113,7 +147,7 @@ mkdir -p "$(dirname "$REPORT")"
 {
  printf '# ZineROM compatibility preflight\n\n'
  printf -- '- Result: source generation and target layout checks passed\n'
- printf -- '- Target: %s (%s), chipset %s, SoC %s\n' "$TARGET_NAME" "$TARGET_MODEL" "$CHIPSET" "$TARGET_SOC"
+ printf -- '- Target: %s (%s), chipset %s\n' "$TARGET_NAME" "$TARGET_MODEL" "$CHIPSET"
  printf -- '- Requested / detected One UI: %s / %s (ro.build.version.oneui=%s)\n' "$REQUESTED_UI" "$ACTUAL_UI" "$ACTUAL_UI"
  printf -- '- Android: %s; source firmware: %s\n' "$ACTUAL_ANDROID" "$SOURCE_FIRMWARE"
  printf -- '- Output mode: %s; filesystem: %s\n\n' "$OUTPUT_MODE" "$FILESYSTEM"
@@ -130,7 +164,7 @@ mkdir -p "$(dirname "$REPORT")"
  printf '| HAL | UNVERIFIED | VINTF manifest: %s. Presence is not proof of cross-version compatibility. |\n' "$VENDOR_MANIFEST"
  printf '| SELinux | UNVERIFIED | %s |\n' "$SELINUX"
  printf '| Partitions | CONFIGURED | Separate system_ext %s; installer writes %s. Device-side capacities are checked by recovery at install time. |\n' "$SEPARATE_SYSTEM_EXT" "$PARTITIONS"
- printf '| Patch compatibility | DECLARED | Selected patches: %s; generation/device, dependencies, conflicts, order, and source paths checked. Byte-level or hardware behavior remains unverified. |\\n' "$PATCH_STATUS"
+ printf '| Patch compatibility | DECLARED | Selected patches: %s; generation/device, dependencies, conflicts, order, and source paths checked. Byte-level or hardware behavior remains unverified. |\n' "$PATCH_STATUS"
  printf '| Hardware boot / functions | NOT TESTED | No real-device test is represented by this report. |\n\n'
  printf 'This report does not claim a successful build, installer validation, device boot, or hardware functionality.\n'
 } > "$REPORT"
