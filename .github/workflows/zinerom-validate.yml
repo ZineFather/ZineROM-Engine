@@ -81,6 +81,9 @@ jobs:
       - name: Firmware source handling
         run: bash tests/test_firmware_source.sh
 
+      - name: Firmware base catalog and cache integration
+        run: bash tests/test_firmware_base_catalog.sh
+
       - name: MTK Bluetooth patches
         run: bash tests/test_mtk_bluetooth.sh
 
