@@ -2,7 +2,7 @@ name: ZineROM Engine tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, zinerom-engine]
     paths:
       - "ZineROM/engine/**"
       - "ZineROM/configs/**"
@@ -53,7 +53,8 @@ jobs:
             test_android17_app_gate.sh \
             test_build_profile_guard.sh \
             test_compatibility_preflight.sh \
-            test_image_bundle.sh; do
+            test_image_bundle.sh \
+            test_a52s_dual_firmware_preflight.sh; do
             echo "::group::$test"
             bash "tests/$test"
             echo "::endgroup::"
