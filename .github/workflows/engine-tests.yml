@@ -53,6 +53,7 @@ jobs:
             test_android17_app_gate.sh \
             test_android17_flag_secure.sh \
             test_security_patch_policy.sh \
+            test_shared_user_bypass.sh \
             test_build_profile_guard.sh \
             test_compatibility_preflight.sh \
             test_image_bundle.sh \
