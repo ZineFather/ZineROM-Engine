@@ -16,10 +16,10 @@ TARGET_MODEL="$(sed -n 's/^TARGET_MODEL=//p' "$CONFIG" | head -n1 | tr -d '\r')"
 [[ "$TARGET_MODEL" == "SM-A528B" ]] || { echo "ERROR: expected A52s target model SM-A528B; got '$TARGET_MODEL'." >&2; exit 1; }
 
 case "$REQUESTED_UI" in
-  6.1) EXPECTED_UI=60100; EXPECTED_ANDROID=14 ;;
-  7.0) EXPECTED_UI=70000; EXPECTED_ANDROID=15 ;;
-  8.0) EXPECTED_UI=80000; EXPECTED_ANDROID=16 ;;
-  8.5) EXPECTED_UI=80500; EXPECTED_ANDROID=16 ;;
+  6.1) EXPECTED_UI=60100; EXPECTED_ANDROID=14; EXPECTED_SDK=34 ;;
+  7.0) EXPECTED_UI=70000; EXPECTED_ANDROID=15; EXPECTED_SDK=35 ;;
+  8.0) EXPECTED_UI=80000; EXPECTED_ANDROID=16; EXPECTED_SDK=36 ;;
+  8.5) EXPECTED_UI=80500; EXPECTED_ANDROID=16; EXPECTED_SDK=36 ;;
   *) echo "ERROR: unsupported donor generation '$REQUESTED_UI'." >&2; exit 1 ;;
 esac
 
@@ -43,6 +43,7 @@ file_size() { [[ -s "$1" ]] && stat -c '%s' "$1" || printf 'missing'; }
 DONOR_UI="$(prop "$DONOR_FW" ro.build.version.oneui)"
 DONOR_ANDROID="$(prop "$DONOR_FW" ro.system.build.version.release)"
 [[ -n "$DONOR_ANDROID" ]] || DONOR_ANDROID="$(prop "$DONOR_FW" ro.build.version.release)"
+DONOR_SDK="$(prop "$DONOR_FW" ro.build.version.sdk)"
 [[ "$DONOR_UI" == "$EXPECTED_UI" ]] || {
   echo "ERROR: selected One UI $REQUESTED_UI expects ro.build.version.oneui=$EXPECTED_UI; donor reports '${DONOR_UI:-missing}'." >&2
   exit 1
@@ -51,18 +52,25 @@ DONOR_ANDROID="$(prop "$DONOR_FW" ro.system.build.version.release)"
   echo "ERROR: selected One UI $REQUESTED_UI expects Android $EXPECTED_ANDROID; donor reports '${DONOR_ANDROID:-missing}'." >&2
   exit 1
 }
+[[ "$DONOR_SDK" == "$EXPECTED_SDK" ]] || {
+  echo "ERROR: selected One UI $REQUESTED_UI expects SDK $EXPECTED_SDK; donor reports '${DONOR_SDK:-missing}'." >&2
+  exit 1
+}
 
 VENDOR_DIR="$TARGET_FW/vendor"
-VENDOR_MANIFEST="$(first_existing "$VENDOR_DIR/etc/vintf/manifest.xml" "$VENDOR_DIR/manifest.xml" || true)"
+ODM_DIR="$TARGET_FW/odm"
+VENDOR_MANIFEST="$(first_existing "$VENDOR_DIR/etc/vintf/manifest.xml" "$VENDOR_DIR/manifest.xml" "$ODM_DIR/etc/vintf/manifest.xml" "$ODM_DIR/manifest.xml" || true)"
 [[ -n "$VENDOR_MANIFEST" ]] || { echo "ERROR: A52s target firmware has no extracted vendor VINTF manifest." >&2; exit 1; }
 SYSTEM_MATRIX="$(first_existing "$DONOR_FW/system/system/etc/vintf/compatibility_matrix.xml" "$DONOR_FW/system/etc/vintf/compatibility_matrix.xml" || true)"
 BOOT_IMAGE="$TARGET_FW/boot.img"
 DONOR_VNDK="$(prop "$DONOR_FW" ro.vndk.version)"
 TARGET_VNDK="$(prop "$TARGET_FW" ro.vndk.version)"
+TARGET_SDK="$(prop "$TARGET_FW" ro.vendor.build.version.sdk)"
+[[ -n "$TARGET_SDK" ]] || TARGET_SDK="$(prop "$TARGET_FW" ro.build.version.sdk)"
 TARGET_ANDROID="$(prop "$TARGET_FW" ro.vendor.build.version.release)"
 [[ -n "$TARGET_ANDROID" ]] || TARGET_ANDROID="$(prop "$TARGET_FW" ro.build.version.release)"
 TARGET_ONEUI="$(prop "$TARGET_FW" ro.build.version.oneui)"
-VENDOR_SEPOLICY="$(first_existing "$VENDOR_DIR/etc/selinux/vendor_sepolicy.cil" "$VENDOR_DIR/etc/selinux/plat_sepolicy.cil" || true)"
+VENDOR_SEPOLICY="$(first_existing "$VENDOR_DIR/etc/selinux/vendor_sepolicy.cil" "$VENDOR_DIR/etc/selinux/plat_sepolicy.cil" "$ODM_DIR/etc/selinux/odm_sepolicy.cil" || true)"
 PLATFORM_SEPOLICY="$(first_existing "$DONOR_FW/system/system/etc/selinux/plat_sepolicy.cil" "$DONOR_FW/system/etc/selinux/plat_sepolicy.cil" || true)"
 
 HAL_SUMMARY="$(python3 - "$VENDOR_MANIFEST" <<'PY'
