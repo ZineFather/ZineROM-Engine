@@ -94,7 +94,8 @@ patch_enabled() {
   PATCH_SECURE_FOLDER) [[ "$(printenv PATCH_SECURE_FOLDER 2>/dev/null || true)" == true || "$(printenv PATCH_SECURE_FOLDER 2>/dev/null || true)" == True ]] ;;
   PATCH_BLUETOOTH_LIBRARY) [[ "$(printenv PATCH_BLUETOOTH_LIBRARY 2>/dev/null || true)" == true || "$(printenv PATCH_BLUETOOTH_LIBRARY 2>/dev/null || true)" == True ]] ;;
   APPLY_CUSTOM_FEATURES) [[ "$(printenv ADD_CUSTOM_FEATURES 2>/dev/null || true)" == true || "$(printenv ADD_CUSTOM_FEATURES 2>/dev/null || true)" == True ]] ;;
-  PATCH_SELINUX|DISABLE_SECURITY) return 0 ;;
+  PATCH_SELINUX) [[ "$(printenv PATCH_SELINUX_COMPAT 2>/dev/null || true)" == true || "$(printenv PATCH_SELINUX_COMPAT 2>/dev/null || true)" == True ]] ;;
+  DISABLE_SECURITY) [[ "$(printenv DISABLE_SECURITY_FEATURES 2>/dev/null || true)" == true || "$(printenv DISABLE_SECURITY_FEATURES 2>/dev/null || true)" == True ]] ;;
   *) return 1 ;;
  esac
 }
