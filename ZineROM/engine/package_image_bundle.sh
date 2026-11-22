@@ -74,7 +74,7 @@ for part in "${PARTS[@]}"; do
   [[ -n "$expected" && "$actual" == "$expected" ]] || { echo "ERROR: packaged $part.img checksum mismatch." >&2; exit 1; }
 done
 mv -f -- "$TMP_ZIP" "$OUTPUT_ZIP"
-sha256sum "$OUTPUT_ZIP" > "${OUTPUT_ZIP}.sha256"
+( cd "$(dirname "$OUTPUT_ZIP")" && sha256sum "$(basename "$OUTPUT_ZIP")" ) > "${OUTPUT_ZIP}.sha256"
 echo "Created image-only recovery bundle: $OUTPUT_ZIP"
 echo "Target: $TARGET_NAME ($TARGET_MODEL)"
 echo "WARNING: this bundle is not an automatic or flashable recovery installer."
