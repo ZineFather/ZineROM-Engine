@@ -51,6 +51,7 @@ jobs:
             test_firmware_source.sh \
             test_mtk_bluetooth.sh \
             test_android17_app_gate.sh \
+            test_android17_flag_secure.sh \
             test_build_profile_guard.sh \
             test_compatibility_preflight.sh \
             test_image_bundle.sh \
