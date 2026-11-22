@@ -26,6 +26,7 @@ for version in \
   grep -Fq "$version" "$PREFLIGHT" || { echo "FAIL: preflight does not pin $version" >&2; exit 1; }
 done
 
-grep -Fq -- '- "6.1"' "$PREFLIGHT"
-grep -Fq -- '- "8.0"' "$PREFLIGHT"
+grep -Eq 'options:.*"6\.1".*"8\.0"' "$PREFLIGHT" || {
+  grep -Fq -- '- "6.1"' "$PREFLIGHT" && grep -Fq -- '- "8.0"' "$PREFLIGHT"
+} || { echo "FAIL: preflight does not offer both One UI 6.1 and 8.0 choices" >&2; exit 1; }
 echo "PASS: F2FS loop mounting uses privileged loop allocation with cleanup; A73 One UI 6.1/8.0 firmware pins match across build, cache and preflight."
