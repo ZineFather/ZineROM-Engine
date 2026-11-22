@@ -18,6 +18,9 @@ done
 
 ! grep -Fq 'ADD_SAMSUNG_APP_PACK' "$WF" || fail "Legacy combined app-pack toggle must not replace independent controls."
 
+need '      ROM_NAME:'
+need 'echo "ROM_NAME=${{ inputs.ROM_NAME }}"'
+
 need 'bash ZineROM/engine/install_optional_apps.sh "$FIRM_DIR/$TARGET_DEVICE" "$ADD_ZINEROM_INFO_APP" "$ADD_ZINDEX_APP"'
 need 'ADD_ZINEROM_INFO_APP="${ADD_ZINEROM_INFO_APP:-true}"'
 need 'ADD_ZINDEX_APP="${ADD_ZINDEX_APP:-false}"'
