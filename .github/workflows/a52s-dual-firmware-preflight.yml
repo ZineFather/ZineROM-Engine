@@ -1,0 +1,152 @@
+name: A52s dual-firmware donor preflight
+
+run-name: A52s One UI ${{ inputs.ONE_UI_GENERATION }} donor preflight · A73 → A52s
+
+on:
+  workflow_dispatch:
+    inputs:
+      ONE_UI_GENERATION:
+        description: "One UI generation required from the A73 donor; firmware properties are checked after extraction."
+        required: true
+        type: choice
+        options:
+          - "7.0"
+          - "8.0"
+          - "8.5"
+        default: "8.0"
+      DONOR_CSC:
+        description: "A73 SM-A736B firmware CSC."
+        required: true
+        type: string
+        default: "EGY"
+      DONOR_FW_VERSION:
+        description: "Optional exact A73 firmware version. Leave empty to resolve the latest for the selected CSC."
+        required: false
+        type: string
+        default: ""
+      TARGET_CSC:
+        description: "A52s SM-A528B stock firmware CSC used only to inspect its hardware stack."
+        required: true
+        type: string
+        default: "EGY"
+      TARGET_FW_VERSION:
+        description: "Optional exact A52s firmware version. Leave empty to resolve the latest for the selected CSC."
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: a52s-dual-preflight-${{ inputs.ONE_UI_GENERATION }}-${{ inputs.DONOR_CSC }}-${{ inputs.TARGET_CSC }}
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    name: Inspect A73 donor and A52s hardware firmware
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install extraction dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends p7zip-full lz4 liblz4-1 liblz4-dev \
+            android-sdk-libsparse-utils e2fsprogs python3 zip unzip jq xxd
+
+      - name: Resolve and download both firmware packages
+        env:
+          DONOR_CSC: ${{ inputs.DONOR_CSC }}
+          DONOR_REQUESTED_VERSION: ${{ inputs.DONOR_FW_VERSION }}
+          TARGET_CSC: ${{ inputs.TARGET_CSC }}
+          TARGET_REQUESTED_VERSION: ${{ inputs.TARGET_FW_VERSION }}
+        run: |
+          set -euo pipefail
+          [[ "$DONOR_CSC" =~ ^[A-Za-z0-9]{3}$ ]] || { echo "::error::A73 CSC must be exactly three alphanumeric characters."; exit 1; }
+          [[ "$TARGET_CSC" =~ ^[A-Za-z0-9]{3}$ ]] || { echo "::error::A52s CSC must be exactly three alphanumeric characters."; exit 1; }
+          chmod +x ZineROM/tools/samloader/samloader
+          DONOR_VERSION="$DONOR_REQUESTED_VERSION"
+          TARGET_VERSION="$TARGET_REQUESTED_VERSION"
+          if [[ -z "$DONOR_VERSION" ]]; then
+            DONOR_VERSION="$(ZineROM/tools/samloader/samloader check-update --model SM-A736B --region "$DONOR_CSC")"
+          fi
+          if [[ -z "$TARGET_VERSION" ]]; then
+            TARGET_VERSION="$(ZineROM/tools/samloader/samloader check-update --model SM-A528B --region "$TARGET_CSC")"
+          fi
+          [[ -n "$DONOR_VERSION" && "$DONOR_VERSION" != *$'\n'* && "$DONOR_VERSION" != *$'\r'* ]] || { echo "::error::Could not resolve a valid A73 firmware version."; exit 1; }
+          [[ -n "$TARGET_VERSION" && "$TARGET_VERSION" != *$'\n'* && "$TARGET_VERSION" != *$'\r'* ]] || { echo "::error::Could not resolve a valid A52s firmware version."; exit 1; }
+          source ZineROM/engine/ZineROM.sh
+          DOWNLOAD_FIRMWARE SM-A736B "$DONOR_CSC" "$PWD/FW/donor" "$DONOR_VERSION" Samloader ""
+          DOWNLOAD_FIRMWARE SM-A528B "$TARGET_CSC" "$PWD/FW/target" "$TARGET_VERSION" Samloader ""
+          {
+            echo "DONOR_DIR=$PWD/FW/donor/SM-A736B"
+            echo "TARGET_FW_DIR=$PWD/FW/target/SM-A528B"
+            echo "DONOR_FW_VERSION=$DONOR_VERSION"
+            echo "TARGET_FW_VERSION=$TARGET_VERSION"
+          } >> "$GITHUB_ENV"
+          {
+            echo "### Firmware inputs"
+            echo ""
+            echo "- Donor: Galaxy A73 5G (SM-A736B), CSC $DONOR_CSC, firmware $DONOR_VERSION"
+            echo "- Hardware stack source: Galaxy A52s 5G (SM-A528B), CSC $TARGET_CSC, firmware $TARGET_VERSION"
+            echo "- Requested donor generation: One UI ${{ inputs.ONE_UI_GENERATION }}"
+            echo "- Both archives are downloaded and processed on this GitHub-hosted runner."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Extract A73 donor system partitions and A52s vendor
+        env:
+          DEVICES_DIR: ${{ github.workspace }}/target
+          STOCK_DEVICE: A52s
+        run: |
+          set -euo pipefail
+          source ZineROM/engine/ZineROM.sh
+          EXTRACT_FIRMWARE "$DONOR_DIR"
+          EXTRACT_SUPER_IMG "$DONOR_DIR"
+          EXTRACT_FIRMWARE_IMG "$DONOR_DIR" all
+          EXTRACT_FIRMWARE "$TARGET_FW_DIR"
+          EXTRACT_SUPER_IMG "$TARGET_FW_DIR"
+          EXTRACT_FIRMWARE_IMG "$TARGET_FW_DIR" vendor.img
+          for partition in odm.img vendor_dlkm.img; do
+            if [[ -s "$TARGET_FW_DIR/$partition" ]]; then
+              EXTRACT_FIRMWARE_IMG "$TARGET_FW_DIR" "$partition"
+            fi
+          done
+          [[ -s "$TARGET_FW_DIR/vendor/etc/vintf/manifest.xml" || -s "$TARGET_FW_DIR/vendor/manifest.xml" || -s "$TARGET_FW_DIR/odm/etc/vintf/manifest.xml" || -s "$TARGET_FW_DIR/odm/manifest.xml" ]] || {
+            echo "::error::A52s vendor/ODM VINTF manifest was not extracted; refusing to create an incomplete report."
+            exit 1
+          }
+
+      - name: Run read-only dual-firmware compatibility preflight
+        env:
+          DONOR_MODEL: SM-A736B
+        run: |
+          set -euo pipefail
+          bash ZineROM/engine/a52s-dual-firmware-preflight.sh \
+            "$TARGET_FW_DIR" "$DONOR_DIR" "${{ inputs.ONE_UI_GENERATION }}" \
+            "$GITHUB_WORKSPACE/a52s-dual-firmware-preflight.md"
+
+      - name: Upload compatibility evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: A52s_OneUI_${{ inputs.ONE_UI_GENERATION }}_A73_Donor_Preflight
+          path: a52s-dual-firmware-preflight.md
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Final status
+        if: always()
+        run: |
+          {
+            echo ""
+            echo "### Safety boundary"
+            echo ""
+            echo "- This run collects firmware evidence only."
+            echo "- It does not merge donor and target partitions."
+            echo "- It does not build or upload a ROM image or installer."
+            echo "- It does not flash or modify any device partition."
+            echo "- Kernel, HAL, VINTF, SELinux compatibility and real-device boot remain unverified until separately tested."
+          } >> "$GITHUB_STEP_SUMMARY"

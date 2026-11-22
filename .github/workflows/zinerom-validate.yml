@@ -75,6 +75,9 @@ jobs:
       - name: Installer packaging
         run: bash tests/test_a52s_installer.sh
 
+      - name: A52s dual-firmware preflight
+        run: bash tests/test_a52s_dual_firmware_preflight.sh
+
       - name: Installer safety (mocked recovery)
         run: bash tests/test_installer_safety.sh
 
