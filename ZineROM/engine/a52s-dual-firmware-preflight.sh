@@ -114,7 +114,7 @@ mkdir -p "$(dirname "$REPORT")"
   printf -- '- Donor partitions extracted: system=%s, product=%s, system_ext=%s.\n' "$([[ -d "$DONOR_FW/system" ]] && echo present || echo missing)" "$([[ -d "$DONOR_FW/product" ]] && echo present || echo missing)" "$([[ -d "$DONOR_FW/system_ext" ]] && echo present || echo missing)"
   printf -- '- VNDK comparison: %s.\n' "$([[ -n "$TARGET_VNDK" && -n "$DONOR_VNDK" && "$TARGET_VNDK" == "$DONOR_VNDK" ]] && echo 'same declared version' || echo 'different or incomplete; compatibility not established')"
   printf -- '- Android release comparison: %s.\n\n' "$([[ -n "$TARGET_ANDROID" && "$TARGET_ANDROID" == "$DONOR_ANDROID" ]] && echo 'same declared release' || echo 'different or incomplete; compatibility not established')"
-  printf '## Engineering status\n\n| Area | Status |\n|---|---|\n'
+  printf '## Engineering status\n\n| Area | Status | Evidence |\n|---|---|---|\n'
   printf '| Donor system generation | VERIFIED | Requested generation matches donor build properties. |\n'
   printf '| A52s vendor extraction | VERIFIED | Target vendor partition and VINTF manifest were extracted and parsed. |\n'
   printf '| Kernel compatibility | UNVERIFIED | Boot image hash/size recorded; kernel config and runtime ABI were not validated. |\n'
