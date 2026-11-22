@@ -120,9 +120,11 @@ DOWNLOAD_FIRMWARE() {
     local MODEL="$1"
     local CSC="$2"
     local DOWN_DIR="${3}/$MODEL"
-	local VERSION="${4:-}"
+    local VERSION="${4:-}"
     local SOURCE_MODE="${5:-auto}"
     local DIRECT_URL="${6:-}"
+    local CACHE_ROOT="${ZINEROM_FIRMWARE_CACHE_DIR:-}"
+    local CACHE_KEY="" CACHE_DIR="" CACHE_FILE=""
 
     case "${SOURCE_MODE,,}" in
         auto)
@@ -164,31 +166,42 @@ DOWNLOAD_FIRMWARE() {
         if [[ -z "$FILE_NAME" || "$FILE_NAME" == "." || "$FILE_NAME" == "/" ]]; then
             FILE_NAME="${MODEL}_firmware.zip"
         fi
+        CACHE_KEY="$(printf '%s' "$MODEL|$VERSION|direct|$DIRECT_URL" | sha256sum | awk '{print $1}')"
+        CACHE_DIR="$CACHE_ROOT/$MODEL/$CACHE_KEY"
+        CACHE_FILE="$CACHE_DIR/$FILE_NAME"
         local DOWNLOAD_PATH="$DOWN_DIR/$FILE_NAME"
         local DOWNLOAD_TEMP="$DOWNLOAD_PATH.part"
 
-        if ! command -v curl >/dev/null 2>&1; then
-            echo "Error: curl is required to download a direct HTTPS firmware link." >&2
-            return 1
+        if [[ -n "$CACHE_ROOT" && -s "$CACHE_FILE" ]]; then
+            cp -f -- "$CACHE_FILE" "$DOWNLOAD_PATH"
+            echo "Firmware cache hit: $MODEL / ${VERSION:-URL-pinned}."
+        else
+            if ! command -v curl >/dev/null 2>&1; then
+                echo "Error: curl is required to download a direct HTTPS firmware link." >&2
+                return 1
+            fi
+            echo "Downloading direct HTTPS firmware file for $MODEL (URL hidden)."
+            if ! curl --fail --location --silent --show-error --retry 3 \
+                --connect-timeout 30 --output "$DOWNLOAD_TEMP" "$DIRECT_URL"; then
+                rm -f -- "$DOWNLOAD_TEMP"
+                echo "Error: direct firmware download failed." >&2
+                return 1
+            fi
+            if [[ ! -s "$DOWNLOAD_TEMP" ]]; then
+                rm -f -- "$DOWNLOAD_TEMP"
+                echo "Error: direct firmware URL returned an empty file." >&2
+                return 1
+            fi
+            mv -- "$DOWNLOAD_TEMP" "$DOWNLOAD_PATH"
+            if [[ -n "$CACHE_ROOT" ]]; then
+                mkdir -p "$CACHE_DIR"
+                cp -f -- "$DOWNLOAD_PATH" "$CACHE_FILE"
+            fi
         fi
-
-        echo "Downloading direct HTTPS firmware file for $MODEL (URL hidden)."
-        if ! curl --fail --location --silent --show-error --retry 3 \
-            --connect-timeout 30 --output "$DOWNLOAD_TEMP" "$DIRECT_URL"; then
-            rm -f -- "$DOWNLOAD_TEMP"
-            echo "Error: direct firmware download failed." >&2
-            return 1
-        fi
-        if [[ ! -s "$DOWNLOAD_TEMP" ]]; then
-            rm -f -- "$DOWNLOAD_TEMP"
-            echo "Error: direct firmware URL returned an empty file." >&2
-            return 1
-        fi
-        mv -- "$DOWNLOAD_TEMP" "$DOWNLOAD_PATH"
-        if [ -n "$GITHUB_ENV" ]; then
+        if [ -n "${GITHUB_ENV:-}" ]; then
             printf 'VERSION=%s\n' "${VERSION:-$FILE_NAME}" >> "$GITHUB_ENV"
         fi
-        echo "Direct firmware download complete: $(basename -- "$DOWNLOAD_PATH") ($(du -m "$DOWNLOAD_PATH" | awk '{print $1}') MB)."
+        echo "Direct firmware ready: $(basename -- "$DOWNLOAD_PATH") ($(du -m "$DOWNLOAD_PATH" | awk '{print $1}') MB)."
         return 0
     fi
 
@@ -202,44 +215,48 @@ DOWNLOAD_FIRMWARE() {
     echo -e "======================================"
     echo -e "MODEL: $MODEL | CSC: $CSC"
 
-    # Check version
     if [ -z "$VERSION" ]; then
         VERSION=$("$samloader" check-update --model "$MODEL" --region "$CSC")
-
         if [ $? -ne 0 ] || [ -z "$VERSION" ]; then
-            echo "⛔️ MODEL/CSC not valid or no update found."
-            echo "   - Check that the model exists for this CSC and that the firmware is publicly released."
-            echo "   - Samloader can also fail when Samsung's lookup is unavailable; retry once, then use the SamFW direct link instead."
-            exit 1
+            echo "⛔️ MODEL/CSC not valid or no update found." >&2
+            echo "   - Check the model and CSC, or provide a pinned firmware version." >&2
+            return 1
         fi
     fi
 
-    if [ -n "$GITHUB_ENV" ]; then
+    if [ -n "${GITHUB_ENV:-}" ]; then
         echo "VERSION=$VERSION" >> "$GITHUB_ENV"
     fi
 
-    # Download Firmware
     local VERSION_FILE="${VERSION//\//_}"
     local SAMLOADER_OUT="$DOWN_DIR/${VERSION_FILE}.zip"
-    if ! "$samloader" download --model "$MODEL" --region "$CSC" --version "$VERSION" --out-file "$SAMLOADER_OUT"; then
-        echo -e "⛔️ Download failed. Check MODEL/CSC."
-        echo "   - The version lookup succeeded, so the model/CSC pair is valid; the download itself failed."
-        echo "   - Retry the build, or use the SamFW direct link for this firmware."
-        return 1
+    CACHE_KEY="$(printf '%s' "$MODEL|$CSC|$VERSION|samloader" | sha256sum | awk '{print $1}')"
+    CACHE_DIR="$CACHE_ROOT/$MODEL/$CACHE_KEY"
+    CACHE_FILE="$CACHE_DIR/${VERSION_FILE}.zip"
+
+    if [[ -n "$CACHE_ROOT" && -s "$CACHE_FILE" ]]; then
+        cp -f -- "$CACHE_FILE" "$SAMLOADER_OUT"
+        echo "Firmware cache hit: $MODEL / $VERSION / $CSC."
+    else
+        if ! "$samloader" download --model "$MODEL" --region "$CSC" --version "$VERSION" --out-file "$SAMLOADER_OUT"; then
+            echo "⛔️ Download failed. Check MODEL/CSC or use a direct firmware link." >&2
+            return 1
+        fi
+        if [ ! -s "$SAMLOADER_OUT" ]; then
+            echo "Samloader reported success but produced no firmware archive: $SAMLOADER_OUT" >&2
+            return 1
+        fi
+        if [[ -n "$CACHE_ROOT" ]]; then
+            mkdir -p "$CACHE_DIR"
+            cp -f -- "$SAMLOADER_OUT" "$CACHE_FILE"
+        fi
     fi
 
-    if [ ! -s "$SAMLOADER_OUT" ]; then
-        echo "Samloader reported success but produced no firmware archive: $SAMLOADER_OUT" >&2
-        return 1
-    fi
-
-	find "$DOWN_DIR" -type f -name "*.zip.enc*" -delete
-
-    # Show Firmware Info
-    local file_size=$(du -m "$SAMLOADER_OUT" 2>/dev/null | awk '{print $1}')
-    echo -e "Firmware Size: ${file_size} MB"
+    find "$DOWN_DIR" -type f -name "*.zip.enc*" -delete
+    local file_size
+    file_size=$(du -m "$SAMLOADER_OUT" 2>/dev/null | awk '{print $1}')
+    echo "Firmware Size: ${file_size:-unknown} MB"
 }
-
 
 CHECK_FILE() {
     if [ ! -f "$1" ]; then
