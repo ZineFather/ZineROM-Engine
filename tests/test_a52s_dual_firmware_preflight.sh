@@ -19,12 +19,14 @@ EOF
 cat > "$TARGET/vendor/build.prop" <<'EOF'
 ro.vndk.version=30
 ro.vendor.build.version.release=14
+ro.vendor.build.version.sdk=34
 EOF
 : > "$TARGET/vendor/etc/selinux/vendor_sepolicy.cil"
 dd if=/dev/zero of="$TARGET/boot.img" bs=4096 count=2 status=none
 cat > "$DONOR/system/system/build.prop" <<'EOF'
 ro.build.version.oneui=80000
 ro.system.build.version.release=16
+ro.build.version.sdk=36
 ro.vndk.version=34
 EOF
 cat > "$DONOR/system/system/etc/vintf/compatibility_matrix.xml" <<'EOF'
@@ -36,6 +38,8 @@ bash "$SCRIPT" "$TARGET" "$DONOR" 8.0 "$TMP/report.md" >/dev/null
 grep -q 'EVIDENCE COLLECTION PASSED' "$TMP/report.md"
 grep -q 'One UI 8.0 / 80000 (Android 16)' "$TMP/report.md"
 grep -q '1 HAL declarations' "$TMP/report.md"
+grep -q 'Android SDK | 34 | 36' "$TMP/report.md"
+grep -q 'Android API level | BLOCKED_MISMATCH_OR_UNKNOWN' "$TMP/report.md"
 grep -q 'VINTF compatibility | UNVERIFIED' "$TMP/report.md"
 grep -q 'Kernel compatibility | UNVERIFIED' "$TMP/report.md"
 grep -q 'Device boot / hardware functions | NOT TESTED' "$TMP/report.md"
