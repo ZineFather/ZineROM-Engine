@@ -168,7 +168,7 @@ for part in $PARTITIONS; do
 done
 
 mv -f -- "$TMP_ZIP" "$INSTALLER_ZIP"
-sha256sum "$INSTALLER_ZIP" > "${INSTALLER_ZIP}.sha256"
+( cd "$(dirname "$INSTALLER_ZIP")" && sha256sum "$(basename "$INSTALLER_ZIP")" ) > "${INSTALLER_ZIP}.sha256"
 
 echo "Created recovery installer: $INSTALLER_ZIP"
 echo "Target: $TARGET_NAME ($TARGET_MODEL) | partitions: $PARTITIONS"
