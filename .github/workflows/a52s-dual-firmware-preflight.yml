@@ -110,8 +110,13 @@ jobs:
           EXTRACT_FIRMWARE "$TARGET_FW_DIR"
           EXTRACT_SUPER_IMG "$TARGET_FW_DIR"
           EXTRACT_FIRMWARE_IMG "$TARGET_FW_DIR" vendor.img
-          [[ -s "$TARGET_FW_DIR/vendor/etc/vintf/manifest.xml" || -s "$TARGET_FW_DIR/vendor/manifest.xml" ]] || {
-            echo "::error::A52s vendor VINTF manifest was not extracted; refusing to create an incomplete report."
+          for partition in odm.img vendor_dlkm.img; do
+            if [[ -s "$TARGET_FW_DIR/$partition" ]]; then
+              EXTRACT_FIRMWARE_IMG "$TARGET_FW_DIR" "$partition"
+            fi
+          done
+          [[ -s "$TARGET_FW_DIR/vendor/etc/vintf/manifest.xml" || -s "$TARGET_FW_DIR/vendor/manifest.xml" || -s "$TARGET_FW_DIR/odm/etc/vintf/manifest.xml" || -s "$TARGET_FW_DIR/odm/manifest.xml" ]] || {
+            echo "::error::A52s vendor/ODM VINTF manifest was not extracted; refusing to create an incomplete report."
             exit 1
           }
 
