@@ -40,6 +40,28 @@ first_existing() {
 file_sha() { [[ -s "$1" ]] && sha256sum "$1" | awk '{print $1}' || printf 'missing'; }
 file_size() { [[ -s "$1" ]] && stat -c '%s' "$1" || printf 'missing'; }
 
+# Confirm firmware identity from extracted properties, not only workflow labels.
+DONOR_MODEL="$(prop "$DONOR_FW" ro.product.model)"
+[[ -n "$DONOR_MODEL" ]] || DONOR_MODEL="$(prop "$DONOR_FW" ro.product.vendor.model)"
+TARGET_FW_MODEL="$(prop "$TARGET_FW" ro.product.model)"
+[[ -n "$TARGET_FW_MODEL" ]] || TARGET_FW_MODEL="$(prop "$TARGET_FW" ro.product.vendor.model)"
+[[ "$DONOR_MODEL" == "SM-A736B" ]] || {
+  echo "ERROR: A73 donor profile requires extracted model SM-A736B; donor reports '${DONOR_MODEL:-missing}'." >&2
+  exit 1
+}
+[[ "$TARGET_FW_MODEL" == "SM-A528B" ]] || {
+  echo "ERROR: A52s hardware firmware requires extracted model SM-A528B; target reports '${TARGET_FW_MODEL:-missing}'." >&2
+  exit 1
+}
+[[ -d "$DONOR_FW/system" && -d "$DONOR_FW/product" ]] || {
+  echo "ERROR: A73 donor must provide extracted system and product partitions." >&2
+  exit 1
+}
+[[ -d "$TARGET_FW/vendor" && -s "$TARGET_FW/boot.img" ]] || {
+  echo "ERROR: A52s target must provide extracted vendor and boot.img hardware components." >&2
+  exit 1
+}
+
 DONOR_UI="$(prop "$DONOR_FW" ro.build.version.oneui)"
 DONOR_ANDROID="$(prop "$DONOR_FW" ro.system.build.version.release)"
 [[ -n "$DONOR_ANDROID" ]] || DONOR_ANDROID="$(prop "$DONOR_FW" ro.build.version.release)"
@@ -102,8 +124,8 @@ mkdir -p "$(dirname "$REPORT")"
   printf -- '- Result: **EVIDENCE COLLECTION PASSED**; compatibility is not certified.\n'
   printf -- '- Target hardware: Galaxy A52s 5G (SM-A528B, a52sxq, Snapdragon 778G / SM7325).\n'
   printf -- '- Donor generation requested / detected: One UI %s / %s (Android %s).\n' "$REQUESTED_UI" "$DONOR_UI" "$DONOR_ANDROID"
-  printf -- '- Donor firmware model: %s\n' "${DONOR_MODEL:-SM-A736B (workflow-selected)}"
-  printf -- '- Target firmware model: %s\n\n' "$TARGET_MODEL"
+  printf -- '- Donor firmware model: %s (extracted identity verified)\n' "$DONOR_MODEL"
+  printf -- '- Target firmware model: %s (extracted identity verified)\n\n' "$TARGET_FW_MODEL"
   printf '## Firmware evidence\n\n| Component | A52s target firmware | Donor firmware |\n|---|---|---|\n'
   printf '| Android release | %s | %s |\n' "${TARGET_ANDROID:-unknown}" "$DONOR_ANDROID"
   printf '| Android SDK | %s | %s |\n' "${TARGET_SDK:-unknown}" "$DONOR_SDK"
