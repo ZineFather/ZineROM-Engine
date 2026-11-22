@@ -377,12 +377,25 @@ jobs:
           bash tests/test_compatibility_preflight.sh
           bash tests/test_image_bundle.sh
 
+      - name: Calculate firmware cache key
+        id: firmware-cache-key
+        env:
+          FW_MODEL: ${{ inputs.TARGET_DEVICE }}
+          FW_SOURCE: ${{ inputs.FIRMWARE_SOURCE }}
+          FW_CSC: ${{ inputs.TARGET_DEVICE_CSC }}
+          FW_VERSION: ${{ inputs.TARGET_FW_VERSION }}
+          FW_URL: ${{ inputs.TARGET_DEVICE_FIRMWARE_URL }}
+        run: |
+          set -euo pipefail
+          KEY_HASH="$(printf '%s' "$FW_MODEL|$FW_SOURCE|$FW_CSC|$FW_VERSION|$FW_URL" | sha256sum | awk '{print $1}')"
+          echo "key=zinerom-fw-v1-$KEY_HASH" >> "$GITHUB_OUTPUT"
+
       - name: Restore firmware archive cache
         id: firmware-cache
         uses: actions/cache/restore@v4
         with:
           path: .zinerom-firmware-cache
-          key: zinerom-fw-v1-${{ hashFiles('.github/workflows/zinerom-build.yml') }}-${{ hashFiles('ZineROM/engine/ZineROM.sh') }}-${{ hashFiles('target/**/config') }}-${{ inputs.TARGET_DEVICE }}-${{ inputs.FIRMWARE_SOURCE }}-${{ inputs.TARGET_DEVICE_CSC }}-${{ inputs.TARGET_FW_VERSION }}-${{ hashFiles('') }}-${{ inputs.TARGET_DEVICE_FIRMWARE_URL }}
+          key: ${{ steps.firmware-cache-key.outputs.key }}
 
       - name: Configure firmware cache path
         run: |
@@ -399,7 +412,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: .zinerom-firmware-cache
-          key: zinerom-fw-v1-${{ hashFiles('.github/workflows/zinerom-build.yml') }}-${{ hashFiles('ZineROM/engine/ZineROM.sh') }}-${{ hashFiles('target/**/config') }}-${{ inputs.TARGET_DEVICE }}-${{ inputs.FIRMWARE_SOURCE }}-${{ inputs.TARGET_DEVICE_CSC }}-${{ inputs.TARGET_FW_VERSION }}-${{ hashFiles('') }}-${{ inputs.TARGET_DEVICE_FIRMWARE_URL }}
+          key: ${{ steps.firmware-cache-key.outputs.key }}
 
 
       - name: Extract firmware
