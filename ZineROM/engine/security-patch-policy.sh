@@ -7,6 +7,7 @@ validate_security_patch_policy() {
         PATCH_FLAG_SECURE
         PATCH_SECURE_FOLDER
         PATCH_PRIVATE_SHARE
+        PATCH_SHARED_USER_ID_BYPASS
         LOWER_APK_SIGNATURE_SCHEME
         PATCH_KNOX_GUARD
         PATCH_SELINUX_COMPAT
