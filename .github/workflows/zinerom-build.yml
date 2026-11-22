@@ -387,7 +387,9 @@ jobs:
           FW_URL: ${{ inputs.TARGET_DEVICE_FIRMWARE_URL }}
         run: |
           set -euo pipefail
-          KEY_HASH="$(printf '%s' "$FW_MODEL|$FW_SOURCE|$FW_CSC|$FW_VERSION|$FW_URL" | sha256sum | awk '{print $1}')"
+          FW_URL_ID="${FW_URL%%\?*}"
+          FW_URL_ID="${FW_URL_ID%%\#*}"
+          KEY_HASH="$(printf '%s' "$FW_MODEL|$FW_SOURCE|$FW_CSC|$FW_VERSION|$FW_URL_ID" | sha256sum | awk '{print $1}')"
           echo "key=zinerom-fw-v1-$KEY_HASH" >> "$GITHUB_OUTPUT"
 
       - name: Restore firmware archive cache
