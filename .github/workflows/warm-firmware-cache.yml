@@ -1,6 +1,6 @@
 name: Warm Samsung firmware cache
 
-run-name: Warm firmware cache · \${{ inputs.MODEL_CHOICE }} · One UI \${{ inputs.A73_ONE_UI_BASE }}
+run-name: Warm firmware cache · ${{ inputs.MODEL_CHOICE }} · One UI ${{ inputs.A73_ONE_UI_BASE }}
 
 on:
   workflow_dispatch:
@@ -64,7 +64,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: zinerom-firmware-cache-\${{ inputs.MODEL_CHOICE }}-\${{ inputs.CUSTOM_MODEL }}-\${{ inputs.CSC }}-\${{ inputs.FIRMWARE_VERSION }}-\${{ inputs.A73_ONE_UI_BASE }}
+  group: zinerom-firmware-cache-${{ inputs.MODEL_CHOICE }}-${{ inputs.CUSTOM_MODEL }}-${{ inputs.CSC }}-${{ inputs.FIRMWARE_VERSION }}-${{ inputs.A73_ONE_UI_BASE }}
   cancel-in-progress: false
 
 jobs:
@@ -79,13 +79,13 @@ jobs:
       - name: Resolve exact firmware identity
         id: firmware
         env:
-          MODEL_CHOICE: \${{ inputs.MODEL_CHOICE }}
-          CUSTOM_MODEL: \${{ inputs.CUSTOM_MODEL }}
-          SOURCE: \${{ inputs.FIRMWARE_SOURCE }}
-          CSC: \${{ inputs.CSC }}
-          REQUESTED_VERSION: \${{ inputs.FIRMWARE_VERSION }}
-          FIRMWARE_URL: \${{ inputs.FIRMWARE_URL }}
-          A73_ONE_UI_BASE: \${{ inputs.A73_ONE_UI_BASE }}
+          MODEL_CHOICE: ${{ inputs.MODEL_CHOICE }}
+          CUSTOM_MODEL: ${{ inputs.CUSTOM_MODEL }}
+          SOURCE: ${{ inputs.FIRMWARE_SOURCE }}
+          CSC: ${{ inputs.CSC }}
+          REQUESTED_VERSION: ${{ inputs.FIRMWARE_VERSION }}
+          FIRMWARE_URL: ${{ inputs.FIRMWARE_URL }}
+          A73_ONE_UI_BASE: ${{ inputs.A73_ONE_UI_BASE }}
         run: |
           set -Eeuo pipefail
           if [[ "$MODEL_CHOICE" == "Custom model" ]]; then
@@ -131,8 +131,8 @@ jobs:
             "SamFW Direct Link")
               [[ "$FIRMWARE_URL" == https://* ]] || { echo "::error::Direct-link mode requires a direct HTTPS firmware-file URL."; exit 1; }
               [[ "$FIRMWARE_URL" != *$'\n'* && "$FIRMWARE_URL" != *$'\r'* ]] || { echo "::error::Firmware URL contains an invalid line break."; exit 1; }
-              URL_ID="\${FIRMWARE_URL%%\\?*}"
-              URL_ID="\${URL_ID%%\\#*}"
+              URL_ID="${FIRMWARE_URL%%\?*}"
+              URL_ID="${URL_ID%%\#*}"
               CACHE_ID="$MODEL|$VERSION|direct|$URL_ID"
               ;;
             *)
@@ -154,16 +154,16 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .zinerom-firmware-cache
-          key: \${{ steps.firmware.outputs.key }}
+          key: ${{ steps.firmware.outputs.key }}
 
       - name: Download or reuse firmware archive
         id: archive
         env:
-          MODEL: \${{ steps.firmware.outputs.model }}
-          CSC: \${{ inputs.CSC }}
-          SOURCE: \${{ inputs.FIRMWARE_SOURCE }}
-          VERSION: \${{ steps.firmware.outputs.version }}
-          FIRMWARE_URL: \${{ inputs.FIRMWARE_URL }}
+          MODEL: ${{ steps.firmware.outputs.model }}
+          CSC: ${{ inputs.CSC }}
+          SOURCE: ${{ inputs.FIRMWARE_SOURCE }}
+          VERSION: ${{ steps.firmware.outputs.version }}
+          FIRMWARE_URL: ${{ inputs.FIRMWARE_URL }}
         run: |
           set -Eeuo pipefail
           export ZINEROM_FIRMWARE_CACHE_DIR="$PWD/.zinerom-firmware-cache"
@@ -178,11 +178,11 @@ jobs:
             echo ""
             echo "- Model: $MODEL"
             echo "- Source: $SOURCE"
-            echo "- CSC: \${CSC:-not used}"
+            echo "- CSC: ${CSC:-not used}"
             echo "- Version: $VERSION"
             echo "- Archive size: $SIZE_MB MB"
             echo "- SHA-256: $SHA256"
-            echo "- Cache hit: \${{ steps.firmware-cache.outputs.cache-hit }}"
+            echo "- Cache hit: ${{ steps.firmware-cache.outputs.cache-hit }}"
           } >> "$GITHUB_STEP_SUMMARY"
           if [[ "$SIZE_MB" -lt 9000 ]]; then
             echo "cacheable=true" >> "$GITHUB_OUTPUT"
@@ -196,4 +196,4 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: .zinerom-firmware-cache
-          key: \${{ steps.firmware.outputs.key }}
+          key: ${{ steps.firmware.outputs.key }}
