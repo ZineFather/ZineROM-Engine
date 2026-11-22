@@ -416,6 +416,7 @@ jobs:
           bash tests/test_compatibility_preflight.sh
           bash tests/test_image_bundle.sh
           bash tests/test_firmware_base_catalog.sh
+          bash tests/test_a73_dual_ui_bases_and_loop.sh
 
       - name: Calculate firmware cache key
         id: firmware-cache-key
