@@ -81,6 +81,7 @@ jobs:
       - name: Extract both firmware archives
         run: |
           set -euo pipefail
+          export STOCK_DEVICE=None
           source ZineROM/engine/ZineROM.sh
           for model in SM-A736B SM-A528B; do
             echo "::group::Extract $model"
