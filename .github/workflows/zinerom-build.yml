@@ -5,6 +5,14 @@ run-name: ZineROM V${{ inputs.ROM_VERSION }} · ${{ inputs.STOCK_DEVICE }} · ${
 on:
   workflow_dispatch:
     inputs:
+      ROM_NAME:
+        description: "ROM branding used by the build engine."
+        required: true
+        type: choice
+        options:
+          - ZineROM
+        default: "ZineROM"
+
       ROM_VERSION:
         description: "ROM version used in the on-device build ID, ZIP filename, and release"
         required: true
@@ -237,7 +245,7 @@ jobs:
             echo "DEVICES_DIR=$(pwd)/target"
             echo "APKTOOL=$(pwd)/ZineROM/tools/java/apktool.jar"
             echo "VNDKS_COLLECTION=$(pwd)/ZineROM/vndks"
-            echo "ROM_NAME=ZineROM"
+            echo "ROM_NAME=${{ inputs.ROM_NAME }}"
             echo "ROM_VERSION=${{ inputs.ROM_VERSION }}"
             echo "STOCK_DEVICE=${{ inputs.STOCK_DEVICE }}"
             echo "TARGET_DEVICE=${{ inputs.TARGET_DEVICE }}"
