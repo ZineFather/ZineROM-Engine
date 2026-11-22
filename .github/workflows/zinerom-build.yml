@@ -397,7 +397,12 @@ jobs:
             echo "::error::Could not resolve a pinned Samloader firmware version for cache lookup."
             exit 1
           fi
-          KEY_HASH="$(printf '%s' "$FW_MODEL|$FW_SOURCE|$FW_CSC|$FW_VERSION|$FW_URL_ID" | sha256sum | awk '{print $1}')"
+          if [[ "$FW_SOURCE" == "Samloader" ]]; then
+            CACHE_ID="$FW_MODEL|$FW_CSC|$FW_VERSION|samloader"
+          else
+            CACHE_ID="$FW_MODEL|$FW_VERSION|direct|$FW_URL_ID"
+          fi
+          KEY_HASH="$(printf '%s' "$CACHE_ID" | sha256sum | awk '{print $1}')"
           {
             echo "key=zinerom-fw-v1-$KEY_HASH"
             echo "version=$FW_VERSION"
