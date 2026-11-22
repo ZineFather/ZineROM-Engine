@@ -5,6 +5,7 @@ source "$ROOT/ZineROM/engine/security-patch-policy.sh"
 
 unset PATCH_FLAG_SECURE PATCH_SECURE_FOLDER PATCH_PRIVATE_SHARE PATCH_SHARED_USER_ID_BYPASS LOWER_APK_SIGNATURE_SCHEME PATCH_KNOX_GUARD PATCH_SELINUX_COMPAT DISABLE_SECURITY_FEATURES ACKNOWLEDGE_SECURITY_RISKS
 validate_security_patch_policy >/dev/null
+[[ "$PATCH_SECURE_FOLDER" == true ]]
 
 # The requested Secure Folder compatibility patch is enabled by default and
 # must not require the global acknowledgment used by unrelated risky patches.
