@@ -27,6 +27,10 @@ BASE_FIRMWARE_VERSION="${VERSION:-Unknown}"
 ANDROID_VERSION="${ANDROID_VERSION:-Unknown}"
 ONE_UI_VERSION="${ONE_UI_VERSION:-Unknown}"
 OUTPUT_MODE="${OUTPUT_MODE:-Unknown}"
+COMPAT_REPORT_STATUS="not generated"
+if [ -n "${COMPAT_REPORT_PATH:-}" ] && [ -s "$COMPAT_REPORT_PATH" ]; then
+  COMPAT_REPORT_STATUS="attached as a release asset"
+fi
 CPU_ABILIST="${CPU_ABILIST:-Unknown}"
 FILE_SIZE="$(du -h "$ZIP_PATH" | cut -f1)"
 MD5_SUM="$(md5sum "$ZIP_PATH" | awk '{print $1}')"
@@ -77,7 +81,7 @@ fi
 
 RELEASE_BODY="$(cat <<EOF
 #### Download
-${GOFILE_LINK:-ZIP and installer are attached to this release below (GitHub rejects single assets above 2 GiB).}
+${GOFILE_LINK:-The selected output is attached to this release when its size allows (GitHub rejects single assets above 2 GiB).}
 
 #### ROM build
 - Engine: ZineROM Engine
@@ -95,7 +99,7 @@ ${GOFILE_LINK:-ZIP and installer are attached to this release below (GitHub reje
 
 #### Build details
 - Filesystem: ${OUTPUT_FILESYSTEM:-Unknown}
-- Compatibility report: ${COMPAT_REPORT_PATH:+attached as a release asset}${COMPAT_REPORT_PATH:-not generated}
+- Compatibility report: $COMPAT_REPORT_STATUS
 - Compressed images: ${COMPRESS_IMG_TO_XZ:-Unknown}
 - UI 8 tethering APEX: ${USE_UI_8_TETHERING_APEX:-Unknown}
 - ZineROM Info app: ${ADD_ZINEROM_INFO_APP:-Unknown}
