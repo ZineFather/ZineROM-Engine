@@ -2,7 +2,7 @@ name: ZineROM Engine tests
 
 on:
   push:
-    branches: [main, zinerom-engine]
+    branches: [main]
     paths:
       - "ZineROM/engine/**"
       - "ZineROM/configs/**"
