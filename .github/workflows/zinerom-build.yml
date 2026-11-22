@@ -395,7 +395,34 @@ jobs:
         run: |
           set -Eeuo pipefail
           sudo modprobe loop || true
-          if ! grep -Eq '[[:space:]]7[[:space:]]+loop
+          if ! grep -Eq '[[:space:]]7[[:space:]]+loop$' /proc/devices; then
+            echo "::error::The runner kernel does not expose the loop block device driver."
+            cat /proc/devices
+            exit 1
+          fi
+          if [[ ! -c /dev/loop-control ]]; then
+            sudo mknod -m 0660 /dev/loop-control c 10 237 2>/dev/null || true
+          fi
+          for i in {0..31}; do
+            if [[ ! -b "/dev/loop$i" ]]; then
+              sudo mknod -m 0660 "/dev/loop$i" b 7 "$i" 2>/dev/null || true
+            fi
+          done
+          if [[ ! -c /dev/loop-control ]]; then
+            echo "::error::/dev/loop-control is missing and could not be created."
+            ls -la /dev/loop* 2>/dev/null || true
+            exit 1
+          fi
+          LOOP_TEST="$(mktemp)"
+          LOOP_TEST_DEVICE=""
+          trap 'if [[ -n "$LOOP_TEST_DEVICE" ]]; then sudo losetup -d "$LOOP_TEST_DEVICE" 2>/dev/null || true; fi; rm -f "$LOOP_TEST"' EXIT
+          truncate -s 4M "$LOOP_TEST"
+          LOOP_TEST_DEVICE="$(sudo losetup --find --show "$LOOP_TEST")"
+          [[ -b "$LOOP_TEST_DEVICE" ]] || { echo "::error::losetup did not return a usable block device."; exit 1; }
+          sudo losetup -d "$LOOP_TEST_DEVICE"
+          LOOP_TEST_DEVICE=""
+          echo "Loop device support verified. Available device: $(sudo losetup -f)"
+
       - name: Engine self-checks
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
