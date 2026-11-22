@@ -1,24 +1,52 @@
 name: Warm Samsung firmware cache
 
+run-name: Warm firmware cache · ${{ inputs.MODEL_CHOICE }}
+
 on:
   workflow_dispatch:
     inputs:
-      MODEL:
-        description: "Firmware donor model (choose the exact hardware variant)"
+      MODEL_CHOICE:
+        description: "Choose a catalog donor model or Custom model for another exact Samsung variant."
         required: true
         type: choice
         options:
-          - SM-M556B
           - SM-A736B
+          - SM-M556B
           - SM-S916B
           - SM-S916N
-        default: SM-M556B
-      CSC:
-        description: "Three-character CSC for the selected model (for example INS, EUX, or KOO)"
-        required: true
+          - SM-S911B
+          - SM-S711B
+          - SM-S918B
+          - SM-G990E
+          - SM-G991B
+          - SM-A346E
+          - Custom model
+        default: SM-A736B
+      CUSTOM_MODEL:
+        description: "Used only when MODEL_CHOICE is Custom model; enter the exact model such as SM-XXXX."
+        required: false
         type: string
+        default: ""
+      FIRMWARE_SOURCE:
+        description: "Samloader resolves by model/CSC; SamFW mode accepts a direct HTTPS firmware-file URL."
+        required: true
+        type: choice
+        options:
+          - Samloader
+          - SamFW Direct Link
+        default: Samloader
+      CSC:
+        description: "Samloader only: three-character CSC for this exact model."
+        required: false
+        type: string
+        default: ""
       FIRMWARE_VERSION:
-        description: "Optional exact Samsung firmware version; leave empty to resolve the latest version for this model/CSC"
+        description: "Optional exact firmware version. Leave empty for latest in Samloader mode; optional cache label in direct-link mode."
+        required: false
+        type: string
+        default: ""
+      FIRMWARE_URL:
+        description: "SamFW direct HTTPS firmware-file URL only. Do not paste a SamFW page URL."
         required: false
         type: string
         default: ""
@@ -27,39 +55,68 @@ permissions:
   contents: read
 
 concurrency:
-  group: zinerom-firmware-cache-${{ inputs.MODEL }}-${{ inputs.CSC }}-${{ inputs.FIRMWARE_VERSION }}
+  group: zinerom-firmware-cache-${{ inputs.MODEL_CHOICE }}-${{ inputs.CUSTOM_MODEL }}-${{ inputs.CSC }}-${{ inputs.FIRMWARE_VERSION }}
   cancel-in-progress: false
 
 jobs:
   warm-cache:
-    name: Cache ${{ inputs.MODEL }} firmware
+    name: Cache selected donor firmware
     runs-on: ubuntu-22.04
     timeout-minutes: 180
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Resolve exact firmware version
+      - name: Resolve exact firmware identity
         id: firmware
         env:
-          MODEL: ${{ inputs.MODEL }}
+          MODEL_CHOICE: ${{ inputs.MODEL_CHOICE }}
+          CUSTOM_MODEL: ${{ inputs.CUSTOM_MODEL }}
+          SOURCE: ${{ inputs.FIRMWARE_SOURCE }}
           CSC: ${{ inputs.CSC }}
           REQUESTED_VERSION: ${{ inputs.FIRMWARE_VERSION }}
+          FIRMWARE_URL: ${{ inputs.FIRMWARE_URL }}
         run: |
           set -euo pipefail
-          [[ "$CSC" =~ ^[A-Za-z0-9]{3}$ ]] || { echo "::error::CSC must be exactly three alphanumeric characters."; exit 1; }
-          chmod +x ZineROM/tools/samloader/samloader
-          VERSION="$REQUESTED_VERSION"
-          if [[ -z "$VERSION" ]]; then
-            VERSION="$(ZineROM/tools/samloader/samloader check-update --model "$MODEL" --region "$CSC")"
+          if [[ "$MODEL_CHOICE" == "Custom model" ]]; then
+            MODEL="$CUSTOM_MODEL"
+          else
+            MODEL="$MODEL_CHOICE"
           fi
-          [[ -n "$VERSION" && "$VERSION" != *$'\n'* && "$VERSION" != *$'\r'* ]] || { echo "::error::Could not resolve a valid firmware version."; exit 1; }
-          KEY_HASH="$(printf '%s' "$MODEL|$CSC|$VERSION|samloader" | sha256sum | awk '{print $1}')"
+          [[ "$MODEL" =~ ^SM-[A-Za-z0-9]+$ ]] || { echo "::error::Enter an exact Samsung model in SM-XXXX format."; exit 1; }
+          VERSION="$REQUESTED_VERSION"
+          if [[ "$VERSION" == *$'\\n'* || "$VERSION" == *$'\\r'* ]]; then
+            echo "::error::Firmware version contains an invalid line break."; exit 1
+          fi
+          case "$SOURCE" in
+            Samloader)
+              [[ "$CSC" =~ ^[A-Za-z0-9]{3}$ ]] || { echo "::error::Samloader requires a three-character CSC."; exit 1; }
+              [[ -z "$FIRMWARE_URL" ]] || { echo "::error::Clear FIRMWARE_URL when using Samloader."; exit 1; }
+              chmod +x ZineROM/tools/samloader/samloader
+              if [[ -z "$VERSION" ]]; then
+                VERSION="$(ZineROM/tools/samloader/samloader check-update --model "$MODEL" --region "$CSC")"
+              fi
+              [[ -n "$VERSION" ]] || { echo "::error::Could not resolve a firmware version for $MODEL / $CSC."; exit 1; }
+              CACHE_ID="$MODEL|$CSC|$VERSION|samloader"
+              ;;
+            "SamFW Direct Link")
+              [[ "$FIRMWARE_URL" == https://* ]] || { echo "::error::Direct-link mode requires a direct HTTPS firmware-file URL."; exit 1; }
+              [[ "$FIRMWARE_URL" != *$'\\n'* && "$FIRMWARE_URL" != *$'\\r'* ]] || { echo "::error::Firmware URL contains an invalid line break."; exit 1; }
+              URL_ID="${FIRMWARE_URL%%\\?*}"
+              URL_ID="${URL_ID%%\\#*}"
+              CACHE_ID="$MODEL|$VERSION|direct|$URL_ID"
+              ;;
+            *)
+              echo "::error::Unsupported firmware source."; exit 1
+              ;;
+          esac
+          KEY_HASH="$(printf '%s' "$CACHE_ID" | sha256sum | awk '{print $1}')"
           {
+            echo "model=$MODEL"
             echo "version=$VERSION"
             echo "key=zinerom-fw-v1-$KEY_HASH"
           } >> "$GITHUB_OUTPUT"
-          echo "Resolved $MODEL / $CSC / $VERSION"
+          echo "Resolved model: $MODEL; source: $SOURCE; version label: ${VERSION:-URL-pinned}"
 
       - name: Restore firmware archive
         id: firmware-cache
@@ -71,14 +128,16 @@ jobs:
       - name: Download or reuse firmware archive
         id: archive
         env:
-          MODEL: ${{ inputs.MODEL }}
+          MODEL: ${{ steps.firmware.outputs.model }}
           CSC: ${{ inputs.CSC }}
+          SOURCE: ${{ inputs.FIRMWARE_SOURCE }}
           VERSION: ${{ steps.firmware.outputs.version }}
+          FIRMWARE_URL: ${{ inputs.FIRMWARE_URL }}
         run: |
           set -euo pipefail
           export ZINEROM_FIRMWARE_CACHE_DIR="$PWD/.zinerom-firmware-cache"
           source ZineROM/engine/ZineROM.sh
-          DOWNLOAD_FIRMWARE "$MODEL" "$CSC" "$PWD/FW" "$VERSION" Samloader ""
+          DOWNLOAD_FIRMWARE "$MODEL" "$CSC" "$PWD/FW" "$VERSION" "$SOURCE" "$FIRMWARE_URL"
           ARCHIVE="$(find "$PWD/FW/$MODEL" -maxdepth 1 -type f -name '*.zip' -size +0c -print -quit)"
           [[ -n "$ARCHIVE" ]] || { echo "::error::Downloaded firmware archive is missing."; exit 1; }
           SIZE_MB="$(du -m "$ARCHIVE" | awk '{print $1}')"
@@ -87,16 +146,18 @@ jobs:
             echo "### Firmware cache result"
             echo ""
             echo "- Model: `$MODEL`"
-            echo "- CSC: `$CSC`"
-            echo "- Version: `$VERSION`"
+            echo "- Source: `$SOURCE`"
+            echo "- CSC: `${CSC:-not used}`"
+            echo "- Version: `${VERSION:-URL-pinned}`"
             echo "- Archive size: `$SIZE_MB MB`"
             echo "- SHA-256: `$SHA256`"
-            echo "- Archive is cached by exact model, CSC, and firmware version."
+            echo "- Cache hit: `${{ steps.firmware-cache.outputs.cache-hit }}`"
+            echo "- Cache identity excludes signed URL query parameters."
           } >> "$GITHUB_STEP_SUMMARY"
           if [[ "$SIZE_MB" -lt 9000 ]]; then
             echo "cacheable=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::Archive is larger than the conservative 9 GB cache threshold; it will be downloaded for this run but not saved to Actions cache."
+            echo "::warning::Archive is larger than the conservative 9 GB cache threshold; it is available for this run but will not be saved to Actions cache."
             echo "cacheable=false" >> "$GITHUB_OUTPUT"
           fi
 
