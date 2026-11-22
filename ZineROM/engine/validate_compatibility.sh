@@ -66,7 +66,28 @@ PATCH_CATALOG="${ZINEROM_PATCH_CATALOG:-$REPO_ROOT/ZineROM/configs/patches.conf}
 declare -A CATALOG_IDS=()
 declare -A CATALOG_ORDERS=()
 while IFS= read -r catalog_line; do
- catalog_line="${catalog_line%list_has() { case ",$1," in *",$2,"*) return 0 ;; *) return 1 ;; esac; }
+ catalog_line="$(printf '%s' "$catalog_line" | tr -d '\r')"
+ case "$catalog_line" in ''|'#'*) continue ;; esac
+ [[ "$(awk -F'|' '{print NF}' <<< "$catalog_line")" -eq 7 ]] || { echo "ERROR: malformed patch catalog row: $catalog_line" >&2; exit 1; }
+ IFS='|' read -r catalog_id catalog_devices catalog_generations catalog_deps catalog_conflicts catalog_paths catalog_order <<< "$catalog_line"
+ [[ "$catalog_id" =~ ^[A-Z0-9_]+$ ]] || { echo "ERROR: invalid patch id '$catalog_id'." >&2; exit 1; }
+ [[ -z "${CATALOG_IDS[$catalog_id]:-}" ]] || { echo "ERROR: duplicate patch id '$catalog_id'." >&2; exit 1; }
+ [[ "$catalog_order" =~ ^[0-9]+$ ]] || { echo "ERROR: invalid order for patch '$catalog_id'." >&2; exit 1; }
+ [[ -z "${CATALOG_ORDERS[$catalog_order]:-}" ]] || { echo "ERROR: duplicate patch order '$catalog_order'." >&2; exit 1; }
+ CATALOG_IDS[$catalog_id]=1
+ CATALOG_ORDERS[$catalog_order]="$catalog_id"
+done < "$PATCH_CATALOG"
+while IFS= read -r catalog_line; do
+ catalog_line="$(printf '%s' "$catalog_line" | tr -d '\r')"
+ case "$catalog_line" in ''|'#'*) continue ;; esac
+ IFS='|' read -r catalog_id catalog_devices catalog_generations catalog_deps catalog_conflicts catalog_paths catalog_order <<< "$catalog_line"
+ for ref in ${catalog_deps//,/ } ${catalog_conflicts//,/ }; do
+  [[ -z "$ref" ]] && continue
+  [[ -n "${CATALOG_IDS[$ref]:-}" ]] || { echo "ERROR: patch '$catalog_id' references unknown patch '$ref'." >&2; exit 1; }
+  [[ "$ref" != "$catalog_id" ]] || { echo "ERROR: patch '$catalog_id' cannot depend on or conflict with itself." >&2; exit 1; }
+ done
+done < "$PATCH_CATALOG"
+list_has() { case ",$1," in *",$2,"*) return 0 ;; *) return 1 ;; esac; }
 patch_enabled() {
  case "$1" in
   PATCH_FLAG_SECURE) [[ "$(printenv PATCH_FLAG_SECURE 2>/dev/null || true)" == true || "$(printenv PATCH_FLAG_SECURE 2>/dev/null || true)" == True ]] ;;
