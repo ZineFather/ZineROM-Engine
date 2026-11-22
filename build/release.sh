@@ -17,7 +17,7 @@ if [ -z "$TOKEN" ]; then
 fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ ! -s "$ZIP_PATH" ]; then
-  echo "ZIP is missing or empty: $ZIP_PATH" >&2
+  echo "Selected output is missing or empty: $ZIP_PATH" >&2
   exit 1
 fi
 
@@ -26,6 +26,7 @@ CUSTOM_BUILD_ID="${CUSTOM_BUILD_ID:-${ROM_NAME} V${ROM_VERSION} [${PORTED_DEVICE
 BASE_FIRMWARE_VERSION="${VERSION:-Unknown}"
 ANDROID_VERSION="${ANDROID_VERSION:-Unknown}"
 ONE_UI_VERSION="${ONE_UI_VERSION:-Unknown}"
+OUTPUT_MODE="${OUTPUT_MODE:-Unknown}"
 CPU_ABILIST="${CPU_ABILIST:-Unknown}"
 FILE_SIZE="$(du -h "$ZIP_PATH" | cut -f1)"
 MD5_SUM="$(md5sum "$ZIP_PATH" | awk '{print $1}')"
@@ -89,10 +90,12 @@ ${GOFILE_LINK:-ZIP and installer are attached to this release below (GitHub reje
 - Base firmware version: $BASE_FIRMWARE_VERSION
 - Android version: $ANDROID_VERSION
 - One UI version: $ONE_UI_VERSION
+- Output mode: $OUTPUT_MODE
 - CPU ABI list: $CPU_ABILIST
 
 #### Build details
 - Filesystem: ${OUTPUT_FILESYSTEM:-Unknown}
+- Compatibility report: ${COMPAT_REPORT_PATH:-not generated}
 - Compressed images: ${COMPRESS_IMG_TO_XZ:-Unknown}
 - UI 8 tethering APEX: ${USE_UI_8_TETHERING_APEX:-Unknown}
 - ZineROM Info app: ${ADD_ZINEROM_INFO_APP:-Unknown}
@@ -154,6 +157,7 @@ fi
 # mirror or the workflow artifact still carries the complete ZIP.
 ASSET_LINES=""
 ASSET_WARNINGS=""
+OUTPUT_ASSET_UPLOADED=false
 
 # GitHub's hard limit is 2 GiB per release asset (2147483648 bytes). Refuse
 # larger files up front instead of streaming gigabytes and failing at the end.
@@ -187,6 +191,7 @@ upload_asset() {
       "https://uploads.github.com/repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?name=${encoded}")"; then
     url="$(printf '%s' "$response" | jq -er '.browser_download_url' 2>/dev/null || true)"
     echo "Attached release asset: ${name} -> ${url:-unknown}"
+    if [ "$file" = "$ZIP_PATH" ]; then OUTPUT_ASSET_UPLOADED=true; fi
     ASSET_LINES="${ASSET_LINES}
 - \`${name}\`: ${url:-attached}"
   else
@@ -199,6 +204,9 @@ upload_asset() {
 
 upload_asset "$ZIP_PATH"
 upload_asset "${ZIP_PATH}.sha256"
+if [ -n "${COMPAT_REPORT_PATH:-}" ] && [ -s "$COMPAT_REPORT_PATH" ]; then
+  upload_asset "$COMPAT_REPORT_PATH"
+fi
 if [ -n "${INSTALLER_ZIP_PATH:-}" ]; then
   upload_asset "$INSTALLER_ZIP_PATH"
   upload_asset "${INSTALLER_ZIP_PATH}.sha256"
@@ -212,8 +220,9 @@ if [ -n "$ASSET_LINES$ASSET_WARNINGS" ] && [ -n "${GITHUB_STEP_SUMMARY:-}" ]; th
   } >> "$GITHUB_STEP_SUMMARY"
 fi
 
-if [ -n "$GOFILE_LINK" ] || [ -n "$ASSET_LINES" ]; then
-  echo "Package is downloadable from at least one mirror."
+if [ -n "$GOFILE_LINK" ] || [ "$OUTPUT_ASSET_UPLOADED" = "true" ] || [ "${OUTPUT_ARTIFACT_AVAILABLE:-false}" = "true" ]; then
+  echo "Selected output is downloadable from a release, mirror, or Actions artifact."
 else
-  echo "::warning title=No reachable download mirror::GoFile and GitHub release assets both refused the package; check the workflow run artifacts if the artifact quota allows."
+  echo "::error title=No downloadable output::GoFile, GitHub release assets, and the Actions artifact all failed."
+  exit 1
 fi
