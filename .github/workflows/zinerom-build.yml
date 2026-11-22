@@ -389,20 +389,35 @@ jobs:
           set -euo pipefail
           FW_URL_ID="${FW_URL%%\?*}"
           FW_URL_ID="${FW_URL_ID%%\#*}"
+          if [[ "$FW_SOURCE" == "Samloader" && -z "$FW_VERSION" ]]; then
+            chmod +x ZineROM/tools/samloader/samloader
+            FW_VERSION="$(ZineROM/tools/samloader/samloader check-update --model "$FW_MODEL" --region "$FW_CSC")"
+          fi
+          if [[ "$FW_SOURCE" == "Samloader" && -z "$FW_VERSION" ]]; then
+            echo "::error::Could not resolve a pinned Samloader firmware version for cache lookup."
+            exit 1
+          fi
           KEY_HASH="$(printf '%s' "$FW_MODEL|$FW_SOURCE|$FW_CSC|$FW_VERSION|$FW_URL_ID" | sha256sum | awk '{print $1}')"
-          echo "key=zinerom-fw-v1-$KEY_HASH" >> "$GITHUB_OUTPUT"
+          {
+            echo "key=zinerom-fw-v1-$KEY_HASH"
+            echo "version=$FW_VERSION"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Restore firmware archive cache
         id: firmware-cache
-        if: inputs.FIRMWARE_SOURCE == 'SamFW Direct Link' || inputs.TARGET_FW_VERSION != ''
         uses: actions/cache/restore@v4
         with:
           path: .zinerom-firmware-cache
           key: ${{ steps.firmware-cache-key.outputs.key }}
 
       - name: Configure firmware cache path
+        env:
+          RESOLVED_FW_VERSION: ${{ steps.firmware-cache-key.outputs.version }}
         run: |
           echo "ZINEROM_FIRMWARE_CACHE_DIR=$(pwd)/.zinerom-firmware-cache" >> "$GITHUB_ENV"
+          if [[ -n "$RESOLVED_FW_VERSION" ]]; then
+            echo "TARGET_FW_VERSION=$RESOLVED_FW_VERSION" >> "$GITHUB_ENV"
+          fi
 
       - name: Download firmware ▶️ ${{ inputs.TARGET_DEVICE }}
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
@@ -411,7 +426,7 @@ jobs:
           DOWNLOAD_FIRMWARE "$TARGET_DEVICE" "$TARGET_DEVICE_CSC" "$FIRM_DIR" "$TARGET_FW_VERSION" "$FIRMWARE_SOURCE" "$TARGET_DEVICE_FIRMWARE_URL"
 
       - name: Save firmware archive cache
-        if: success() && (inputs.FIRMWARE_SOURCE == 'SamFW Direct Link' || inputs.TARGET_FW_VERSION != '') && steps.firmware-cache.outputs.cache-hit != 'true'
+        if: success() && steps.firmware-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: .zinerom-firmware-cache
