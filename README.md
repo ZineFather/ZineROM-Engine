@@ -97,18 +97,24 @@ Only change `TARGET_DEVICE` to the model in the tables. For a pinned release, fi
 | **Galaxy S23 Ultra** | One UI 9.0 (Latest) | `SM-S918B` | `INS` | *(Leave Blank)* | Pulls latest One UI 8.5 / 9.0 on server |
 ---
 
-## 📱 One UI Support
+## 📱 One UI compatibility policy
 
-Supported One UI Versions:
-* **One UI 4**
-* **One UI 5**
-* **One UI 6**
-* **One UI 7**
-* **One UI 8**
-* **One UI 8.5**
-* **One UI 9.0**
+The current remote build workflow exposes these donor generations:
 
-> 💡 **Note:** **ZineROM** is *not* locked to one specific base per One UI version. We work with different Samsung bases depending on the device target and the goal of each build.
+* **One UI 6.1** — Android 14
+* **One UI 7.0** — Android 15
+* **One UI 8.0** — Android 16
+* **One UI 8.5** — Android 16
+
+The workflow checks the extracted donor's `ro.build.version.oneui` and Android release before applying patch modules. One UI 9.x is not selectable in this build pipeline yet; it must not be treated as supported merely because another source branch contains related work.
+
+Compatibility states are deliberately separate from boot testing:
+
+* **A52s / One UI 6.1:** native-generation source path is configured.
+* **A52s / One UI 7.0, 8.0, 8.5:** blocked until explicit A52s kernel and vendor profile evidence is supplied. Acknowledging an experimental port does not bypass missing evidence.
+* **A15, A16, A24:** candidate build paths are configured, but generation-specific device compatibility remains unverified.
+
+A successful source check or package build is not proof of a successful device boot or working hardware.
 
 ---
 
@@ -196,29 +202,23 @@ archive fails the build instead of producing a device with no boot animation.
 
 ---
 
-## 📦 Build workflow
+## 📦 Remote build workflow
 
 Workflow: **ZineROM Engine build** (`.github/workflows/zinerom-build.yml`)
 
-1. Pick a `STOCK_DEVICE` target from the list (short names and profile ids are both accepted by the engine).
-2. Set `TARGET_DEVICE` to the base firmware model and choose the firmware source.
-3. Choose the filesystem, debloat and patch options.
+All firmware preparation, dependency downloads, patching, image generation, packaging, validation and uploading run on GitHub-hosted Linux runners. No full source tree or build directory is downloaded to the developer's laptop.
 
-The workflow resolves the target, validates it, applies the engine patches, builds
-the images and produces:
+Select one output mode per run:
 
-| Output | Name |
-| --- | --- |
-| ROM package | `ZineROM_<Target>_V<version>.zip` + `.sha256` |
-| Recovery installer | `ZineROM_<Target>_V<version>_Recovery.zip` + `.sha256` |
+| Mode | Output | Meaning |
+| --- | --- | --- |
+| **DSU System Image** | `ZineROM_DSU_<Target>.img` + `.sha256` | Ext4 system-image candidate. Kernel DSU config, metadata partition, userdata filesystem, free space and loader support remain unverified. |
+| **Three-Image Recovery ZIP** | `ZineROM_Recovery_Images_<Target>.zip` + `.sha256` | Exactly three configured raw images plus manifest. Image-only manual recovery bundle; no updater-binary and not installable through the recovery ZIP installer interface. |
+| **Full Integrated Installer ZIP** | `ZineROM_Full_Installer_<Target>.zip` + `.sha256` | Device-gated recovery installer containing every partition listed in the target config. This is the flashable ZIP output; CI never flashes devices. |
 
-One complete package per device is produced; the final ZIP is never split. Both
-files are mirrored on GoFile, and the release always carries their `.sha256`
-sidecars. GitHub refuses release assets above 2 GiB, so a package that large is
-listed in the release body as a mirror-only download instead of failing the
-build. Workflow artifacts are uploaded too, but the account's artifact storage
-quota is shared and frequently exhausted; when that happens the run adds an
-explicit warning instead of failing or pretending the upload worked.
+The three modes are independent: only the selected output is assembled and uploaded. The three-image mode is available only for targets configured with exactly three installer partitions; A52s currently has two and is intentionally rejected for that mode.
+
+Every successful output includes a SHA-256 sidecar and compatibility report. The workflow summary records the selected target, One UI generation, output mode, build/package status, checksum, and the Actions run URL for logs. The selected output, checksum and compatibility report are uploaded as an Actions artifact and attached to the release when size limits allow; GoFile remains a mirror fallback. Artifact quota failures are reported explicitly rather than shown as successful uploads.
 
 ---
 
@@ -229,7 +229,7 @@ device-gated installer for **one** target. Inside the ZIP:
 
 * `installer.conf` - target name, accepted device ids, partition list, image size, image SHA-256 and magic;
 * `META-INF/com/google/android/update-binary` - the installer logic;
-* `system.img`, `product.img` - raw, stored entries.
+* Every partition listed in `INSTALLER_PARTITIONS` (for example `system.img`, `product.img`, and `system_ext.img`) - raw, stored entries.
 
 The recovery side (`ZineROM/engine/installer/update-binary`):
 
@@ -245,7 +245,9 @@ Progress lines are printed to the recovery UI and written to
 persistent path (`/sdcard`, `/data/media/0`, `/cache`) so it survives a reboot
 and can be sent in a bug report.
 
-It never writes boot, vendor, dtbo or vbmeta. `tests/test_installer_safety.sh`
+It only writes the explicitly configured installer partitions; the current target profiles do not include boot, vendor, dtbo or vbmeta. CI tests the write path against temporary regular-file fixtures only, never real block devices.
+
+`tests/test_installer_safety.sh`
 runs the unmodified installer against simulated partitions and proves the happy
 path, the capacity guard, the checksum read-back and the sparse-image rejection.
 

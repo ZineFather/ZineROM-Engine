@@ -30,6 +30,7 @@ grep -q '^INSTALLER_PARTITIONS="system product"' <(unzip -p "$TEST_DIR/out/raw.z
 
 # The generic packager must accept a profile id as well as a target folder.
 bash "$GENERIC" A52s5G "$TEST_DIR/images" "$TEST_DIR/out/generic.zip" >/dev/null
+( cd "$TEST_DIR/out" && sha256sum -c generic.zip.sha256 >/dev/null )
 unzip -p "$TEST_DIR/out/generic.zip" installer.conf | grep -q '^ZINEROM_TARGET=A52s$'
 
 # Android sparse images must be expanded to raw bytes for recovery dd.
