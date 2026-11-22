@@ -110,7 +110,7 @@ jobs:
           EXTRACT_FIRMWARE "$TARGET_FW_DIR"
           EXTRACT_SUPER_IMG "$TARGET_FW_DIR"
           EXTRACT_FIRMWARE_IMG "$TARGET_FW_DIR" vendor.img
-          for partition in odm.img vendor_dlkm.img; do
+          for partition in boot.img odm.img vendor_dlkm.img; do
             if [[ -s "$TARGET_FW_DIR/$partition" ]]; then
               EXTRACT_FIRMWARE_IMG "$TARGET_FW_DIR" "$partition"
             fi
