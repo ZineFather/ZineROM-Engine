@@ -938,3 +938,7 @@ jobs:
         if: always() && inputs.BUILD_ERROR_MODE == 'debug'
         shell: bash
         run: |
+          if [ -s "${ZINEROM_BUILD_ERROR_LOG:-}" ]; then
+            echo "::error::Debug mode collected fatal build errors. Download the ZineROM-build-debug-report artifact."
+            exit 1
+          fi
