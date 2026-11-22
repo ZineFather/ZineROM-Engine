@@ -1,8 +1,13 @@
 name: A52s dual-firmware donor preflight
 
-run-name: A52s One UI ${{ inputs.ONE_UI_GENERATION }} donor preflight · A73 → A52s
+run-name: A52s One UI ${{ inputs.ONE_UI_GENERATION || '8.0' }} donor preflight · A73 → A52s
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/a52s-dual-firmware-preflight.yml"
+      - "target/A52s/ports/a73-oneui8-port.conf"
   workflow_dispatch:
     inputs:
       ONE_UI_GENERATION:
@@ -60,10 +65,10 @@ jobs:
 
       - name: Resolve and download both firmware packages
         env:
-          DONOR_CSC: ${{ inputs.DONOR_CSC }}
-          DONOR_REQUESTED_VERSION: ${{ inputs.DONOR_FW_VERSION }}
-          TARGET_CSC: ${{ inputs.TARGET_CSC }}
-          TARGET_REQUESTED_VERSION: ${{ inputs.TARGET_FW_VERSION }}
+          DONOR_CSC: ${{ inputs.DONOR_CSC || 'EGY' }}
+          DONOR_REQUESTED_VERSION: ${{ inputs.DONOR_FW_VERSION || '' }}
+          TARGET_CSC: ${{ inputs.TARGET_CSC || 'EGY' }}
+          TARGET_REQUESTED_VERSION: ${{ inputs.TARGET_FW_VERSION || '' }}
         run: |
           set -euo pipefail
           [[ "$DONOR_CSC" =~ ^[A-Za-z0-9]{3}$ ]] || { echo "::error::A73 CSC must be exactly three alphanumeric characters."; exit 1; }
@@ -126,13 +131,13 @@ jobs:
         run: |
           set -euo pipefail
           bash ZineROM/engine/a52s-dual-firmware-preflight.sh \
-            "$TARGET_FW_DIR" "$DONOR_DIR" "${{ inputs.ONE_UI_GENERATION }}" \
+            "$TARGET_FW_DIR" "$DONOR_DIR" "${{ inputs.ONE_UI_GENERATION || '8.0' }}" \
             "$GITHUB_WORKSPACE/a52s-dual-firmware-preflight.md"
 
       - name: Upload compatibility evidence
         uses: actions/upload-artifact@v4
         with:
-          name: A52s_OneUI_${{ inputs.ONE_UI_GENERATION }}_A73_Donor_Preflight
+          name: A52s_OneUI_${{ inputs.ONE_UI_GENERATION || '8.0' }}_A73_Donor_Preflight
           path: a52s-dual-firmware-preflight.md
           if-no-files-found: error
           retention-days: 14
