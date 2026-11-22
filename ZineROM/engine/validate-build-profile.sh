@@ -37,6 +37,14 @@ case "$status" in
   blocked) echo "ERROR: build blocked: $notes" >&2; exit 1 ;;
   *) echo "ERROR: invalid compatibility status '$status'." >&2; exit 1;;
 esac
+if [[ "$output" == "recovery-images" ]]; then
+  partitions="$(sed -n 's/^INSTALLER_PARTITIONS=//p' "$ROOT/target/$folder/config" | head -n1 | tr -d '\r')"
+  read -r -a partition_list <<< "$partitions"
+  if [[ ${#partition_list[@]} -ne 3 ]]; then
+    echo "ERROR: Three-Image Recovery ZIP requires exactly three configured partitions; target '$folder' has ${#partition_list[@]}." >&2
+    exit 1
+  fi
+fi
 if [[ "$folder" == "A52s" && "$oneui" != "6.1" ]]; then
   config="$ROOT/target/A52s/config"
   for key in A52S_KERNEL_PROFILE A52S_VENDOR_PROFILE; do
