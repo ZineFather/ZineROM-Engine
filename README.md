@@ -315,14 +315,24 @@ These are download-catalog entries, not compatibility claims. Select the CSC tha
 
 ### How to use it
 
-1. Open **Actions → Warm Samsung firmware cache → Run workflow**.
-2. Choose a catalog model or **Custom model**.
-3. Choose Samloader and enter that model's CSC, or choose SamFW Direct Link and provide a direct firmware-file URL.
-4. Leave the version blank for Samloader to resolve the latest available release, or provide an exact version to pin it.
-5. The workflow restores the matching cache entry first. On a miss it downloads the archive and saves it if it is below the conservative 9 GB per-archive threshold.
-6. The normal build and A52s dual-firmware preflight use the same model/CSC/version cache identity, so a warmed archive can be reused without downloading it again.
+For the A73 → A52s work, the two pinned Egypt (EGY) bases are:
 
-The ZineROM build's `TARGET_DEVICE` field remains a free-text model input so custom models are possible without exceeding GitHub's 25-input workflow limit. Enter the exact same model, CSC, source and firmware version used to warm the cache; the build checks for that matching entry automatically. GitHub's workflow-dispatch form cannot dynamically populate a dropdown from the live cache contents, so the cache catalog is the static picker and the actual cache hit is confirmed in the run logs/summary.
+| Base | Exact Samloader version tuple | Firmware archive |
+|---|---|---:|
+| Galaxy A73 One UI 6.1 / Android 14 | `A736BXXU7EXDC/A736BOJM7EXDC/A736BXXU7EXDC` | about 7.48 GB |
+| Galaxy A73 One UI 8.0 / Android 16 | `A736BXXSCGZH1/A736BOJMCGZH1/A736BXXSCGZH1` | about 8.14 GB |
+
+Sources: [A73 One UI 6.1 EGY firmware](https://samfw.com/firmware/SM-A736B/EGY/A736BXXU7EXDC) · [A73 One UI 8.0 EGY firmware](https://samfw.com/firmware/SM-A736B/EGY/A736BXXSCGZH1).
+
+1. Open **Actions → Warm Samsung firmware cache → Run workflow**.
+2. Choose `SM-A736B`, source **Samloader**, and CSC **EGY**.
+3. Choose **6.1** in `A73_ONE_UI_BASE`, leave `FIRMWARE_VERSION` empty, and run the workflow.
+4. Run it again with **8.0** selected.
+5. Each run restores its exact matching cache entry first; on a miss, it downloads the pinned archive and saves it.
+6. In **ZineROM Engine build**, select `TARGET_DEVICE=SM-A736B` and the matching `ONE_UI_GENERATION`. If `TARGET_FW_VERSION` is empty, the build pins the same exact version tuple automatically.
+7. The A52s dual-firmware preflight accepts both generations and uses the same archive cache keys.
+
+The normal build's `TARGET_DEVICE` field remains free-text so custom models are possible without exceeding GitHub's 25-input workflow limit. GitHub's workflow-dispatch form cannot dynamically populate a dropdown from live cache contents, so the cache workflow provides the static preset selector and the run summary confirms whether the archive was a cache hit.
 
 ### Storage and retention
 
@@ -337,4 +347,4 @@ Official details: [GitHub dependency caching and eviction](https://docs.github.c
 
 One UI 9.0 is now present in the build selector so the requested generation is represented explicitly. The A52s compatibility registry marks it **blocked** until a verified donor integration, A52s kernel/vendor/HAL profile, Android release mapping, and real-device validation are available. Selecting it must stop during preflight; this is intentional and does not create a flashable build.
 
-For One UI 8.0 donor research, use exact model IDs **SM-M556B (Galaxy M55)** and **SM-A736B (Galaxy A73)**. Known One UI 8 source builds include M55 `M556BXXU4CYJ4` and A73 `A736BXXSCGZK3` (availability varies by CSC; the latest A73 release may not yet be on every region). M55 One UI 8.5 is a different Android 16 source track, including `M556BXXU5DZE3`; do not select it when the requested generation is 8.0. A73 is the closer starting point for the A52s Snapdragon 778G platform, while M55 is a separate Snapdragon 7 Gen 1 donor. Similar SoC family does not establish firmware or hardware compatibility.
+For One UI 8.0 donor research, use exact model IDs **SM-M556B (Galaxy M55)** and **SM-A736B (Galaxy A73)**. For the pinned Egypt A73 One UI 8.0 base, use `A736BXXSCGZH1`; the matching One UI 6.1 base is `A736BXXU7EXDC`. Other CSCs can have different available builds. M55 One UI 8.5 is a different Android 16 source track, including `M556BXXU5DZE3`; do not select it when the requested generation is 8.0. A73 is the closer starting point for the A52s Snapdragon 778G platform, while M55 is a separate Snapdragon 7 Gen 1 donor. Similar SoC family does not establish firmware or hardware compatibility.
