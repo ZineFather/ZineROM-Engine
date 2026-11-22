@@ -28,8 +28,15 @@ if bash "$GUARD" A52s 8.5 full-installer true >"$tmp/out" 2>&1; then
 fi
 grep -q 'A52S_KERNEL_PROFILE' "$tmp/out"
 
+# One UI 9 is a recognized selection but blocked until a real A52s port profile exists.
+if bash "$GUARD" A52s 9.0 dsu >"$tmp/out" 2>&1; then
+  echo "FAIL: A52s One UI 9 passed without an integration profile." >&2
+  exit 1
+fi
+grep -q 'No verified One UI 9 donor-to-A52s integration' "$tmp/out"
+
 # Missing generation and invalid output mode must fail closed.
-if bash "$GUARD" A52s 9.0 dsu >/dev/null 2>&1; then exit 1; fi
+if bash "$GUARD" A52s 10.0 dsu >/dev/null 2>&1; then exit 1; fi
 if bash "$GUARD" A52s 6.1 random >/dev/null 2>&1; then exit 1; fi
 
 echo "PASS: build profile guard blocks unsafe cross-generation assumptions."
