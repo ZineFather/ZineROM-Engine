@@ -70,8 +70,8 @@ Reviewed upstream `SN-Abdullah-Al-Noman/QuantumROM` at commit
 ### Imported into this engine
 
 - Android 17 `ScreenRecordingCallbackController.dispatchCallbacks()`
-  handling was added to `PATCH_FLAG_SECURE`. It is selected only by the
-  Android 15/16/17 branch of that patch function.
+  handling was added to `PATCH_FLAG_SECURE`. It is selected only for Android 17;
+  Android 15/16 retain their existing three-method patch set.
 - Regression coverage is in `tests/test_android17_flag_secure.sh` and is
   included in both the engine test workflow and the build self-checks.
 
