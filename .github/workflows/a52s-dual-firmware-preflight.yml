@@ -63,7 +63,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends p7zip-full lz4 liblz4-1 liblz4-dev \
             android-sdk-libsparse-utils e2fsprogs python3 zip unzip jq xxd
 
-      - name: Resolve and download both firmware packages
+      - name: Resolve and pin both firmware versions
+        id: firmware
         env:
           DONOR_CSC: ${{ inputs.DONOR_CSC || 'EGY' }}
           DONOR_REQUESTED_VERSION: ${{ inputs.DONOR_FW_VERSION || '' }}
@@ -73,6 +74,8 @@ jobs:
           set -euo pipefail
           [[ "$DONOR_CSC" =~ ^[A-Za-z0-9]{3}$ ]] || { echo "::error::A73 CSC must be exactly three alphanumeric characters."; exit 1; }
           [[ "$TARGET_CSC" =~ ^[A-Za-z0-9]{3}$ ]] || { echo "::error::A52s CSC must be exactly three alphanumeric characters."; exit 1; }
+          [[ "$DONOR_REQUESTED_VERSION" != *$'\\n'* && "$DONOR_REQUESTED_VERSION" != *$'\\r'* ]] || exit 1
+          [[ "$TARGET_REQUESTED_VERSION" != *$'\\n'* && "$TARGET_REQUESTED_VERSION" != *$'\\r'* ]] || exit 1
           chmod +x ZineROM/tools/samloader/samloader
           DONOR_VERSION="$DONOR_REQUESTED_VERSION"
           TARGET_VERSION="$TARGET_REQUESTED_VERSION"
@@ -82,24 +85,95 @@ jobs:
           if [[ -z "$TARGET_VERSION" ]]; then
             TARGET_VERSION="$(ZineROM/tools/samloader/samloader check-update --model SM-A528B --region "$TARGET_CSC")"
           fi
-          [[ -n "$DONOR_VERSION" && "$DONOR_VERSION" != *$'\n'* && "$DONOR_VERSION" != *$'\r'* ]] || { echo "::error::Could not resolve a valid A73 firmware version."; exit 1; }
-          [[ -n "$TARGET_VERSION" && "$TARGET_VERSION" != *$'\n'* && "$TARGET_VERSION" != *$'\r'* ]] || { echo "::error::Could not resolve a valid A52s firmware version."; exit 1; }
+          [[ -n "$DONOR_VERSION" && "$DONOR_VERSION" != *$'\\n'* && "$DONOR_VERSION" != *$'\\r'* ]] || { echo "::error::Could not resolve a valid A73 firmware version."; exit 1; }
+          [[ -n "$TARGET_VERSION" && "$TARGET_VERSION" != *$'\\n'* && "$TARGET_VERSION" != *$'\\r'* ]] || { echo "::error::Could not resolve a valid A52s firmware version."; exit 1; }
+          DONOR_HASH="$(printf '%s' "SM-A736B|$DONOR_CSC|$DONOR_VERSION|samloader" | sha256sum | awk '{print $1}')"
+          TARGET_HASH="$(printf '%s' "SM-A528B|$TARGET_CSC|$TARGET_VERSION|samloader" | sha256sum | awk '{print $1}')"
+          {
+            echo "donor_version=$DONOR_VERSION"
+            echo "target_version=$TARGET_VERSION"
+            echo "donor_key=zinerom-fw-v1-$DONOR_HASH"
+            echo "target_key=zinerom-fw-v1-$TARGET_HASH"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Restore A73 donor firmware cache
+        id: donor-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .zinerom-firmware-cache
+          key: ${{ steps.firmware.outputs.donor_key }}
+
+      - name: Download or reuse A73 donor firmware
+        env:
+          DONOR_CSC: ${{ inputs.DONOR_CSC || 'EGY' }}
+          DONOR_VERSION: ${{ steps.firmware.outputs.donor_version }}
+        run: |
+          set -euo pipefail
+          export ZINEROM_FIRMWARE_CACHE_DIR="$PWD/.zinerom-firmware-cache"
           source ZineROM/engine/ZineROM.sh
           DOWNLOAD_FIRMWARE SM-A736B "$DONOR_CSC" "$PWD/FW/donor" "$DONOR_VERSION" Samloader ""
-          DOWNLOAD_FIRMWARE SM-A528B "$TARGET_CSC" "$PWD/FW/target" "$TARGET_VERSION" Samloader ""
           {
             echo "DONOR_DIR=$PWD/FW/donor/SM-A736B"
-            echo "TARGET_FW_DIR=$PWD/FW/target/SM-A528B"
             echo "DONOR_FW_VERSION=$DONOR_VERSION"
+          } >> "$GITHUB_ENV"
+
+      - name: Save A73 donor firmware cache
+        if: success() && steps.donor-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .zinerom-firmware-cache
+          key: ${{ steps.firmware.outputs.donor_key }}
+
+      - name: Clear cache workspace before restoring target archive
+        run: rm -rf .zinerom-firmware-cache
+
+      - name: Restore A52s target firmware cache
+        id: target-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .zinerom-firmware-cache
+          key: ${{ steps.firmware.outputs.target_key }}
+
+      - name: Download or reuse A52s target firmware
+        env:
+          TARGET_CSC: ${{ inputs.TARGET_CSC || 'EGY' }}
+          TARGET_VERSION: ${{ steps.firmware.outputs.target_version }}
+        run: |
+          set -euo pipefail
+          export ZINEROM_FIRMWARE_CACHE_DIR="$PWD/.zinerom-firmware-cache"
+          source ZineROM/engine/ZineROM.sh
+          DOWNLOAD_FIRMWARE SM-A528B "$TARGET_CSC" "$PWD/FW/target" "$TARGET_VERSION" Samloader ""
+          {
+            echo "TARGET_FW_DIR=$PWD/FW/target/SM-A528B"
             echo "TARGET_FW_VERSION=$TARGET_VERSION"
           } >> "$GITHUB_ENV"
+
+      - name: Save A52s target firmware cache
+        if: success() && steps.target-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .zinerom-firmware-cache
+          key: ${{ steps.firmware.outputs.target_key }}
+
+      - name: Record firmware inputs
+        env:
+          DONOR_CSC: ${{ inputs.DONOR_CSC || 'EGY' }}
+          TARGET_CSC: ${{ inputs.TARGET_CSC || 'EGY' }}
+          DONOR_VERSION: ${{ steps.firmware.outputs.donor_version }}
+          TARGET_VERSION: ${{ steps.firmware.outputs.target_version }}
+          DONOR_CACHE_HIT: ${{ steps.donor-cache.outputs.cache-hit }}
+          TARGET_CACHE_HIT: ${{ steps.target-cache.outputs.cache-hit }}
+        run: |
           {
             echo "### Firmware inputs"
             echo ""
             echo "- Donor: Galaxy A73 5G (SM-A736B), CSC $DONOR_CSC, firmware $DONOR_VERSION"
             echo "- Hardware stack source: Galaxy A52s 5G (SM-A528B), CSC $TARGET_CSC, firmware $TARGET_VERSION"
-            echo "- Requested donor generation: One UI ${{ inputs.ONE_UI_GENERATION }}"
-            echo "- Both archives are downloaded and processed on this GitHub-hosted runner."
+            echo "- Requested donor generation: One UI ${{ inputs.ONE_UI_GENERATION || '8.0' }}"
+            echo "- A73 cache hit: ${DONOR_CACHE_HIT:-false}"
+            echo "- A52s cache hit: ${TARGET_CACHE_HIT:-false}"
+            echo "- Cache keys match the ZineROM Build and Warm Firmware Cache workflows."
+            echo "- Firmware archives remain separate from the extracted working directories."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Extract A73 donor system partitions and A52s vendor
