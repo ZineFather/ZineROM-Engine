@@ -1,0 +1,60 @@
+name: ZineROM Engine tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ZineROM/engine/**"
+      - "ZineROM/configs/**"
+      - "target/**"
+      - "tests/**"
+      - ".github/workflows/**"
+  pull_request:
+    paths:
+      - "ZineROM/engine/**"
+      - "ZineROM/configs/**"
+      - "target/**"
+      - "tests/**"
+      - ".github/workflows/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zinerom-engine-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Static engine regression tests
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zip unzip curl
+
+      - name: Run engine regression suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          for test in \
+            test_target_registry.sh \
+            test_boot_animations.sh \
+            test_a52s_installer.sh \
+            test_installer_safety.sh \
+            test_optional_apps.sh \
+            test_firmware_source.sh \
+            test_mtk_bluetooth.sh \
+            test_android17_app_gate.sh \
+            test_build_profile_guard.sh \
+            test_compatibility_preflight.sh \
+            test_image_bundle.sh; do
+            echo "::group::$test"
+            bash "tests/$test"
+            echo "::endgroup::"
+          done
