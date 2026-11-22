@@ -84,6 +84,9 @@ jobs:
       - name: Firmware base catalog and cache integration
         run: bash tests/test_firmware_base_catalog.sh
 
+      - name: A73 One UI base pins and F2FS loop support
+        run: bash tests/test_a73_dual_ui_bases_and_loop.sh
+
       - name: MTK Bluetooth patches
         run: bash tests/test_mtk_bluetooth.sh
 
