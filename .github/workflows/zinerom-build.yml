@@ -39,6 +39,7 @@ on:
           - "7.0"
           - "8.0"
           - "8.5"
+          - "9.0"
         default: "6.1"
 
       ALLOW_EXPERIMENTAL_PORT:
@@ -64,7 +65,7 @@ on:
         default: true
 
       TARGET_DEVICE:
-        description: "Target device model (Base) (e.g. SM-A528B, SM-S911B, or type any new device)"
+        description: "Donor firmware model (A52s One UI 8 experiments: SM-A736B for A73 or SM-M556B for M55). This pipeline still requires a verified A52s kernel/vendor profile before producing flashable output."
         required: true
         type: string
         default: "SM-A528B"
