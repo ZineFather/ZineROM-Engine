@@ -124,7 +124,8 @@ Reviewed upstream `SN-Abdullah-Al-Noman/QuantumROM` at commit
 ### Optional patch risk controls
 
 The build workflow exposes optional patch inputs directly on the **Run workflow**
-screen. All security- or integrity-weakening options default to `false` and
+screen. China Smart Manager and Samsung flagship apps share one version-gated
+feature-pack switch so the workflow stays within GitHub's 25-input limit. All security- or integrity-weakening options default to `false` and
 are checked by `ZineROM/engine/security-patch-policy.sh` before firmware work
 starts. Enabling any of them also requires
 `ACKNOWLEDGE_SECURITY_RISKS=true`.
