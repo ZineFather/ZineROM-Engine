@@ -9,6 +9,7 @@ on:
         type: choice
         options:
           - SM-M556B
+          - SM-A736B
           - SM-S916B
           - SM-S916N
         default: SM-M556B
