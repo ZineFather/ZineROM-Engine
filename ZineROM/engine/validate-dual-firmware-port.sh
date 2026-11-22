@@ -38,7 +38,7 @@ for p in odm vendor_dlkm; do
   [[ -d "$TARGET/$p" ]] || warning "A52s optional partition not found: $p"
 done
 
-DONOR_BUILD_PROP="$DONOR/system/system/build.prop"
+SDK=""\nDONOR_BUILD_PROP="$DONOR/system/system/build.prop"
 TARGET_VENDOR_PROP="$TARGET/vendor/build.prop"
 [[ -f "$DONOR_BUILD_PROP" ]] || bad "Donor system build.prop missing"
 [[ -f "$TARGET_VENDOR_PROP" ]] || bad "A52s vendor build.prop missing"
