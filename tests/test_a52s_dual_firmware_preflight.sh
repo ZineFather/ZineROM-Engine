@@ -17,6 +17,7 @@ cat > "$TARGET/vendor/etc/vintf/manifest.xml" <<'EOF'
 </manifest>
 EOF
 cat > "$TARGET/vendor/build.prop" <<'EOF'
+ro.product.model=SM-A528B
 ro.vndk.version=30
 ro.vendor.build.version.release=14
 ro.vendor.build.version.sdk=34
@@ -24,6 +25,7 @@ EOF
 : > "$TARGET/vendor/etc/selinux/vendor_sepolicy.cil"
 dd if=/dev/zero of="$TARGET/boot.img" bs=4096 count=2 status=none
 cat > "$DONOR/system/system/build.prop" <<'EOF'
+ro.product.model=SM-A736B
 ro.build.version.oneui=80000
 ro.system.build.version.release=16
 ro.build.version.sdk=36
@@ -43,6 +45,14 @@ grep -q 'Android API level | BLOCKED_MISMATCH_OR_UNKNOWN' "$TMP/report.md"
 grep -q 'VINTF compatibility | UNVERIFIED' "$TMP/report.md"
 grep -q 'Kernel compatibility | UNVERIFIED' "$TMP/report.md"
 grep -q 'Device boot / hardware functions | NOT TESTED' "$TMP/report.md"
+grep -q 'SM-A736B (extracted identity verified)' "$TMP/report.md"
+grep -q 'SM-A528B (extracted identity verified)' "$TMP/report.md"
+sed -i 's/ro.product.model=SM-A736B/ro.product.model=SM-A556B/' "$DONOR/system/system/build.prop"
+if bash "$SCRIPT" "$TARGET" "$DONOR" 8.0 "$TMP/wrong-donor-model.md" >/dev/null 2>&1; then
+  echo "ERROR: firmware with a non-A73 donor model was accepted." >&2
+  exit 1
+fi
+sed -i 's/ro.product.model=SM-A556B/ro.product.model=SM-A736B/' "$DONOR/system/system/build.prop"
 if bash "$SCRIPT" "$TARGET" "$DONOR" 7.0 "$TMP/wrong-generation.md" >/dev/null 2>&1; then
   echo "ERROR: donor generation mismatch was accepted." >&2
   exit 1
