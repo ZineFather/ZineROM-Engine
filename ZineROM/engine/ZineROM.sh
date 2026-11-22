@@ -998,8 +998,10 @@ PATCH_FLAG_SECURE() {
 			FILE_3="${WORK_DIR}/smali/com/android/server/devicepolicy/DevicePolicyManagerService.smali"
 			METHOD_NAME_3=".method public final getScreenCaptureDisabled(Landroid/content/ComponentName;IZ)Z"
 
-            FILE_4="${WORK_DIR}/smali_classes2/com/android/server/wm/ScreenRecordingCallbackController.smali"
-            METHOD_NAME_4=".method public final dispatchCallbacks(Landroid/util/ArraySet;Z)V"
+            if [[ "$ANDROID_VERSION" == "17" ]]; then
+                FILE_4="${WORK_DIR}/smali_classes2/com/android/server/wm/ScreenRecordingCallbackController.smali"
+                METHOD_NAME_4=".method public final dispatchCallbacks(Landroid/util/ArraySet;Z)V"
+            fi
             ;;
         *)
             echo "- Unsupported Android version: $ANDROID_VERSION"
