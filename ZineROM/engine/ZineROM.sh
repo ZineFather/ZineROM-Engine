@@ -1118,6 +1118,39 @@ DISABLE_SIGNATURE_VERIFICATION() {
 }
 
 
+# Imported from QuantumROM as an explicit opt-in only. This bypasses the
+# shared-user signing compatibility check on Android 15/17 and weakens the
+# package-signature trust boundary; never enable it by default.
+PATCH_APK_SHARED_USER_ID_VERIFICATION() {
+    if [ "$#" -ne 2 ]; then
+        echo "Usage: ${FUNCNAME[0]} <EXTRACTED_FIRMWARE_DIRECTORY> <EXTRACTED_SERVICES_DIRECTORY>" >&2
+        return 1
+    fi
+
+    local EXTRACTED_FIRM_DIR="$1"
+    local SERVICES_DIR="$2"
+    local ANDROID_VERSION
+    ANDROID_VERSION="$(GET_PROP "$EXTRACTED_FIRM_DIR" system ro.system.build.version.release)"
+
+    case "$ANDROID_VERSION" in
+        15|17)
+            local FILE="$SERVICES_DIR/smali_classes2/com/android/server/pm/PackageManagerServiceUtils.smali"
+            local METHOD_NAME=".method public static canJoinSharedUserId(Ljava/lang/String;Landroid/content/pm/SigningDetails;Lcom/android/server/pm/SharedUserSetting;I)Z"
+            local REPLACE_BODY='
+    .locals 1
+    const/4 v0, 0x1
+    return v0
+            '
+            echo "WARNING: bypassing shared-user signing compatibility checks (Android $ANDROID_VERSION)."
+            REPLACE_SMALI_METHOD "$FILE" "$METHOD_NAME" "$REPLACE_BODY"
+            ;;
+        *)
+            echo "Shared-user signature bypass is unsupported on Android $ANDROID_VERSION; no change made."
+            ;;
+    esac
+}
+
+
 PATCH_KNOX_GUARD() {
     echo " "
 
