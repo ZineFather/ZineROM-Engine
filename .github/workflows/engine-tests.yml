@@ -58,7 +58,8 @@ jobs:
             test_build_profile_guard.sh \
             test_compatibility_preflight.sh \
             test_image_bundle.sh \
-            test_a52s_dual_firmware_preflight.sh \\\n            test_a73_a52s_port_guide.sh; do
+            test_a52s_dual_firmware_preflight.sh \
+            test_a73_a52s_port_guide.sh; do
             echo "::group::$test"
             bash "tests/$test"
             echo "::endgroup::"
