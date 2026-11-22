@@ -389,13 +389,558 @@ jobs:
           sudo modprobe f2fs || true
           mkdir -p FW WORK OUT
 
-      - name: Set up loop devices
+      - name: Set up and verify loop devices
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          sudo modprobe loop || true
+          if ! grep -Eq '[[:space:]]7[[:space:]]+loop
+      - name: Engine self-checks
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
-          sudo modprobe loop || true
-          for i in {0..15}; do
-            sudo mknod -m 0660 /dev/loop$i b 7 $i 2>/dev/null || true
+          set -euo pipefail
+          bash tests/test_target_registry.sh
+          bash tests/test_boot_animations.sh
+          bash tests/test_a52s_installer.sh
+          bash tests/test_installer_safety.sh
+          bash tests/test_optional_apps.sh
+          bash tests/test_firmware_source.sh
+          bash tests/test_mtk_bluetooth.sh
+          bash tests/test_android17_app_gate.sh
+          bash tests/test_android17_flag_secure.sh
+          bash tests/test_security_patch_policy.sh
+          bash tests/test_secure_folder_patch.sh
+          bash tests/test_shared_user_bypass.sh
+          bash tests/test_build_profile_guard.sh
+          bash tests/test_compatibility_preflight.sh
+          bash tests/test_image_bundle.sh
+          bash tests/test_firmware_base_catalog.sh
+
+      - name: Calculate firmware cache key
+        id: firmware-cache-key
+        env:
+          FW_MODEL: ${{ inputs.TARGET_DEVICE }}
+          FW_SOURCE: ${{ inputs.FIRMWARE_SOURCE }}
+          FW_CSC: ${{ inputs.TARGET_DEVICE_CSC }}
+          FW_VERSION: ${{ inputs.TARGET_FW_VERSION }}
+          FW_URL: ${{ inputs.TARGET_DEVICE_FIRMWARE_URL }}
+        run: |
+          set -euo pipefail
+          FW_URL_ID="${FW_URL%%\?*}"
+          FW_URL_ID="${FW_URL_ID%%\#*}"
+          if [[ "$FW_SOURCE" == "Samloader" && "$FW_MODEL" == "SM-A736B" && -z "$FW_VERSION" ]]; then
+            case "$ONE_UI_GENERATION" in
+              "6.1") FW_VERSION="A736BXXU7EXDC/A736BOJM7EXDC/A736BXXU7EXDC" ;;
+              "8.0") FW_VERSION="A736BXXSCGZH1/A736BOJMCGZH1/A736BXXSCGZH1" ;;
+            esac
+          fi
+          if [[ "$FW_SOURCE" == "Samloader" && -z "$FW_VERSION" ]]; then
+            chmod +x ZineROM/tools/samloader/samloader
+            FW_VERSION="$(ZineROM/tools/samloader/samloader check-update --model "$FW_MODEL" --region "$FW_CSC")"
+          fi
+          if [[ "$FW_SOURCE" == "Samloader" && -z "$FW_VERSION" ]]; then
+            echo "::error::Could not resolve a pinned Samloader firmware version for cache lookup."
+            exit 1
+          fi
+          if [[ "$FW_SOURCE" == "Samloader" ]]; then
+            CACHE_ID="$FW_MODEL|$FW_CSC|$FW_VERSION|samloader"
+          else
+            CACHE_ID="$FW_MODEL|$FW_VERSION|direct|$FW_URL_ID"
+          fi
+          KEY_HASH="$(printf '%s' "$CACHE_ID" | sha256sum | awk '{print $1}')"
+          {
+            echo "key=zinerom-fw-v1-$KEY_HASH"
+            echo "version=$FW_VERSION"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Restore firmware archive cache
+        id: firmware-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .zinerom-firmware-cache
+          key: ${{ steps.firmware-cache-key.outputs.key }}
+
+      - name: Configure firmware cache path
+        env:
+          RESOLVED_FW_VERSION: ${{ steps.firmware-cache-key.outputs.version }}
+        run: |
+          echo "ZINEROM_FIRMWARE_CACHE_DIR=$(pwd)/.zinerom-firmware-cache" >> "$GITHUB_ENV"
+          if [[ -n "$RESOLVED_FW_VERSION" ]]; then
+            echo "TARGET_FW_VERSION=$RESOLVED_FW_VERSION" >> "$GITHUB_ENV"
+          fi
+
+      - name: Download firmware ▶️ ${{ inputs.TARGET_DEVICE }}
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          DOWNLOAD_FIRMWARE "$TARGET_DEVICE" "$TARGET_DEVICE_CSC" "$FIRM_DIR" "$TARGET_FW_VERSION" "$FIRMWARE_SOURCE" "$TARGET_DEVICE_FIRMWARE_URL"
+
+      - name: Save firmware archive cache
+        if: success() && steps.firmware-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .zinerom-firmware-cache
+          key: ${{ steps.firmware-cache-key.outputs.key }}
+
+
+      - name: Extract firmware
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          EXTRACT_FIRMWARE "$FIRM_DIR/$TARGET_DEVICE"
+
+      - name: Extract super.img
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          EXTRACT_SUPER_IMG "$FIRM_DIR/$TARGET_DEVICE"
+
+      - name: Extract firmware img
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          EXTRACT_FIRMWARE_IMG "$FIRM_DIR/$TARGET_DEVICE" "all"
+
+      - name: Compatibility and patch preflight
+        run: |
+          set -euo pipefail
+          case "$OUTPUT_MODE" in
+            "DSU System Image") COMPAT_MODE=dsu ;;
+            "Three-Image Recovery ZIP") COMPAT_MODE=recovery-images ;;
+            "Full Integrated Installer ZIP") COMPAT_MODE=full-installer ;;
+            *) echo "::error::Unknown output mode: $OUTPUT_MODE"; exit 1 ;;
+          esac
+          COMPAT_REPORT_PATH="$WORK_DIR/compatibility-report.md"
+          bash ZineROM/engine/validate_compatibility.sh "$TARGET_DIR" "$FIRM_DIR/$TARGET_DEVICE" "$ONE_UI_GENERATION" "$COMPAT_MODE" "$OUTPUT_FILESYSTEM" "$COMPAT_REPORT_PATH"
+          echo "COMPAT_REPORT_PATH=$COMPAT_REPORT_PATH" >> "$GITHUB_ENV"
+
+      - name: Install optional ZineROM apps
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        run: |
+          set -euo pipefail
+          ADD_ZINEROM_INFO_APP="${ADD_ZINEROM_INFO_APP:-true}"
+          ADD_ZINDEX_APP="${ADD_ZINDEX_APP:-false}"
+          bash ZineROM/engine/install_optional_apps.sh "$FIRM_DIR/$TARGET_DEVICE" "$ADD_ZINEROM_INFO_APP" "$ADD_ZINDEX_APP" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Decode odm, omc
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          DECODE_OMC "$FIRM_DIR/$TARGET_DEVICE" "$OUT_DIR"
+
+      - name: Debloat ROM - ${{ inputs.DEBLOAT_ROM }}
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        run: |
+          source "$(pwd)/ZineROM/engine/debloat.sh"
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          if [ "$DEBLOAT_ROM" = "true" ] || [ "$DEBLOAT_ROM" = "True" ]; then
+              DEBLOAT "$FIRM_DIR/$TARGET_DEVICE"
+          fi
+
+      - name: Apply target configuration and boot animations
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        run: |
+          # Engine functions predate `set -u`; keep -e/-o pipefail for real
+          # failures without turning legacy optional variables into aborts.
+          set -eo pipefail
+          source "$(pwd)/ZineROM/engine/debloat.sh"
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+
+          if [ "$STOCK_DEVICE" != "None" ]; then
+              APPLY_STOCK_CONFIG "$STOCK_DEVICE" "$FIRM_DIR/$TARGET_DEVICE"
+              DECOMPILE "$APKTOOL" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework/ssrm.jar" "$WORK_DIR"
+              PATCH_SSRM "$WORK_DIR/ssrm"
+              RECOMPILE "$APKTOOL" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework" "$WORK_DIR/ssrm" "$WORK_DIR"
+              mv -f "$WORK_DIR/ssrm.jar" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework/"
+          fi
+
+      - name: Run ZineROM patch modules
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        run: |
+          set -euo pipefail
+          engine_modules="$(find ZineROM/patches -mindepth 2 -maxdepth 2 -type f -name '*.sh' 2>/dev/null | wc -l)"
+          target_modules=0
+          if [ -n "${TARGET_DIR:-}" ] && [ -d "$TARGET_DIR/patches" ]; then
+            target_modules="$(find "$TARGET_DIR/patches" -maxdepth 1 -type f -name '*.sh' 2>/dev/null | wc -l)"
+          fi
+          if [ "$engine_modules" -eq 0 ] && [ "$target_modules" -eq 0 ]; then
+            echo "No standalone patch modules are defined yet; the engine functions above are the active patch set." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "Patch modules: $engine_modules shared, $target_modules target-specific."
+          ZINEROM_PATCH_LOG_DIR="$(pwd)/WORK/patch-logs" \
+            bash ZineROM/patches/run.sh "$FIRM_DIR/$TARGET_DEVICE" "${TARGET_DIR:-}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Add China Smart Manager - ${{ inputs.ADD_CHINA_SMART_MANAGER }}
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          if [ "$ADD_CHINA_SMART_MANAGER" = "true" ] || [ "$ADD_CHINA_SMART_MANAGER" = "True" ]; then
+              ADD_CHINA_SMART_MANAGER "$FIRM_DIR/$TARGET_DEVICE"
+          fi
+
+      - name: Add Samsung flagship apps - ${{ inputs.ADD_SAMSUNG_FLAGSHIP_APPS }}
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          if [ "$ADD_SAMSUNG_FLAGSHIP_APPS" = "true" ] || [ "$ADD_SAMSUNG_FLAGSHIP_APPS" = "True" ]; then
+              ADD_SAMSUNG_FLAGSHIP_APPS "$FIRM_DIR/$TARGET_DEVICE"
+          fi
+
+      - name: Add custom features - ${{ inputs.ADD_CUSTOM_FEATURES }}
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          if [ "$ADD_CUSTOM_FEATURES" = "true" ] || [ "$ADD_CUSTOM_FEATURES" = "True" ]; then
+              APPLY_CUSTOM_FEATURES "$FIRM_DIR/$TARGET_DEVICE"
+          fi
+
+      - name: Apply optional framework patches
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        run: |
+          set -euo pipefail
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          FRAMEWORK_PATCH_SELECTED=false
+          for flag in PATCH_FLAG_SECURE PATCH_SECURE_FOLDER PATCH_PRIVATE_SHARE PATCH_SHARED_USER_ID_BYPASS LOWER_APK_SIGNATURE_SCHEME PATCH_KNOX_GUARD; do
+            if [ "${!flag:-false}" = "true" ]; then FRAMEWORK_PATCH_SELECTED=true; fi
           done
+          if [ "$FRAMEWORK_PATCH_SELECTED" = true ]; then
+            INSTALL_FRAMEWORK "$APKTOOL" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework/framework-res.apk"
+            DECOMPILE "$APKTOOL" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework/services.jar" "$WORK_DIR"
+            [ "$PATCH_FLAG_SECURE" = "true" ] && PATCH_FLAG_SECURE "$FIRM_DIR/$TARGET_DEVICE" "$WORK_DIR/services"
+            [ "$PATCH_SECURE_FOLDER" = "true" ] && PATCH_SECURE_FOLDER "$FIRM_DIR/$TARGET_DEVICE" "$WORK_DIR/services"
+            [ "$PATCH_PRIVATE_SHARE" = "true" ] && PATCH_PRIVATE_SHARE "$WORK_DIR/services"
+            [ "$PATCH_SHARED_USER_ID_BYPASS" = "true" ] && PATCH_APK_SHARED_USER_ID_VERIFICATION "$FIRM_DIR/$TARGET_DEVICE" "$WORK_DIR/services"
+            [ "$LOWER_APK_SIGNATURE_SCHEME" = "true" ] && DISABLE_SIGNATURE_VERIFICATION "$WORK_DIR/services"
+            [ "$PATCH_KNOX_GUARD" = "true" ] && PATCH_KNOX_GUARD "$WORK_DIR/services"
+            if [ -f "$WORK_DIR/services.jar" ]; then
+              mv -f "$WORK_DIR/services.jar" "$FIRM_DIR/$TARGET_DEVICE/system/system/framework/"
+              echo "services.jar moved to ROM."
+            fi
+          else
+            echo "No optional framework security patches selected; original services.jar retained."
+          fi
+
+      - name: Patch Bluetooth library - ${{ inputs.PATCH_BLUETOOTH_LIBRARY }}
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          if [ "$PATCH_BLUETOOTH_LIBRARY" = "true" ] || [ "$PATCH_BLUETOOTH_LIBRARY" = "True" ]; then
+              PATCH_BT_LIB "$FIRM_DIR/$TARGET_DEVICE" "$WORK_DIR"
+          fi
+
+      - name: Apply remaining features and patches
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          trap 'echo "ERROR: line=${LINENO} file=${BASH_SOURCE[0]} command=${BASH_COMMAND}"; echo "FUNCNAME: ${FUNCNAME[*]}"' ERR
+          PS4='+ ${BASH_SOURCE}:${LINENO}: '
+          set -x
+          if [ "$PATCH_SELINUX_COMPAT" = "true" ]; then
+            PATCH_SELINUX "$FIRM_DIR/$TARGET_DEVICE"
+          else
+            echo "Skipping SELinux compatibility edits (safe default)."
+          fi
+          if [ "$DISABLE_SECURITY_FEATURES" = "true" ]; then
+            DISABLE_SECURITY "$FIRM_DIR/$TARGET_DEVICE"
+          else
+            echo "Keeping FRP and data-encryption configuration unchanged (safe default)."
+          fi
+          set +x
+
+      - name: Apply ROM build ID and verify target overlay
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        run: |
+          set -eo pipefail
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+
+          case "$ROM_NAME" in
+            ZineROM) ;;
+            *) echo "Unsupported ROM_NAME: $ROM_NAME" >&2; exit 1 ;;
+          esac
+          if [[ ! "$ROM_VERSION" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$ ]]; then
+            echo "Invalid ROM_VERSION; use letters, numbers, dot, underscore, or hyphen." >&2
+            exit 1
+          fi
+
+          PORTED_DEVICE_MODEL="$TARGET_MODEL"
+          printf 'PORTED_DEVICE_MODEL=%s\n' "$PORTED_DEVICE_MODEL" >> "$GITHUB_ENV"
+
+          SET_ROM_BUILD_ID "$FIRM_DIR/$TARGET_DEVICE"
+          echo "Applied on-device build ID: $CUSTOM_BUILD_ID"
+
+          # Legacy camera compatibility overrides; these do not change actual Knox/bootloader state.
+          BUILD_PROP "$FIRM_DIR/$TARGET_DEVICE" system ro.boot.flash.locked 1
+          BUILD_PROP "$FIRM_DIR/$TARGET_DEVICE" system ro.boot.verifiedbootstate green
+          grep -Fqx 'ro.boot.flash.locked=1' "$FIRM_DIR/$TARGET_DEVICE/system/system/build.prop"
+          grep -Fqx 'ro.boot.verifiedbootstate=green' "$FIRM_DIR/$TARGET_DEVICE/system/system/build.prop"
+          echo "Verified camera compatibility properties in system build.prop."
+
+          ANDROID_VERSION="$(GET_PROP "$FIRM_DIR/$TARGET_DEVICE" system ro.system.build.version.release)"
+          if [ -z "$ANDROID_VERSION" ]; then
+            ANDROID_VERSION="$(GET_PROP "$FIRM_DIR/$TARGET_DEVICE" system ro.build.version.release)"
+          fi
+          ONE_UI_VERSION="$(GET_PROP "$FIRM_DIR/$TARGET_DEVICE" system ro.build.version.oneui)"
+          CPU_ABILIST="$(GET_PROP "$FIRM_DIR/$TARGET_DEVICE" system ro.system.product.cpu.abilist)"
+          if [ -z "$CPU_ABILIST" ]; then
+            CPU_ABILIST="$(GET_PROP "$FIRM_DIR/$TARGET_DEVICE" product ro.product.cpu.abilist)"
+          fi
+
+          if [ "$ROM_NAME" = "ZineROM" ] && [ "$ROM_VERSION" = "3.3.5" ]; then
+            if [ "$TARGET_DEVICE" != "SM-S711B" ]; then
+              echo "ZineROM 3.3.5 is restricted to the Galaxy S23 FE donor (SM-S711B)." >&2
+              exit 1
+            fi
+            if [ "$ANDROID_VERSION" != "17" ] || [ "$ONE_UI_VERSION" != "90000" ]; then
+              echo "Refusing to label this build One UI 9: expected Android 17 and ro.build.version.oneui=90000; got Android '${ANDROID_VERSION:-Unknown}', One UI '${ONE_UI_VERSION:-Unknown}'." >&2
+              exit 1
+            fi
+            echo "Verified donor metadata: Galaxy S23 FE, Android 17, One UI 9 (90000)."
+          fi
+
+          {
+            printf 'ANDROID_VERSION=%s\n' "${ANDROID_VERSION:-Unknown}"
+            printf 'ONE_UI_VERSION=%s\n' "${ONE_UI_VERSION:-Unknown}"
+            printf 'CPU_ABILIST=%s\n' "${CPU_ABILIST:-Unknown}"
+          } >> "$GITHUB_ENV"
+
+          if [ "$STOCK_DEVICE" != "None" ]; then
+            for camera_file in camera-feature.xml aremoji-feature.xml; do
+              STOCK_CAMERA="$TARGET_DIR/Stock/system/system/cameradata/$camera_file"
+              BUILT_CAMERA="$FIRM_DIR/$TARGET_DEVICE/system/system/cameradata/$camera_file"
+              if [ ! -f "$STOCK_CAMERA" ]; then
+                continue
+              fi
+              if ! cmp -s "$STOCK_CAMERA" "$BUILT_CAMERA"; then
+                echo "Target camera profile was not applied: $camera_file differs or is missing." >&2
+                exit 1
+              fi
+            done
+            echo "Verified the target camera profile files are present in the image input."
+          fi
+
+          {
+            printf '## Build selection\n\n'
+            printf -- '- Engine: `ZineROM Engine`\n'
+            printf -- '- ROM: `%s`\n' "$ROM_NAME"
+            printf -- '- ROM version: `%s`\n' "$ROM_VERSION"
+            printf -- '- On-device build ID: `%s`\n' "$CUSTOM_BUILD_ID"
+            printf -- '- Ported device model: `%s`\n' "$PORTED_DEVICE_MODEL"
+            printf -- '- Target: `%s` (`%s`)\n' "${TARGET_NAME:-Generic}" "${TARGET_DIR:-none}"
+            printf -- '- Requested profile: `%s`\n' "$STOCK_DEVICE"
+            printf -- '- Base firmware device: `%s`\n' "$TARGET_DEVICE"
+            printf -- '- Chipset family: `%s`\n' "${TARGET_CHIPSET:-Unknown}"
+            printf -- '- Android version: `%s`\n' "${ANDROID_VERSION:-Unknown}"
+            printf -- '- One UI version: `%s`\n' "${ONE_UI_VERSION:-Unknown}"
+            printf -- '- CPU ABI list: `%s`\n' "${CPU_ABILIST:-Unknown}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build images - ${{ inputs.OUTPUT_FILESYSTEM }}
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        run: |
+          source "$(pwd)/ZineROM/engine/ZineROM.sh"
+          BUILD_IMG "$FIRM_DIR/$TARGET_DEVICE" "all" "$OUTPUT_FILESYSTEM" "$OUT_DIR"
+
+      - name: Package selected recovery output
+        if: inputs.OUTPUT_MODE != 'DSU System Image'
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        run: |
+          set -euo pipefail
+          case "$OUTPUT_MODE" in
+            "Three-Image Recovery ZIP")
+              SELECTED_PACKAGE_PATH="$WORK_DIR/ZineROM_Recovery_Images_${TARGET_NAME}.zip"
+              bash ZineROM/engine/package_image_bundle.sh "$TARGET_DIR" "$OUT_DIR" "$SELECTED_PACKAGE_PATH"
+              echo "Flashable three-partition recovery ZIP packaged with device checks, capacity checks, checksums, readback verification and logs. CI does not execute flashing." | tee -a "$GITHUB_STEP_SUMMARY"
+              ;;
+            "Full Integrated Installer ZIP")
+              SELECTED_PACKAGE_PATH="$WORK_DIR/ZineROM_Full_Installer_${TARGET_NAME}.zip"
+              bash ZineROM/engine/package_installer.sh "$TARGET_DIR" "$OUT_DIR" "$SELECTED_PACKAGE_PATH"
+              echo "Device-gated recovery installer packaged. CI does not flash devices." | tee -a "$GITHUB_STEP_SUMMARY"
+              ;;
+            *) echo "::error::No recovery package is defined for $OUTPUT_MODE"; exit 1 ;;
+          esac
+          echo "SELECTED_PACKAGE_PATH=$SELECTED_PACKAGE_PATH" >> "$GITHUB_ENV"
+          {
+            printf '### Selected recovery package\n\n'
+            printf -- '- File: %s\n' "$(basename "$SELECTED_PACKAGE_PATH")"
+            printf -- '- SHA-256: %s\n' "$(awk '{print $1}' "${SELECTED_PACKAGE_PATH}.sha256")"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Assemble selected output
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        run: |
+          set -euo pipefail
+          echo "BUILD_TIME=$(TZ='UTC' date '+%Y-%m-%d %H:%M:%S UTC')" >> "$GITHUB_ENV"
+          if [ "$OUTPUT_MODE" = "DSU System Image" ]; then
+            source_image="$OUT_DIR/system.img"
+            [ -s "$source_image" ] || { echo "DSU build did not produce system.img." >&2; exit 1; }
+            [ "$OUTPUT_FILESYSTEM" = "ext4" ] || { echo "DSU requires an ext4 system image." >&2; exit 1; }
+            output_image="$WORK_DIR/ZineROM_DSU_${TARGET_NAME}.img"
+            magic="$(od -An -N4 -tx1 "$source_image" | tr -d ' \n')"
+            if [ "$magic" = "3aff26ed" ]; then cp "$source_image" "$output_image"; else img2simg "$source_image" "$output_image"; fi
+            verify_raw="$WORK_DIR/dsu-system-verify.raw"
+            simg2img "$output_image" "$verify_raw"
+            source_sha="$(sha256sum "$source_image" | awk '{print $1}')"
+            verify_sha="$(sha256sum "$verify_raw" | awk '{print $1}')"
+            raw_size="$(stat -c '%s' "$verify_raw")"
+            rm -f "$verify_raw"
+            [ "$source_sha" = "$verify_sha" ] || { echo "DSU sparse image round-trip checksum mismatch." >&2; exit 1; }
+            {
+              printf '\n## DSU static validation\n\n'
+              printf -- '- Sparse ext4 image round-trip: passed\n'
+              printf -- '- Raw system image size: %s bytes\n' "$raw_size"
+              printf -- '- Target kernel DSU configuration, metadata partition, userdata filesystem, free space, and device loader support: unverified\n'
+              printf -- '- Treat this as a DSU candidate until those target requirements are checked.\n'
+            } >> "$COMPAT_REPORT_PATH"
+            ZIP_PATH="$output_image"
+          else
+            [ -s "$SELECTED_PACKAGE_PATH" ] || { echo "Selected package was not created." >&2; exit 1; }
+            unzip -tqq "$SELECTED_PACKAGE_PATH"
+            ZIP_PATH="$SELECTED_PACKAGE_PATH"
+          fi
+          ( cd "$(dirname "$ZIP_PATH")" && sha256sum "$(basename "$ZIP_PATH")" ) > "$ZIP_PATH.sha256"
+          ( cd "$(dirname "$ZIP_PATH")" && sha256sum -c "$(basename "$ZIP_PATH").sha256" )
+          case "$OUTPUT_MODE" in
+            "Full Integrated Installer ZIP") INSTALLER_VALIDATION_STATUS=PASSED ;;
+            *) INSTALLER_VALIDATION_STATUS=NOT_APPLICABLE ;;
+          esac
+          {
+            printf '\n## Validation status\n\n'
+            printf -- '- Source integration: current source revision %s\n' "$GITHUB_SHA"
+            printf -- '- Build: SUCCESSFUL\n'
+            printf -- '- Selected output package validation: PASSED\n'
+            printf -- '- Installer validation: %s\n' "$INSTALLER_VALIDATION_STATUS"
+            printf -- '- Actual device boot: NOT TESTED\n'
+            printf -- '- Hardware functionality: NOT TESTED\n'
+          } >> "$COMPAT_REPORT_PATH"
+          {
+            echo "ZIP_PATH=$ZIP_PATH"
+            echo "ZIP_SHA256=$(awk '{print $1}' "$ZIP_PATH.sha256")"
+          } >> "$GITHUB_ENV"
+          {
+            printf '### Selected output\n\n'
+            printf -- '- Device: %s (%s)\n' "$TARGET_NAME" "$TARGET_MODEL"
+            printf -- '- One UI: %s\n' "$ONE_UI_GENERATION"
+            printf -- '- Mode: %s\n' "$OUTPUT_MODE"
+            printf -- '- File: %s\n' "$(basename "$ZIP_PATH")"
+            printf -- '- Size: %s\n' "$(du -h "$ZIP_PATH" | cut -f1)"
+            printf -- '- SHA-256: %s\n' "$(awk '{print $1}' "$ZIP_PATH.sha256")"
+            printf -- '- Build status: SUCCESSFUL\n'
+            printf -- '- Installer validation: %s\n' "$INSTALLER_VALIDATION_STATUS"
+            printf -- '- Device boot: NOT TESTED\n'
+            printf -- '- Hardware functionality: NOT TESTED\n'
+            printf -- '- Compatibility report: %s\n' "$COMPAT_REPORT_PATH"
+            printf -- '- Build logs: GitHub Actions run logs (%s)\n' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload selected output artifact
+        id: upload-rom
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZineROM_${{ env.TARGET_NAME }}_${{ inputs.OUTPUT_MODE }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            ${{ env.ZIP_PATH }}
+            ${{ env.ZIP_PATH }}.sha256
+            ${{ env.COMPAT_REPORT_PATH }}
+
+      - name: Report artifact availability
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        run: |
+          set -euo pipefail
+          if [ "${{ steps.upload-rom.outcome }}" != "success" ]; then
+            echo "OUTPUT_ARTIFACT_AVAILABLE=false" >> "$GITHUB_ENV"
+            printf '### Artifact unavailable\n\nGitHub Actions rejected the output artifact, likely because the repository artifact quota is exhausted. The release/mirror step below may still provide a download.\n' >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=Artifact unavailable::Check the release or GoFile link for this selected output."
+          else
+            echo "OUTPUT_ARTIFACT_AVAILABLE=true" >> "$GITHUB_ENV"
+            echo "Selected output, SHA-256 sidecar, and compatibility report uploaded." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Block publishing when debug errors were collected
+        if: inputs.BUILD_ERROR_MODE == 'debug'
+        shell: bash
+        run: |
+          if [ -s "${ZINEROM_BUILD_ERROR_LOG:-}" ]; then
+            echo "ZINEROM_BUILD_HAS_ERRORS=true" >> "$GITHUB_ENV"
+            echo "Publishing is disabled because debug mode collected fatal build errors."
+          else
+            echo "ZINEROM_BUILD_HAS_ERRORS=false" >> "$GITHUB_ENV"
+          fi
+      - name: Publish selected output and GoFile mirror
+        if: env.ZINEROM_BUILD_HAS_ERRORS != 'true'
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        env:
+          GIT_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash build/release.sh
+
+      - name: Collect fatal build errors
+        if: always() && inputs.BUILD_ERROR_MODE == 'debug'
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT="$GITHUB_WORKSPACE/zinerom-build-error-report.txt"
+          {
+            echo "ZineROM Build Debug Report"
+            echo "Commit: $GITHUB_SHA"
+            echo "Target: ${{ inputs.STOCK_DEVICE }}"
+            echo "One UI: ${{ inputs.ONE_UI_GENERATION }}"
+            echo "Output: ${{ inputs.OUTPUT_MODE }}"
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            if [ -s "${ZINEROM_BUILD_ERROR_LOG:-}" ]; then cat "$ZINEROM_BUILD_ERROR_LOG"; else echo "No Bash ERR trap events were recorded. Inspect step logs for tool-specific failures."; fi
+          } > "$REPORT"
+          cat "$REPORT"
+
+      - name: Upload debug error report
+        if: always() && inputs.BUILD_ERROR_MODE == 'debug'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZineROM-build-debug-report-${{ github.run_id }}
+          path: zinerom-build-error-report.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Preserve failed build status in debug mode
+        if: always() && inputs.BUILD_ERROR_MODE == 'debug'
+        shell: bash
+        run: |
+          if [ -s "${ZINEROM_BUILD_ERROR_LOG:-}" ]; then
+            echo "::error::Debug mode collected fatal build errors. Download the ZineROM-build-debug-report artifact."
+            exit 1
+          fi
+ /proc/devices; then
+            echo "::error::The runner kernel does not expose the loop block device driver."
+            cat /proc/devices
+            exit 1
+          fi
+          if [[ ! -c /dev/loop-control ]]; then
+            sudo mknod -m 0660 /dev/loop-control c 10 237 2>/dev/null || true
+          fi
+          for i in {0..31}; do
+            if [[ ! -b "/dev/loop$i" ]]; then
+              sudo mknod -m 0660 "/dev/loop$i" b 7 "$i" 2>/dev/null || true
+            fi
+          done
+          if [[ ! -c /dev/loop-control ]]; then
+            echo "::error::/dev/loop-control is missing and could not be created."
+            ls -la /dev/loop* 2>/dev/null || true
+            exit 1
+          fi
+          LOOP_TEST="$(mktemp)"
+          trap 'sudo losetup -d "$LOOP_TEST_DEVICE" 2>/dev/null || true; rm -f "$LOOP_TEST"' EXIT
+          truncate -s 4M "$LOOP_TEST"
+          LOOP_TEST_DEVICE="$(sudo losetup --find --show "$LOOP_TEST")"
+          [[ -b "$LOOP_TEST_DEVICE" ]] || { echo "::error::losetup did not return a usable block device."; exit 1; }
+          sudo losetup -d "$LOOP_TEST_DEVICE"
+          LOOP_TEST_DEVICE=""
+          trap 'rm -f "$LOOP_TEST"' EXIT
+          echo "Loop device support verified. Available device: $(sudo losetup -f)"
 
       - name: Engine self-checks
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
