@@ -42,6 +42,11 @@ jobs:
         with:
           ref: port/a73-oneui8-a52s
 
+      - name: Validate port preflight safety gates
+        run: |
+          set -euo pipefail
+          bash tests/test_a73_a52s_port_preflight.sh
+
       - name: Validate inputs and prepare workspace
         env:
           A73_URL: ${{ inputs.A73_FIRMWARE_URL }}
