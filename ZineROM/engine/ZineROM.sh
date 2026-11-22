@@ -921,7 +921,7 @@ PATCH_FLAG_SECURE() {
         return 1
     fi
 
-    local FILE_1 FILE_2 FILE_3
+    local FILE_1 FILE_2 FILE_3 FILE_4
 
     local REPLACE_BODY_1='
     .locals 1
@@ -937,6 +937,20 @@ PATCH_FLAG_SECURE() {
     invoke-static {}, Ljava/util/Collections;->emptyList()Ljava/util/List;
     move-result-object v0
     return-object v0
+    '
+
+    local REPLACE_BODY_3='
+    .locals 4
+
+    const/4 p2, 0x0
+
+    invoke-virtual {p1}, Landroid/util/ArraySet;->clear()V
+
+    iget-object v0, p0, Lcom/android/server/wm/ScreenRecordingCallbackController;->mLastInvokedStateByUid:Landroid/util/ArrayMap;
+
+    invoke-virtual {v0}, Landroid/util/ArrayMap;->clear()V
+
+    return-void
     '
 
 	echo -e "Patching flag secure."
@@ -983,6 +997,9 @@ PATCH_FLAG_SECURE() {
             METHOD_NAME_2=".method public final notifyScreenshotListeners(I)Ljava/util/List;"
 			FILE_3="${WORK_DIR}/smali/com/android/server/devicepolicy/DevicePolicyManagerService.smali"
 			METHOD_NAME_3=".method public final getScreenCaptureDisabled(Landroid/content/ComponentName;IZ)Z"
+
+            FILE_4="${WORK_DIR}/smali_classes2/com/android/server/wm/ScreenRecordingCallbackController.smali"
+            METHOD_NAME_4=".method public final dispatchCallbacks(Landroid/util/ArraySet;Z)V"
             ;;
         *)
             echo "- Unsupported Android version: $ANDROID_VERSION"
@@ -1000,6 +1017,10 @@ PATCH_FLAG_SECURE() {
 
 	if [[ -v FILE_3 ]]; then
         REPLACE_SMALI_METHOD "$FILE_3" "$METHOD_NAME_3" "$REPLACE_BODY_1"
+    fi
+
+    if [[ -v FILE_4 ]]; then
+        REPLACE_SMALI_METHOD "$FILE_4" "$METHOD_NAME_4" "$REPLACE_BODY_3"
     fi
 }
 
