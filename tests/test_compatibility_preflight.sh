@@ -32,6 +32,19 @@ grep -q 'Requested / detected One UI: 8.5 / 80500' "$TMP/out/report.md"
 grep -q 'Hardware boot / functions | NOT TESTED' "$TMP/out/report.md"
 grep -q 'Kernel/config | UNVERIFIED' "$TMP/out/report.md"
 grep -q 'Patch compatibility | DECLARED' "$TMP/out/report.md"
+cat > "$FW/system/system/build.prop" <<'EOF'
+ro.build.version.oneui=60100
+ro.system.build.version.release=14
+ro.vndk.version=30
+EOF
+PATCH_FLAG_SECURE=true PATCH_SECURE_FOLDER=true PATCH_BLUETOOTH_LIBRARY=true ADD_CUSTOM_FEATURES=true \
+  bash "$SCRIPT" "$TARGET" "$FW" 6.1 full-installer ext4 "$TMP/out/oneui-61.md" >/dev/null
+grep -q 'Requested / detected One UI: 6.1 / 60100' "$TMP/out/oneui-61.md"
+cat > "$FW/system/system/build.prop" <<'EOF'
+ro.build.version.oneui=80500
+ro.system.build.version.release=16
+ro.vndk.version=34
+EOF
 if PATCH_FLAG_SECURE=true PATCH_SECURE_FOLDER=true PATCH_BLUETOOTH_LIBRARY=true ADD_CUSTOM_FEATURES=true \
   bash "$SCRIPT" "$TARGET" "$FW" 7.0 full-installer ext4 "$TMP/out/mismatch.md" >/dev/null 2>&1; then
   echo "ERROR: generation mismatch was accepted." >&2; exit 1
