@@ -11,7 +11,9 @@ GET_PROP() {
 }
 
 REPLACE_SMALI_METHOD() {
-  printf '%s|%s|%s\n' "$1" "$2" "$3" >> "$PATCH_CALLS"
+  printf '%s|%s|' "$1" "$2" >> "$PATCH_CALLS"
+  printf '%s' "$3" | tr '\n' ' ' >> "$PATCH_CALLS"
+  printf '\n' >> "$PATCH_CALLS"
 }
 
 sed -n '/^PATCH_FLAG_SECURE() {/,/^}/p' "$ROOT/ZineROM/engine/ZineROM.sh" > "$TMP/patch_flag_secure.sh"
