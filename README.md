@@ -292,22 +292,45 @@ respective tool directories.
 
 ## Donor firmware archive cache
 
-The engine can retain downloaded Samsung firmware archives between GitHub Actions runs. Cache identity is separated by exact model, CSC, firmware version, and source. SamFW signed query tokens are excluded from the cache identity while the firmware file path remains part of it.
+The firmware cache is shared by the **Warm Samsung firmware cache**, **ZineROM Engine build**, and **A52s dual-firmware preflight** workflows. Cache identity is consistent across these workflows:
 
-Use **Actions → Warm Samsung firmware cache → Run workflow** to pre-cache a donor archive without running a ROM build.
+- Samloader: exact model + CSC + firmware version.
+- SamFW direct link: exact model + optional version label + URL path. Signed query parameters are excluded from the cache key.
 
-Supported donor model variants in the cache warmer:
+The selectable catalog is maintained in `ZineROM/configs/firmware-bases.conf`. Current exact model entries:
 
-| Model | Firmware track verified from current update listings |
+| Device base | Exact model |
 |---|---|
-| Galaxy M55 5G — SM-M556B | One UI 6.1, 7, 8 and 8.5 |
-| Galaxy S23+ — SM-S916B | One UI 6.1, 7, 8 and 8.5 |
-| Galaxy S23+ — SM-S916N | One UI 6.1, 7, 8, 8.5 and 9 |
+| Galaxy A73 5G | `SM-A736B` |
+| Galaxy M55 5G | `SM-M556B` |
+| Galaxy S23+ Global / Korea | `SM-S916B` / `SM-S916N` |
+| Galaxy S23 | `SM-S911B` |
+| Galaxy S23 FE | `SM-S711B` |
+| Galaxy S23 Ultra | `SM-S918B` |
+| Galaxy S21 FE (Exynos variant) | `SM-G990E` |
+| Galaxy S21 (Global variant) | `SM-G991B` |
+| Galaxy A34 5G | `SM-A346E` |
 
-The cache warmer downloads the selected model/CSC firmware archive and stores it under a version-specific cache key. Select the CSC that belongs to the exact model variant. Older generations can be cached by supplying their exact firmware version.
+These are download-catalog entries, not compatibility claims. Select the CSC that belongs to the exact model. For another regional variant or a newer base, choose **Custom model** in the cache workflow and enter its exact Samsung model. The cache workflow supports Samloader and direct HTTPS firmware-file URLs.
 
-**Important:** Firmware caching only avoids repeat downloads. It does not port firmware, establish A52s compatibility, or prove that camera, fingerprint, telephony, or any other hardware function works. M55 One UI 9 and A52s One UI 7/8/8.5/9 must not be marked supported without an actual firmware release (for the donor) and device-level integration/testing (for the target). GitHub Actions cache is temporary and subject to repository storage/retention limits; it is not permanent firmware storage.
+### How to use it
 
+1. Open **Actions → Warm Samsung firmware cache → Run workflow**.
+2. Choose a catalog model or **Custom model**.
+3. Choose Samloader and enter that model's CSC, or choose SamFW Direct Link and provide a direct firmware-file URL.
+4. Leave the version blank for Samloader to resolve the latest available release, or provide an exact version to pin it.
+5. The workflow restores the matching cache entry first. On a miss it downloads the archive and saves it if it is below the conservative 9 GB per-archive threshold.
+6. The normal build and A52s dual-firmware preflight use the same model/CSC/version cache identity, so a warmed archive can be reused without downloading it again.
+
+The ZineROM build's `TARGET_DEVICE` field remains a free-text model input so custom models are possible without exceeding GitHub's 25-input workflow limit. Enter the exact same model, CSC, source and firmware version used to warm the cache; the build checks for that matching entry automatically. GitHub's workflow-dispatch form cannot dynamically populate a dropdown from the live cache contents, so the cache catalog is the static picker and the actual cache hit is confirmed in the run logs/summary.
+
+### Storage and retention
+
+GitHub Actions cache is temporary, not a permanent firmware archive. The default allowance is **10 GB per repository**, and entries unused for more than **7 days** can be removed. When the cache limit is reached, older least-recently-used entries are evicted. Storage above 10 GB requires an eligible paid configuration and is billed separately. Avoid warming every firmware version blindly: Samsung archives are large, all cache keys share the same repository allowance, and saving many archives can evict entries you wanted to keep. Check **Actions → Caches** to review current entries and their sizes.
+
+Official details: [GitHub dependency caching and eviction](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching) · [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+
+**Important:** Firmware caching only avoids repeat downloads. It does not port firmware, establish A52s compatibility, or prove that camera, fingerprint, telephony, or any other hardware function works. A cached donor is not automatically a supported target generation.
 
 
 ### A52s One UI 9 selection status
