@@ -166,7 +166,9 @@ DOWNLOAD_FIRMWARE() {
         if [[ -z "$FILE_NAME" || "$FILE_NAME" == "." || "$FILE_NAME" == "/" ]]; then
             FILE_NAME="${MODEL}_firmware.zip"
         fi
-        CACHE_KEY="$(printf '%s' "$MODEL|$VERSION|direct|$DIRECT_URL" | sha256sum | awk '{print $1}')"
+        local CACHE_URL_ID="${DIRECT_URL%%\?*}"
+        CACHE_URL_ID="${CACHE_URL_ID%%\#*}"
+        CACHE_KEY="$(printf '%s' "$MODEL|$VERSION|direct|$CACHE_URL_ID" | sha256sum | awk '{print $1}')"
         CACHE_DIR="$CACHE_ROOT/$MODEL/$CACHE_KEY"
         CACHE_FILE="$CACHE_DIR/$FILE_NAME"
         local DOWNLOAD_PATH="$DOWN_DIR/$FILE_NAME"
