@@ -1,6 +1,6 @@
 name: A52s dual-firmware donor preflight
 
-run-name: A52s One UI \${{ inputs.ONE_UI_GENERATION }} donor preflight · A73 → A52s
+run-name: A52s One UI ${{ inputs.ONE_UI_GENERATION }} donor preflight · A73 → A52s
 
 on:
   workflow_dispatch:
@@ -39,7 +39,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: a52s-dual-preflight-\${{ inputs.ONE_UI_GENERATION }}-\${{ inputs.DONOR_CSC }}-\${{ inputs.TARGET_CSC }}
+  group: a52s-dual-preflight-${{ inputs.ONE_UI_GENERATION }}-${{ inputs.DONOR_CSC }}-${{ inputs.TARGET_CSC }}
   cancel-in-progress: false
 
 jobs:
@@ -60,10 +60,10 @@ jobs:
 
       - name: Resolve and download both firmware packages
         env:
-          DONOR_CSC: \${{ inputs.DONOR_CSC }}
-          DONOR_REQUESTED_VERSION: \${{ inputs.DONOR_FW_VERSION }}
-          TARGET_CSC: \${{ inputs.TARGET_CSC }}
-          TARGET_REQUESTED_VERSION: \${{ inputs.TARGET_FW_VERSION }}
+          DONOR_CSC: ${{ inputs.DONOR_CSC }}
+          DONOR_REQUESTED_VERSION: ${{ inputs.DONOR_FW_VERSION }}
+          TARGET_CSC: ${{ inputs.TARGET_CSC }}
+          TARGET_REQUESTED_VERSION: ${{ inputs.TARGET_FW_VERSION }}
         run: |
           set -euo pipefail
           [[ "$DONOR_CSC" =~ ^[A-Za-z0-9]{3}$ ]] || { echo "::error::A73 CSC must be exactly three alphanumeric characters."; exit 1; }
@@ -93,13 +93,13 @@ jobs:
             echo ""
             echo "- Donor: Galaxy A73 5G (SM-A736B), CSC $DONOR_CSC, firmware $DONOR_VERSION"
             echo "- Hardware stack source: Galaxy A52s 5G (SM-A528B), CSC $TARGET_CSC, firmware $TARGET_VERSION"
-            echo "- Requested donor generation: One UI \${{ inputs.ONE_UI_GENERATION }}"
+            echo "- Requested donor generation: One UI ${{ inputs.ONE_UI_GENERATION }}"
             echo "- Both archives are downloaded and processed on this GitHub-hosted runner."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Extract A73 donor system partitions and A52s vendor
         env:
-          DEVICES_DIR: \${{ github.workspace }}/target
+          DEVICES_DIR: ${{ github.workspace }}/target
           STOCK_DEVICE: A52s
         run: |
           set -euo pipefail
@@ -121,13 +121,13 @@ jobs:
         run: |
           set -euo pipefail
           bash ZineROM/engine/a52s-dual-firmware-preflight.sh \
-            "$TARGET_FW_DIR" "$DONOR_DIR" "\${{ inputs.ONE_UI_GENERATION }}" \
+            "$TARGET_FW_DIR" "$DONOR_DIR" "${{ inputs.ONE_UI_GENERATION }}" \
             "$GITHUB_WORKSPACE/a52s-dual-firmware-preflight.md"
 
       - name: Upload compatibility evidence
         uses: actions/upload-artifact@v4
         with:
-          name: A52s_OneUI_\${{ inputs.ONE_UI_GENERATION }}_A73_Donor_Preflight
+          name: A52s_OneUI_${{ inputs.ONE_UI_GENERATION }}_A73_Donor_Preflight
           path: a52s-dual-firmware-preflight.md
           if-no-files-found: error
           retention-days: 14
