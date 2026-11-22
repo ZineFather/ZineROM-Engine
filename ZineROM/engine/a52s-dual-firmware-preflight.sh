@@ -106,6 +106,7 @@ mkdir -p "$(dirname "$REPORT")"
   printf -- '- Target firmware model: %s\n\n' "$TARGET_MODEL"
   printf '## Firmware evidence\n\n| Component | A52s target firmware | Donor firmware |\n|---|---|---|\n'
   printf '| Android release | %s | %s |\n' "${TARGET_ANDROID:-unknown}" "$DONOR_ANDROID"
+  printf '| Android SDK | %s | %s |\n' "${TARGET_SDK:-unknown}" "$DONOR_SDK"
   printf '| One UI property | %s | %s |\n' "${TARGET_ONEUI:-unknown}" "$DONOR_UI"
   printf '| VNDK version | %s | %s |\n' "${TARGET_VNDK:-unknown}" "${DONOR_VNDK:-unknown}"
   printf '| Vendor VINTF manifest | present | not used from donor |\n'
@@ -120,10 +121,13 @@ mkdir -p "$(dirname "$REPORT")"
     printf -- '- Donor compatibility matrix: **missing** in inspected standard locations.\n'
   fi
   printf -- '- Donor partitions extracted: system=%s, product=%s, system_ext=%s.\n' "$([[ -d "$DONOR_FW/system" ]] && echo present || echo missing)" "$([[ -d "$DONOR_FW/product" ]] && echo present || echo missing)" "$([[ -d "$DONOR_FW/system_ext" ]] && echo present || echo missing)"
+  printf -- '- A52s hardware partitions extracted: vendor=%s, odm=%s, vendor_dlkm=%s.\n' "$([[ -d "$VENDOR_DIR" ]] && echo present || echo missing)" "$([[ -d "$ODM_DIR" ]] && echo present || echo missing)" "$([[ -d "$TARGET_FW/vendor_dlkm" ]] && echo present || echo missing)"
+  printf -- '- Android SDK comparison: %s.\n' "$([[ -n "$TARGET_SDK" && "$TARGET_SDK" == "$DONOR_SDK" ]] && echo 'same declared SDK' || echo 'different or incomplete; API compatibility work is required')"
   printf -- '- VNDK comparison: %s.\n' "$([[ -n "$TARGET_VNDK" && -n "$DONOR_VNDK" && "$TARGET_VNDK" == "$DONOR_VNDK" ]] && echo 'same declared version' || echo 'different or incomplete; compatibility not established')"
   printf -- '- Android release comparison: %s.\n\n' "$([[ -n "$TARGET_ANDROID" && "$TARGET_ANDROID" == "$DONOR_ANDROID" ]] && echo 'same declared release' || echo 'different or incomplete; compatibility not established')"
   printf '## Engineering status\n\n| Area | Status | Evidence |\n|---|---|---|\n'
   printf '| Donor system generation | VERIFIED | Requested generation matches donor build properties. |\n'
+  printf '| Android API level | %s | Donor SDK %s; A52s vendor SDK %s. |\n' "$([[ -n "$TARGET_SDK" && "$TARGET_SDK" == "$DONOR_SDK" ]] && echo MATCHED || echo BLOCKED_MISMATCH_OR_UNKNOWN)" "${DONOR_SDK:-unknown}" "${TARGET_SDK:-unknown}"
   printf '| A52s vendor extraction | VERIFIED | Target vendor partition and VINTF manifest were extracted and parsed. |\n'
   printf '| Kernel compatibility | UNVERIFIED | Boot image hash/size recorded; kernel config and runtime ABI were not validated. |\n'
   printf '| VINTF compatibility | UNVERIFIED | HAL declarations collected; full framework/vendor matrix compatibility is not proven. |\n'
