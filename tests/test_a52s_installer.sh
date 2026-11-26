@@ -10,14 +10,16 @@ GENERIC="$REPO_ROOT/ZineROM/engine/package_installer.sh"
 UPDATE_BINARY="$REPO_ROOT/ZineROM/engine/installer/update-binary"
 command -v img2simg >/dev/null 2>&1 || { echo "img2simg is required for this test." >&2; exit 1; }
 command -v simg2img >/dev/null 2>&1 || { echo "simg2img is required for this test." >&2; exit 1; }
+command -v mkfs.ext4 >/dev/null 2>&1 || { echo "mkfs.ext4 is required for this test." >&2; exit 1; }
 
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/zinerom-a52s-test.XXXXXX")"
 trap 'rm -rf -- "$TEST_DIR"' EXIT
 mkdir -p "$TEST_DIR/images" "$TEST_DIR/out" "$TEST_DIR/bin"
 
-# Use deterministic, large-enough raw payloads to exercise packaging only.
-dd if=/dev/zero of="$TEST_DIR/images/system.img" bs=1M count=6 status=none
-dd if=/dev/zero of="$TEST_DIR/images/product.img" bs=1M count=6 status=none
+# Use real ext4 filesystems, not arbitrary bytes, for the A52s profile.
+truncate -s 6M "$TEST_DIR/images/system.img" "$TEST_DIR/images/product.img"
+mkfs.ext4 -F -q -O ^has_journal -U 11111111-1111-4111-8111-111111111111 "$TEST_DIR/images/system.img"
+mkfs.ext4 -F -q -O ^has_journal -U 22222222-2222-4222-8222-222222222222 "$TEST_DIR/images/product.img"
 cp "$TEST_DIR/images/system.img" "$TEST_DIR/expected-system.img"
 cp "$TEST_DIR/images/product.img" "$TEST_DIR/expected-product.img"
 
@@ -27,6 +29,18 @@ unzip -p "$TEST_DIR/out/raw.zip" product.img | cmp - "$TEST_DIR/images/product.i
 test -s "$TEST_DIR/out/raw.zip.sha256"
 grep -q '^INSTALLER_SHA256_system=' <(unzip -p "$TEST_DIR/out/raw.zip" installer.conf)
 grep -q '^INSTALLER_PARTITIONS="system product"' <(unzip -p "$TEST_DIR/out/raw.zip" installer.conf)
+grep -q '^INSTALLER_FILESYSTEM=ext4' <(unzip -p "$TEST_DIR/out/raw.zip" installer.conf)
+grep -q '^INSTALLER_FILESYSTEM_system=ext4' <(unzip -p "$TEST_DIR/out/raw.zip" installer.conf)
+
+# A52s packaging must reject an image whose raw bytes are not ext4.
+mkdir -p "$TEST_DIR/non-ext4"
+dd if=/dev/zero of="$TEST_DIR/non-ext4/system.img" bs=1M count=6 status=none
+dd if=/dev/zero of="$TEST_DIR/non-ext4/product.img" bs=1M count=6 status=none
+if bash "$PACKAGER" A52s5G "$TEST_DIR/non-ext4" "$TEST_DIR/out/non-ext4.zip" >"$TEST_DIR/non-ext4.log" 2>&1; then
+    echo "FAIL: A52s packager accepted non-ext4 images." >&2
+    exit 1
+fi
+grep -q 'not an ext4 filesystem image' "$TEST_DIR/non-ext4.log"
 
 # The generic packager must accept a profile id as well as a target folder.
 bash "$GENERIC" A52s5G "$TEST_DIR/images" "$TEST_DIR/out/generic.zip" >/dev/null

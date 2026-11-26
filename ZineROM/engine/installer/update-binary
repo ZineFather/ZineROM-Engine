@@ -12,12 +12,14 @@
 #   * every validation runs before the first byte is written;
 #   * the partition is read back and hashed against the packaged checksum, so
 #     "Install completed" means the bytes on the device match the build;
+#   * ext4-target profiles verify the ext4 superblock in every image before
+#     touching a partition;
 #   * each partition is written and verified on its own, so a failure always
 #     names the partition that must be restored from backup.
 #
-# Requires a recovery that provides: getprop, unzip, dd, sync, sha256sum,
-# awk, umount (all present in TWRP). Nothing here is Samsung-specific apart
-# from the model ids in installer.conf.
+# Requires standard recovery tools: getprop, unzip, dd, sync, sha256sum, awk,
+# umount and od (all provided by supported TWRP builds). Device-specific model
+# ids, filesystem requirements and partition names come from installer.conf.
 
 set -eu
 
@@ -173,7 +175,7 @@ say "==========================================="
 command -v unzip >/dev/null 2>&1 || fail "Recovery has no unzip command."
 command -v dd >/dev/null 2>&1 || fail "Recovery has no dd command."
 command -v getprop >/dev/null 2>&1 || fail "Cannot read device identity from recovery."
-for tool in grep tr cut awk sha256sum; do
+for tool in grep tr cut awk sha256sum od head; do
     command -v "$tool" >/dev/null 2>&1 || fail "Recovery has no $tool command."
 done
 
@@ -201,14 +203,21 @@ TARGET_DISPLAY="$(value_of ZINEROM_DISPLAY)"
 TARGET_BUILD="$(value_of ZINEROM_BUILD)"
 INSTALLER_MODELS="$(value_of INSTALLER_MODELS)"
 INSTALLER_PARTITIONS="$(value_of INSTALLER_PARTITIONS)"
+INSTALLER_FILESYSTEM="$(value_of INSTALLER_FILESYSTEM)"
 
 [ -n "$TARGET_NAME" ] || fail "installer.conf does not name a target."
 [ -n "$INSTALLER_MODELS" ] || fail "installer.conf does not list accepted models."
 [ -n "$INSTALLER_PARTITIONS" ] || fail "installer.conf does not list partitions."
+[ -n "$INSTALLER_FILESYSTEM" ] || fail "installer.conf does not declare its filesystem."
+case "$INSTALLER_FILESYSTEM" in
+    ext4|any) ;;
+    *) fail "Unsupported installer filesystem '$INSTALLER_FILESYSTEM'." ;;
+esac
 
 say "Target : ${TARGET_DISPLAY:-$TARGET_NAME} [${TARGET_NAME}]"
 say "Build  : ${TARGET_BUILD:-ZineROM}"
 say "Models : ${INSTALLER_MODELS}"
+say "Filesystem: ${INSTALLER_FILESYSTEM}"
 say "This package writes: ${INSTALLER_PARTITIONS}"
 
 DEVICE_IDS="$(getprop ro.product.device 2>/dev/null || true) $(getprop ro.product.model 2>/dev/null || true) $(getprop ro.build.product 2>/dev/null || true) $(getprop ro.product.vendor.device 2>/dev/null || true)"
@@ -243,6 +252,10 @@ for part in $INSTALLER_PARTITIONS; do
     is_sha256 "$checksum" || fail "installer.conf has no usable checksum for $part."
     [ "$size" -gt 4096 ] || fail "$part image is too small to be a valid partition image."
 
+    part_filesystem="$(value_of "INSTALLER_FILESYSTEM_$part")"
+    [ "$part_filesystem" = "$INSTALLER_FILESYSTEM" ] \
+        || fail "installer.conf filesystem metadata for $part does not match the package."
+
     entropy="$(value_of "INSTALLER_MAGIC_$part")"
     case "$entropy" in
         3aff26ed*)      fail "$part image is Android-sparse. Rebuild the installer with raw images." ;;
@@ -251,6 +264,20 @@ for part in $INSTALLER_PARTITIONS; do
 
     unzip -l "$ZIPFILE" "$part.img" 2>/dev/null | grep -q "$part[.]img" \
         || fail "$part.img is missing from the ZIP."
+
+    # Stream each complete entry to /dev/null to force recovery's unzip to
+    # validate the ZIP CRC before any partition is touched. This uses -p,
+    # which is available in BusyBox/TWRP unzip, instead of Info-ZIP-only -t.
+    unzip -p "$ZIPFILE" "$part.img" >/dev/null 2>&1 \
+        || fail "$part.img failed ZIP extraction/CRC validation; no partition was written."
+
+    if [ "$INSTALLER_FILESYSTEM" = "ext4" ]; then
+        ext4_magic="$(unzip -p "$ZIPFILE" "$part.img" 2>/dev/null \
+            | dd bs=1 skip=1080 count=2 2>/dev/null \
+            | od -An -tx1 2>/dev/null | tr -d ' \n')"
+        [ "$ext4_magic" = "53ef" ] \
+            || fail "$part.img does not contain an ext4 superblock at byte 1080; no partition was written."
+    fi
 
     block="$(resolve_block "$part")" || fail "$part partition is not available in recovery."
     capacity="$(partition_bytes "$block" || true)"
@@ -288,7 +315,7 @@ for entry in $BLOCK_LIST; do
     rm -f "$rcfile"
     dd_rc=0
     { unzip -p "$ZIPFILE" "$part.img" 2>/dev/null; printf '%s' "$?" > "$rcfile"; } \
-        | dd of="$block" bs=4M conv=fsync 2>/dev/null || dd_rc=$?
+        | dd of="$block" bs=4M 2>/dev/null || dd_rc=$?
     [ "$dd_rc" -eq 0 ] || fail "Writing $part failed (dd exit $dd_rc). Do not reboot; restore your backup."
     [ "$(cat "$rcfile" 2>/dev/null || echo 1)" = "0" ] \
         || fail "Reading $part.img from the ZIP failed. Do not reboot; restore your backup."

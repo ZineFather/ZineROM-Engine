@@ -14,7 +14,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PACKAGER="$REPO_ROOT/ZineROM/engine/package_installer.sh"
 UPDATE_BINARY="$REPO_ROOT/ZineROM/engine/installer/update-binary"
 
-for tool in zip unzip dd sha256sum cmp; do
+for tool in zip unzip dd sha256sum cmp mkfs.ext4; do
     command -v "$tool" >/dev/null 2>&1 || { echo "$tool is required for this test." >&2; exit 1; }
 done
 
@@ -24,9 +24,11 @@ mkdir -p "$TEST_DIR/images" "$TEST_DIR/out" "$TEST_DIR/bin" "$TEST_DIR/blocks"
 
 img_size=$((6 * 1024 * 1024))
 prod_size=$((3 * 1024 * 1024))
-# Deterministic, non-zero payloads so a partial write cannot pass by accident.
-head -c "$img_size" /dev/urandom > "$TEST_DIR/images/system.img"
-head -c "$prod_size" /dev/urandom > "$TEST_DIR/images/product.img"
+# Real ext4 filesystems ensure the target profile rejects no valid A52s image.
+truncate -s "$img_size" "$TEST_DIR/images/system.img"
+truncate -s "$prod_size" "$TEST_DIR/images/product.img"
+mkfs.ext4 -F -q -O ^has_journal -U 44444444-4444-4444-8444-444444444444 "$TEST_DIR/images/system.img"
+mkfs.ext4 -F -q -O ^has_journal -U 55555555-5555-4555-8555-555555555555 "$TEST_DIR/images/product.img"
 
 bash "$PACKAGER" A52s "$TEST_DIR/images" "$TEST_DIR/out/installer.zip" >/dev/null
 
@@ -48,8 +50,9 @@ make_blocks() {
 }
 
 run_installer() {
+    zipfile="${1:-$TEST_DIR/out/installer.zip}"
     ZINEROM_TEST_BLOCK_DIR="$TEST_DIR/blocks" PATH="$TEST_DIR/bin:$PATH" \
-        sh "$UPDATE_BINARY" 3 1 "$TEST_DIR/out/installer.zip"
+        sh "$UPDATE_BINARY" 3 1 "$zipfile"
 }
 
 # ---------------------------------------------------------------- happy path
@@ -107,4 +110,20 @@ set -e
 test "$sparse_status" -ne 0
 grep -q 'Android-sparse' "$TEST_DIR/sparse.log"
 
-echo "PASS: verified write path, capacity guard, checksum read-back and sparse rejection."
+# A ZIP with a valid CRC but a non-ext4 image must fail before the first write.
+rm -rf "$TEST_DIR/badfs" && mkdir -p "$TEST_DIR/badfs"
+( cd "$TEST_DIR/badfs" && unzip -q "$TEST_DIR/out/installer.zip" )
+printf '\000\000' | dd of="$TEST_DIR/badfs/system.img" bs=1 seek=1080 conv=notrunc 2>/dev/null
+( cd "$TEST_DIR/badfs" && zip -q -0 "$TEST_DIR/out/non-ext4.zip" \
+    installer.conf META-INF/com/google/android/update-binary \
+    META-INF/com/google/android/updater-script system.img product.img )
+make_blocks
+set +e
+run_installer "$TEST_DIR/out/non-ext4.zip" > "$TEST_DIR/badfs.log" 2>&1
+badfs_status=$?
+set -e
+test "$badfs_status" -ne 0
+grep -q 'does not contain an ext4 superblock' "$TEST_DIR/badfs.log"
+cmp -n "$img_size" "$TEST_DIR/blocks/system" <(head -c "$img_size" /dev/zero)
+
+echo "PASS: ext4 write path, capacity guard, archive integrity, checksum read-back, sparse rejection and invalid-ext4 fail-closed checks."

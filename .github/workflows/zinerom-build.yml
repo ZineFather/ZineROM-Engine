@@ -330,6 +330,10 @@ jobs:
       - name: Validate selected target and One UI policy
         run: |
           set -euo pipefail
+          if [[ "$STOCK_DEVICE" == "A52s" && "$OUTPUT_FILESYSTEM" != "ext4" ]]; then
+            echo "::error::The A52s recovery installer profile requires OUTPUT_FILESYSTEM=ext4; refusing this build before firmware download."
+            exit 1
+          fi
           case "$OUTPUT_MODE" in
             "DSU System Image") COMPAT_MODE=dsu ;;
             "Three-Image Recovery ZIP") COMPAT_MODE=recovery-images ;;

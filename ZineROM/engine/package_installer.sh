@@ -68,6 +68,12 @@ fi
 
 PARTITIONS="$(get_config INSTALLER_PARTITIONS)"
 PARTITIONS="${PARTITIONS:-system product}"
+FILESYSTEM="$(get_config INSTALLER_FILESYSTEM)"
+FILESYSTEM="${FILESYSTEM:-any}"
+case "$FILESYSTEM" in
+    ext4|any) ;;
+    *) fail "Unsupported INSTALLER_FILESYSTEM '$FILESYSTEM' in target config." ;;
+esac
 
 [[ -d "$IMAGE_DIR" ]] || fail "Image directory not found: $IMAGE_DIR"
 [[ -f "$TEMPLATE_DIR/update-binary" ]] || fail "Installer template missing: $TEMPLATE_DIR/update-binary"
@@ -98,6 +104,7 @@ CONF="$STAGE/installer.conf"
     printf 'ZINEROM_BUILD="%s %s"\n' "${ROM_NAME:-ZineROM}" "${ROM_VERSION:-}"
     printf 'INSTALLER_MODELS="%s"\n' "$MODELS"
     printf 'INSTALLER_PARTITIONS="%s"\n' "$PARTITIONS"
+    printf 'INSTALLER_FILESYSTEM=%s\n' "$FILESYSTEM"
     printf 'INSTALLER_ARCH=%s\n' "${ANDROID_VERSION:-unknown}"
 } > "$CONF"
 
@@ -127,6 +134,12 @@ for part in $PARTITIONS; do
     [[ "$raw_magic" != 3aff26ed* ]] || fail "$part.img is still Android-sparse after conversion."
     [[ "$raw_magic" != fd377a585a00 ]] || fail "$part.img is xz-compressed; a recovery installer needs raw images."
 
+    if [[ "$FILESYSTEM" == "ext4" ]]; then
+        ext4_magic="$(od -An -j 1080 -N2 -tx1 "$raw_image" | tr -d ' \n')"
+        [[ "$ext4_magic" == "53ef" ]] \
+            || fail "$part.img is not an ext4 filesystem image (expected ext4 superblock magic 53ef at byte 1080; found '${ext4_magic:-missing}'). Rebuild A52s images with OUTPUT_FILESYSTEM=ext4."
+    fi
+
     size="$(stat -c '%s' "$raw_image")"
     checksum="$(sha256sum "$raw_image" | cut -d ' ' -f 1)"
     [[ "$size" -gt 4096 ]] || fail "$part.img is only $size bytes; refusing to package it."
@@ -134,6 +147,7 @@ for part in $PARTITIONS; do
     {
         printf 'INSTALLER_SIZE_%s=%s\n' "$part" "$size"
         printf 'INSTALLER_SHA256_%s=%s\n' "$part" "$checksum"
+        printf 'INSTALLER_FILESYSTEM_%s=%s\n' "$part" "$FILESYSTEM"
         printf 'INSTALLER_MAGIC_%s=%s\n' "$part" "$raw_magic"
     } >> "$CONF"
 

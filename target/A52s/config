@@ -19,4 +19,6 @@ A52S_VENDOR_PROFILE=UNVERIFIED
 # Recovery installer identity: ids a recovery may report for this device.
 TARGET_DISPLAY=Galaxy A52s 5G
 INSTALLER_MODELS=SM-A528B a52sxq A52s5G
+INSTALLER_FILESYSTEM=ext4
+# A52s profile merges system_ext into system; only system and product are written.
 INSTALLER_PARTITIONS=system product
