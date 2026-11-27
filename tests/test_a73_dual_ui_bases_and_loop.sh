@@ -21,12 +21,15 @@ grep -Fq 'losetup --find --show "$LOOP_TEST"' "$BUILD"
 for version in \
   'A736BXXU7EXDC/A736BOJM7EXDC/A736BXXU7EXDC' \
   'A736BXXSCGZH1/A736BOJMCGZH1/A736BXXSCGZH1'; do
-  grep -Fq "$version" "$BUILD" || { echo "FAIL: build does not pin $version" >&2; exit 1; }
   grep -Fq "$version" "$WARM" || { echo "FAIL: cache manager does not pin $version" >&2; exit 1; }
   grep -Fq "$version" "$PREFLIGHT" || { echo "FAIL: preflight does not pin $version" >&2; exit 1; }
 done
+grep -Fq 'resolve-samloader-version.sh "$FW_MODEL" "$FW_CSC" "$ONE_UI_GENERATION" "$FW_VERSION"' "$BUILD" || {
+  echo "FAIL: generic build workflow does not resolve firmware against model, CSC, One UI generation and exact tuple" >&2
+  exit 1
+}
 
 grep -Eq 'options:.*"6\.1".*"8\.0"' "$PREFLIGHT" || {
   grep -Fq -- '- "6.1"' "$PREFLIGHT" && grep -Fq -- '- "8.0"' "$PREFLIGHT"
 } || { echo "FAIL: preflight does not offer both One UI 6.1 and 8.0 choices" >&2; exit 1; }
-echo "PASS: F2FS loop mounting uses privileged loop allocation with cleanup; A73 One UI 6.1/8.0 firmware pins match across build, cache and preflight."
+echo "PASS: F2FS loop mounting uses privileged loop allocation with cleanup; dedicated A73 workflows retain their UI 6.1/8.0 pins and the generic build uses the tuple resolver."

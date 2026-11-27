@@ -79,7 +79,7 @@ validate_security_patch_policy() {
             echo
             echo "Selected options:"
             for flag in "${enabled[@]}"; do
-                echo "- `$flag`"
+                printf -- '- `%s`\n' "$flag"
             done
             echo
             echo "- Risk acknowledgment: confirmed."

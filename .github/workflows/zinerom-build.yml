@@ -1,16 +1,20 @@
 name: ZineROM Engine build
-
-run-name: ZineROM V${{ inputs.ROM_VERSION }} · ${{ inputs.STOCK_DEVICE }} · ${{ inputs.TARGET_DEVICE }}
+run-name: ${{ inputs.ROM_NAME }} V${{ inputs.ROM_VERSION }} · ${{ inputs.STOCK_DEVICE }} · ${{ inputs.TARGET_DEVICE }}
 
 on:
   workflow_dispatch:
     inputs:
       ROM_NAME:
-        description: "ROM branding used by the build engine."
+        description: "Branding label only; does not select or bundle another project's ROM, vendor files, or firmware."
         required: true
         type: choice
         options:
           - ZineROM
+          - HiroROM
+          - KryptonROM
+          - UN1CA
+          - Fred0X1
+          - "Fred's Ports"
         default: "ZineROM"
 
       ROM_VERSION:
@@ -68,7 +72,7 @@ on:
         description: "Donor firmware model from ZineROM/configs/firmware-bases.conf (or enter any exact custom Samsung model). The cache is reused automatically when model, CSC, version and source match. This pipeline still requires a verified A52s kernel/vendor profile before producing flashable output."
         required: true
         type: string
-        default: "SM-A528B"
+        default: "SM-S911B"
 
       FIRMWARE_SOURCE:
         description: "Choose how to obtain the base firmware."
@@ -83,7 +87,7 @@ on:
         description: "Samloader mode only: enter the base device's three-character Samsung CSC/region code."
         required: false
         type: string
-        default: ""
+        default: "EGY"
 
       TARGET_DEVICE_FIRMWARE_URL:
         description: "SamFW Direct Link mode only: paste the direct HTTPS firmware-file URL, not the SamFW model/page URL."
@@ -92,7 +96,7 @@ on:
         default: ""
 
       TARGET_FW_VERSION:
-        description: "Samloader mode: exact firmware version tuple (optional). SamFW mode: optional release label metadata only."
+        description: "Samloader: leave empty to use a pinned build for a supported model/CSC/One UI tuple; otherwise enter an exact version tuple. Unmapped tuples fail closed instead of selecting the newest firmware. SamFW mode: metadata only."
         required: false
         type: string
         default: ""
@@ -113,7 +117,7 @@ on:
           - erofs
           - ext4
           - f2fs
-        default: "erofs"
+        default: "ext4"
 
       DEBLOAT_ROM:
         description: "Debloat downloaded ROM"
@@ -190,7 +194,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build ZineROM V${{ inputs.ROM_VERSION }} for ${{ inputs.STOCK_DEVICE }}
+    name: Build ${{ inputs.ROM_NAME }} V${{ inputs.ROM_VERSION }} for ${{ inputs.STOCK_DEVICE }}
     runs-on: ubuntu-22.04
     timeout-minutes: 360
 
@@ -203,12 +207,31 @@ jobs:
         env:
           TARGET_DEVICE_FIRMWARE_URL: ${{ inputs.TARGET_DEVICE_FIRMWARE_URL }}
           ADVANCED_SECURITY_PATCHES: ${{ inputs.ADVANCED_SECURITY_PATCHES }}
+          ROM_NAME_INPUT: ${{ inputs.ROM_NAME }}
+          ROM_VERSION_INPUT: ${{ inputs.ROM_VERSION }}
+          TARGET_DEVICE_INPUT: ${{ inputs.TARGET_DEVICE }}
+          TARGET_DEVICE_CSC_INPUT: ${{ inputs.TARGET_DEVICE_CSC }}
+          TARGET_FW_VERSION_INPUT: ${{ inputs.TARGET_FW_VERSION }}
         run: |
           set -euo pipefail
+          case "$ROM_NAME_INPUT" in
+            ZineROM|HiroROM|KryptonROM|UN1CA|Fred0X1|"Fred's Ports") ;;
+            *) echo "::error::Unsupported ROM_NAME: $ROM_NAME_INPUT"; exit 1 ;;
+          esac
+          case "$ROM_NAME_INPUT" in
+            "Fred's Ports") ROM_NAME_SLUG="Freds-Ports" ;;
+            *) ROM_NAME_SLUG="$ROM_NAME_INPUT" ;;
+          esac
           if [[ "$TARGET_DEVICE_FIRMWARE_URL" == *$'\n'* || "$TARGET_DEVICE_FIRMWARE_URL" == *$'\r'* ]]; then
             echo "Firmware URL contains an invalid line break." >&2
             exit 1
           fi
+          for value in "$ROM_VERSION_INPUT" "$TARGET_DEVICE_INPUT" "$TARGET_DEVICE_CSC_INPUT" "$TARGET_FW_VERSION_INPUT"; do
+            if [[ "$value" == *$'\n'* || "$value" == *$'\r'* ]]; then
+              echo "A text input contains an invalid line break." >&2
+              exit 1
+            fi
+          done
           {
             echo "FIRM_DIR=$(pwd)/FW"
             echo "OUT_DIR=$(pwd)/OUT"
@@ -216,13 +239,14 @@ jobs:
             echo "DEVICES_DIR=$(pwd)/target"
             echo "APKTOOL=$(pwd)/ZineROM/tools/java/apktool.jar"
             echo "VNDKS_COLLECTION=$(pwd)/ZineROM/vndks"
-            echo "ROM_NAME=${{ inputs.ROM_NAME }}"
-            echo "ROM_VERSION=${{ inputs.ROM_VERSION }}"
+            echo "ROM_NAME=$ROM_NAME_INPUT"
+            echo "ROM_NAME_SLUG=$ROM_NAME_SLUG"
+            echo "ROM_VERSION=$ROM_VERSION_INPUT"
             echo "STOCK_DEVICE=${{ inputs.STOCK_DEVICE }}"
-            echo "TARGET_DEVICE=${{ inputs.TARGET_DEVICE }}"
-            echo "TARGET_DEVICE_CSC=${{ inputs.TARGET_DEVICE_CSC }}"
+            echo "TARGET_DEVICE=$TARGET_DEVICE_INPUT"
+            echo "TARGET_DEVICE_CSC=$TARGET_DEVICE_CSC_INPUT"
             echo "FIRMWARE_SOURCE=${{ inputs.FIRMWARE_SOURCE }}"
-            echo "TARGET_FW_VERSION=${{ inputs.TARGET_FW_VERSION }}"
+            echo "TARGET_FW_VERSION=$TARGET_FW_VERSION_INPUT"
             echo "ONE_UI_GENERATION=${{ inputs.ONE_UI_GENERATION }}"
             echo "OUTPUT_MODE=${{ inputs.OUTPUT_MODE }}"
             echo "ALLOW_EXPERIMENTAL_PORT=${{ inputs.ALLOW_EXPERIMENTAL_PORT }}"
@@ -436,6 +460,7 @@ jobs:
           bash tests/test_a52s_installer.sh
           bash tests/test_installer_safety.sh
           bash tests/test_optional_apps.sh
+          bash tests/test_samloader_version_resolver.sh
           bash tests/test_firmware_source.sh
           bash tests/test_mtk_bluetooth.sh
           bash tests/test_android17_app_gate.sh
@@ -461,19 +486,9 @@ jobs:
           set -euo pipefail
           FW_URL_ID="${FW_URL%%\?*}"
           FW_URL_ID="${FW_URL_ID%%\#*}"
-          if [[ "$FW_SOURCE" == "Samloader" && "$FW_MODEL" == "SM-A736B" && -z "$FW_VERSION" ]]; then
-            case "$ONE_UI_GENERATION" in
-              "6.1") FW_VERSION="A736BXXU7EXDC/A736BOJM7EXDC/A736BXXU7EXDC" ;;
-              "8.0") FW_VERSION="A736BXXSCGZH1/A736BOJMCGZH1/A736BXXSCGZH1" ;;
-            esac
-          fi
-          if [[ "$FW_SOURCE" == "Samloader" && -z "$FW_VERSION" ]]; then
+          if [[ "$FW_SOURCE" == "Samloader" ]]; then
             chmod +x ZineROM/tools/samloader/samloader
-            FW_VERSION="$(ZineROM/tools/samloader/samloader check-update --model "$FW_MODEL" --region "$FW_CSC")"
-          fi
-          if [[ "$FW_SOURCE" == "Samloader" && -z "$FW_VERSION" ]]; then
-            echo "::error::Could not resolve a pinned Samloader firmware version for cache lookup."
-            exit 1
+            FW_VERSION="$(bash ZineROM/engine/resolve-samloader-version.sh "$FW_MODEL" "$FW_CSC" "$ONE_UI_GENERATION" "$FW_VERSION")"
           fi
           if [[ "$FW_SOURCE" == "Samloader" ]]; then
             CACHE_ID="$FW_MODEL|$FW_CSC|$FW_VERSION|samloader"
@@ -688,7 +703,7 @@ jobs:
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
 
           case "$ROM_NAME" in
-            ZineROM) ;;
+            ZineROM|HiroROM|KryptonROM|UN1CA|Fred0X1|"Fred's Ports") ;;
             *) echo "Unsupported ROM_NAME: $ROM_NAME" >&2; exit 1 ;;
           esac
           if [[ ! "$ROM_VERSION" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$ ]]; then
@@ -781,12 +796,12 @@ jobs:
           set -euo pipefail
           case "$OUTPUT_MODE" in
             "Three-Image Recovery ZIP")
-              SELECTED_PACKAGE_PATH="$WORK_DIR/ZineROM_Recovery_Images_${TARGET_NAME}.zip"
+              SELECTED_PACKAGE_PATH="$WORK_DIR/${ROM_NAME_SLUG}_Recovery_Images_${TARGET_NAME}.zip"
               bash ZineROM/engine/package_image_bundle.sh "$TARGET_DIR" "$OUT_DIR" "$SELECTED_PACKAGE_PATH"
               echo "Flashable three-partition recovery ZIP packaged with device checks, capacity checks, checksums, readback verification and logs. CI does not execute flashing." | tee -a "$GITHUB_STEP_SUMMARY"
               ;;
             "Full Integrated Installer ZIP")
-              SELECTED_PACKAGE_PATH="$WORK_DIR/ZineROM_Full_Installer_${TARGET_NAME}.zip"
+              SELECTED_PACKAGE_PATH="$WORK_DIR/${ROM_NAME_SLUG}_Full_Installer_${TARGET_NAME}.zip"
               bash ZineROM/engine/package_installer.sh "$TARGET_DIR" "$OUT_DIR" "$SELECTED_PACKAGE_PATH"
               echo "Device-gated recovery installer packaged. CI does not flash devices." | tee -a "$GITHUB_STEP_SUMMARY"
               ;;
@@ -808,7 +823,7 @@ jobs:
             source_image="$OUT_DIR/system.img"
             [ -s "$source_image" ] || { echo "DSU build did not produce system.img." >&2; exit 1; }
             [ "$OUTPUT_FILESYSTEM" = "ext4" ] || { echo "DSU requires an ext4 system image." >&2; exit 1; }
-            output_image="$WORK_DIR/ZineROM_DSU_${TARGET_NAME}.img"
+            output_image="$WORK_DIR/${ROM_NAME_SLUG}_DSU_${TARGET_NAME}.img"
             magic="$(od -An -N4 -tx1 "$source_image" | tr -d ' \n')"
             if [ "$magic" = "3aff26ed" ]; then cp "$source_image" "$output_image"; else img2simg "$source_image" "$output_image"; fi
             verify_raw="$WORK_DIR/dsu-system-verify.raw"
@@ -871,7 +886,7 @@ jobs:
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: ZineROM_${{ env.TARGET_NAME }}_${{ inputs.OUTPUT_MODE }}
+          name: ${{ env.ROM_NAME_SLUG }}_${{ env.TARGET_NAME }}_${{ inputs.OUTPUT_MODE }}
           if-no-files-found: error
           retention-days: 14
           path: |
