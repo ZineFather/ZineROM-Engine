@@ -1,0 +1,5 @@
+[submodule "rio-kernel"]
+	path = third_party/rio-kernel
+	url = https://github.com/utkustnr/android_kernel_samsung_sm7325_old.git
+	branch = rio
+	shallow = true

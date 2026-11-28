@@ -1,14 +1,14 @@
 # A52s Rio kernel source review
 
-The likely Rio source is [`utkustnr/android_kernel_samsung_sm7325_old`](https://github.com/utkustnr/android_kernel_samsung_sm7325_old), branch `rio`, which declares GPL-2.0. The branch contains an A52s-related `a52sxq.config`. A downstream SM7325 project, [Nova-Kernel](https://github.com/m52xq/Nova-Kernel), describes itself as based on Rio and lists A52s among its intended Snapdragon 778G devices.
+The ZineROM Engine private repository now records Rio Kernel as a Git submodule at `third_party/rio-kernel`. It points to the public upstream [`utkustnr/android_kernel_samsung_sm7325_old`](https://github.com/utkustnr/android_kernel_samsung_sm7325_old), branch `rio`, pinned to commit `176ef0d6a6e865bc40e9ae656828c8e557b8d141`. The source repository declares GPL-2.0. No new public fork was created and no kernel source files were copied into the engine's Git history. To materialize the source after cloning the private engine, run `git submodule update --init --depth 1 third_party/rio-kernel`.
 
-This evidence identifies a kernel source/configuration lineage. It does **not** prove that the Rio tree by itself builds a flashable A52s One UI kernel, matches the S23 One UI 6.1 donor, includes a matching vendor partition, or boots with this ROM. The repository contains kernel source and configuration; it is not a verified vendor image. The target profile therefore remains:
+The pinned Rio tree contains `arch/arm64/configs/a52sxq.config`. Its `build_kernel.sh`, however, sets `PROJECT_NAME=a73xq` and selects `vendor/a73xq_eur_open_defconfig`; that script is not an A52s build recipe. The A52s config file proves that a target-specific configuration exists in the tree, but not that it builds or boots with the desired firmware.
+
+No exact A52s One UI 6.1/S23 donor kernel build, matching vendor payload, image hashes, device boot test, or recovery-flash test has been verified. The source-only submodule does not alter the ROM build, choose a kernel, produce `boot.img`, or supply vendor files. `target/A52s/config` therefore intentionally retains:
 
 ```text
 A52S_KERNEL_PROFILE=UNVERIFIED
 A52S_VENDOR_PROFILE=UNVERIFIED
 ```
 
-The user's existing private [`ZineFather/ZineKernel`](https://github.com/ZineFather/ZineKernel) repository is populated, GPL-2.0, non-fork, and currently uses branch `ksu`. It contains separate kernel/vendor trees, so it must not be overwritten or silently relabeled as the Rio-derived A52s kernel.
-
-A new fork would need a distinct repository name, retain GPL notices and upstream attribution, and be built and tested against the exact A52s One UI base before any kernel/vendor payload is added to a flashable installer. Until then, the ROM installer must not replace the A52s boot/vendor components with this unverified source.
+The current A52s installer continues to write only `system` and `product`; it does not touch `boot`, `vendor`, `dtbo`, `vbmeta`, or user data. Do not use the Rio source as a flashable A52s kernel until a reproducible A52s build against an exact target firmware is completed and validated on hardware.
