@@ -125,17 +125,27 @@ on:
         type: boolean
         default: true
 
-      ADD_CHINA_SMART_MANAGER:
-        description: "Add China Smart Manager (version and source-file gated)."
+      APP_ADDONS:
+        description: "Optional app family preset; version/source gates still apply."
         required: true
-        type: boolean
-        default: true
+        type: choice
+        options:
+          - None
+          - China Smart Manager
+          - Flagship Apps
+          - Both
+        default: Both
 
-      ADD_SAMSUNG_FLAGSHIP_APPS:
-        description: "Add Samsung flagship applications (version and source-file gated)."
+      INFO_APPS:
+        description: "Preinstall ZineROM Info and/or ZinDeX."
         required: true
-        type: boolean
-        default: true
+        type: choice
+        options:
+          - None
+          - ZineROM Info
+          - ZinDeX
+          - Both
+        default: ZineROM Info
 
       ADD_CUSTOM_FEATURES:
         description: "Apply ZineROM Samsung custom-feature configuration."
@@ -143,17 +153,28 @@ on:
         type: boolean
         default: true
 
-      ADD_ZINEROM_INFO_APP:
-        description: "Preinstall the ZineROM Info application."
+      EXPERIMENTAL_FEATURES:
+        description: "Optional checks and UI-only experiments. Camera UI flags do not add hardware support; Now Brief check only validates firmware evidence."
         required: true
-        type: boolean
-        default: true
+        type: choice
+        options:
+          - None
+          - Camera UI Only
+          - Now Brief Check
+          - Camera UI and Now Brief Check
+        default: None
 
-      ADD_ZINDEX_APP:
-        description: "Preinstall optional ZinDeX privileged application."
+      FIRMWARE_CHIPSET:
+        description: "Donor firmware SoC family. Auto uses exact model/build.prop evidence; unknown variants are left unpatched unless selected explicitly."
         required: true
-        type: boolean
-        default: false
+        type: choice
+        options:
+          - Auto
+          - Qualcomm
+          - Exynos
+          - MediaTek
+          - Unverified
+        default: Auto
 
       PATCH_FLAG_SECURE:
         description: "SECURITY RISK: disables screenshot/screen-record protection. Off by default."
@@ -207,6 +228,10 @@ jobs:
         env:
           TARGET_DEVICE_FIRMWARE_URL: ${{ inputs.TARGET_DEVICE_FIRMWARE_URL }}
           ADVANCED_SECURITY_PATCHES: ${{ inputs.ADVANCED_SECURITY_PATCHES }}
+          APP_ADDONS_INPUT: ${{ inputs.APP_ADDONS }}
+          INFO_APPS_INPUT: ${{ inputs.INFO_APPS }}
+          EXPERIMENTAL_FEATURES_INPUT: ${{ inputs.EXPERIMENTAL_FEATURES }}
+          FIRMWARE_CHIPSET_INPUT: ${{ inputs.FIRMWARE_CHIPSET }}
           ROM_NAME_INPUT: ${{ inputs.ROM_NAME }}
           ROM_VERSION_INPUT: ${{ inputs.ROM_VERSION }}
           TARGET_DEVICE_INPUT: ${{ inputs.TARGET_DEVICE }}
@@ -217,6 +242,31 @@ jobs:
           case "$ROM_NAME_INPUT" in
             ZineROM|HiroROM|KryptonROM|UN1CA|Fred0X1|"Fred's Ports") ;;
             *) echo "::error::Unsupported ROM_NAME: $ROM_NAME_INPUT"; exit 1 ;;
+          esac
+          case "$APP_ADDONS_INPUT" in
+            None) ADD_CHINA_SMART_MANAGER=false; ADD_SAMSUNG_FLAGSHIP_APPS=false ;;
+            "China Smart Manager") ADD_CHINA_SMART_MANAGER=true; ADD_SAMSUNG_FLAGSHIP_APPS=false ;;
+            "Flagship Apps") ADD_CHINA_SMART_MANAGER=false; ADD_SAMSUNG_FLAGSHIP_APPS=true ;;
+            Both) ADD_CHINA_SMART_MANAGER=true; ADD_SAMSUNG_FLAGSHIP_APPS=true ;;
+            *) echo "::error::Unsupported APP_ADDONS: $APP_ADDONS_INPUT"; exit 1 ;;
+          esac
+          case "$INFO_APPS_INPUT" in
+            None) ADD_ZINEROM_INFO_APP=false; ADD_ZINDEX_APP=false ;;
+            "ZineROM Info") ADD_ZINEROM_INFO_APP=true; ADD_ZINDEX_APP=false ;;
+            ZinDeX) ADD_ZINEROM_INFO_APP=false; ADD_ZINDEX_APP=true ;;
+            Both) ADD_ZINEROM_INFO_APP=true; ADD_ZINDEX_APP=true ;;
+            *) echo "::error::Unsupported INFO_APPS: $INFO_APPS_INPUT"; exit 1 ;;
+          esac
+          case "$EXPERIMENTAL_FEATURES_INPUT" in
+            None) ENABLE_EXPERIMENTAL_CAMERA_UI=false; ENABLE_NOW_BRIEF_CHECK=false ;;
+            "Camera UI Only") ENABLE_EXPERIMENTAL_CAMERA_UI=true; ENABLE_NOW_BRIEF_CHECK=false ;;
+            "Now Brief Check") ENABLE_EXPERIMENTAL_CAMERA_UI=false; ENABLE_NOW_BRIEF_CHECK=true ;;
+            "Camera UI and Now Brief Check") ENABLE_EXPERIMENTAL_CAMERA_UI=true; ENABLE_NOW_BRIEF_CHECK=true ;;
+            *) echo "::error::Unsupported EXPERIMENTAL_FEATURES: $EXPERIMENTAL_FEATURES_INPUT"; exit 1 ;;
+          esac
+          case "$FIRMWARE_CHIPSET_INPUT" in
+            Auto|Qualcomm|Exynos|MediaTek|Unverified) FIRMWARE_CHIPSET="$FIRMWARE_CHIPSET_INPUT" ;;
+            *) echo "::error::Unsupported FIRMWARE_CHIPSET: $FIRMWARE_CHIPSET_INPUT"; exit 1 ;;
           esac
           case "$ROM_NAME_INPUT" in
             "Fred's Ports") ROM_NAME_SLUG="Freds-Ports" ;;
@@ -258,11 +308,14 @@ jobs:
             echo "BUILD_RECOVERY_INSTALLER=$BUILD_RECOVERY_INSTALLER"
             echo "DEBLOAT_ROM=${{ inputs.DEBLOAT_ROM }}"
             echo "USE_UI_8_TETHERING_APEX=${{ inputs.USE_UI_8_TETHERING_APEX }}"
-            echo "ADD_CHINA_SMART_MANAGER=${{ inputs.ADD_CHINA_SMART_MANAGER }}"
-            echo "ADD_SAMSUNG_FLAGSHIP_APPS=${{ inputs.ADD_SAMSUNG_FLAGSHIP_APPS }}"
+            echo "ADD_CHINA_SMART_MANAGER=$ADD_CHINA_SMART_MANAGER"
+            echo "ADD_SAMSUNG_FLAGSHIP_APPS=$ADD_SAMSUNG_FLAGSHIP_APPS"
             echo "ADD_CUSTOM_FEATURES=${{ inputs.ADD_CUSTOM_FEATURES }}"
-            echo "ADD_ZINEROM_INFO_APP=${{ inputs.ADD_ZINEROM_INFO_APP }}"
-            echo "ADD_ZINDEX_APP=${{ inputs.ADD_ZINDEX_APP }}"
+            echo "ADD_ZINEROM_INFO_APP=$ADD_ZINEROM_INFO_APP"
+            echo "ADD_ZINDEX_APP=$ADD_ZINDEX_APP"
+            echo "ENABLE_EXPERIMENTAL_CAMERA_UI=$ENABLE_EXPERIMENTAL_CAMERA_UI"
+            echo "ENABLE_NOW_BRIEF_CHECK=$ENABLE_NOW_BRIEF_CHECK"
+            echo "FIRMWARE_CHIPSET=$FIRMWARE_CHIPSET"
             echo "PATCH_FLAG_SECURE=${{ inputs.PATCH_FLAG_SECURE }}"
             echo "PATCH_SECURE_FOLDER=${{ inputs.PATCH_SECURE_FOLDER }}"
             declare -A ADVANCED_PATCH_SELECTION=()
@@ -364,6 +417,10 @@ jobs:
             "Full Integrated Installer ZIP") COMPAT_MODE=full-installer ;;
             *) echo "::error::Unknown output mode: $OUTPUT_MODE"; exit 1 ;;
           esac
+          if [[ "$ENABLE_NOW_BRIEF_CHECK" == "true" && "$ONE_UI_GENERATION" == "6.1" ]]; then
+            echo "::error::Now Brief requires One UI 7.0 or newer; disable the check or select a verified One UI 7+ base. No APK or device-property spoofing will be attempted."
+            exit 1
+          fi
           bash ZineROM/engine/validate-build-profile.sh "$STOCK_DEVICE" "$ONE_UI_GENERATION" "$COMPAT_MODE" "$ALLOW_EXPERIMENTAL_PORT"
 
       - name: Validate STOCK_DEVICE - ${{ inputs.STOCK_DEVICE }}
@@ -463,6 +520,10 @@ jobs:
           bash tests/test_samloader_version_resolver.sh
           bash tests/test_firmware_source.sh
           bash tests/test_mtk_bluetooth.sh
+          bash tests/test_fix_camera_cross_soc.sh
+          bash tests/test_camera_ui_flags.sh
+          bash tests/test_now_brief_gate.sh
+          bash tests/test_firmware_chipset_resolver.sh
           bash tests/test_android17_app_gate.sh
           bash tests/test_android17_flag_secure.sh
           bash tests/test_security_patch_policy.sh
@@ -549,6 +610,12 @@ jobs:
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
           EXTRACT_FIRMWARE_IMG "$FIRM_DIR/$TARGET_DEVICE" "all"
 
+      - name: Optional Now Brief firmware evidence check
+        if: env.ENABLE_NOW_BRIEF_CHECK == 'true'
+        run: |
+          set -euo pipefail
+          bash ZineROM/engine/verify_now_brief.sh "$FIRM_DIR/$TARGET_DEVICE" "$ONE_UI_GENERATION" "$TARGET_MODEL"
+
       - name: Compatibility and patch preflight
         run: |
           set -euo pipefail
@@ -619,7 +686,7 @@ jobs:
           ZINEROM_PATCH_LOG_DIR="$(pwd)/WORK/patch-logs" \
             bash ZineROM/patches/run.sh "$FIRM_DIR/$TARGET_DEVICE" "${TARGET_DIR:-}" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Add China Smart Manager - ${{ inputs.ADD_CHINA_SMART_MANAGER }}
+      - name: Add China Smart Manager
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
@@ -627,7 +694,7 @@ jobs:
               ADD_CHINA_SMART_MANAGER "$FIRM_DIR/$TARGET_DEVICE"
           fi
 
-      - name: Add Samsung flagship apps - ${{ inputs.ADD_SAMSUNG_FLAGSHIP_APPS }}
+      - name: Add Samsung flagship apps
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
@@ -767,6 +834,15 @@ jobs:
             echo "Verified the target camera profile files are present in the image input."
           fi
 
+          if [[ "$ENABLE_EXPERIMENTAL_CAMERA_UI" == "true" ]]; then
+            BUILT_CAMERA="$FIRM_DIR/$TARGET_DEVICE/system/system/cameradata/camera-feature.xml"
+            [[ -f "$BUILT_CAMERA" ]] || { echo "::error::camera-feature.xml is missing; cannot apply UI-only labels."; exit 1; }
+            CAMERA_UI_BACKUP_DIR="$WORK_DIR/camera-ui-backups" bash ZineROM/engine/apply_camera_ui_flags.sh true "$BUILT_CAMERA" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Camera UI-only experimental flags applied. This does not add camera hardware/ISP/encoder support." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Experimental camera UI flags disabled; target camera XML remains unchanged." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
           {
             printf '## Build selection\n\n'
             printf -- '- Engine: `ZineROM Engine`\n'
@@ -780,6 +856,9 @@ jobs:
             printf -- '- Chipset family: `%s`\n' "${TARGET_CHIPSET:-Unknown}"
             printf -- '- Android version: `%s`\n' "${ANDROID_VERSION:-Unknown}"
             printf -- '- One UI version: `%s`\n' "${ONE_UI_VERSION:-Unknown}"
+            printf -- '- Donor chipset selection: `%s`\n' "$FIRMWARE_CHIPSET"
+            printf -- '- Experimental camera UI flags: `%s`\n' "$ENABLE_EXPERIMENTAL_CAMERA_UI"
+            printf -- '- Optional Now Brief check: `%s`\n' "$ENABLE_NOW_BRIEF_CHECK"
             printf -- '- CPU ABI list: `%s`\n' "${CPU_ABILIST:-Unknown}"
           } >> "$GITHUB_STEP_SUMMARY"
 

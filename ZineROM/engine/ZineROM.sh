@@ -1893,47 +1893,29 @@ FIX_BLUETOOTH() {
 
 
 FIX_CAMERA() {
-    if [ "$#" -ne 1 ]; then
-        echo "Usage: ${FUNCNAME[0]} <EXTRACTED_FIRM_DIR>"
+    if [ "$#" -ne 3 ]; then
+        echo "Usage: ${FUNCNAME[0]} <EXTRACTED_FIRM_DIR> <TARGET_CHIPSET> <DONOR_CHIPSET>"
         return 1
     fi
 
     local EXTRACTED_FIRM_DIR="$1"
-    local BUILD_BRAND=$(GET_PROP "$EXTRACTED_FIRM_DIR" "system" "Build.BRAND")
-    local ANDROID_VERSION=$(GET_PROP "$EXTRACTED_FIRM_DIR" "system" "ro.system.build.version.release")
+    local TARGET_CHIPSET="$2"
+    local DONOR_CHIPSET="$3"
+    local ASSET_DIR="$ZINEROM_DIR/patches/mods/Apps"
+    local ASSET_MANIFEST="$ZINEROM_DIR/configs/mtk-camera-assets.conf"
 
-    if [ "$STOCK_DEVICE_CHIPSET" = "MediaTek" ] && [ "$BUILD_BRAND" != "MTK" ]; then
-        echo "- Adding mediatek camera related files."
-
-        if [ ! -f "$(pwd)/ZineROM/patches/mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}.zip" ]; then
-            if curl -fsSL --connect-timeout 5 https://www.google.com >/dev/null; then
-                wget -q --no-check-certificate\
-                    "https://github.com/SN-Abdullah-Al-Noman/Samsung_Special/releases/download/Android_${ANDROID_VERSION}/MTK_Camera_Files_Android_${ANDROID_VERSION}.zip" \
-                    -O "$(pwd)/ZineROM/patches/mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}.zip"
-            else
-                echo "No internet connection available. Unable to download MTK_Camera_Files_Android_${ANDROID_VERSION}.zip."
-                return 1
-            fi
-        fi
-
-        if [ -s "$(pwd)/ZineROM/patches/mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}.zip" ]; then
-            rm -rf "$(pwd)/ZineROM/patches/mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}"
-			REMOVE_CAMERA_FILES "$EXTRACTED_FIRM_DIR"
-
-            unzip -o \
-                "$(pwd)/ZineROM/patches/mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}.zip" \
-                -d "$(pwd)/ZineROM/patches/mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}" \
-                >/dev/null 2>&1
-
-            local FIRST_CAM_LINE="$(grep -n '^    <SEC_FLOATING_FEATURE_CAMERA' "${EXTRACTED_FIRM_DIR}/system/system/etc/floating_feature.xml" | head -n 1 | cut -d: -f1)"
-            sed -i '/^    <SEC_FLOATING_FEATURE_CAMERA/d' "${EXTRACTED_FIRM_DIR}/system/system/etc/floating_feature.xml"
-            sed -i "$((FIRST_CAM_LINE-1))r $(pwd)/ZineROM/patches/mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}/system/etc/floating_feature.xml" "${EXTRACTED_FIRM_DIR}/system/system/etc/floating_feature.xml"
-			rm -rf "$(pwd)/ZineROM/patches/mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}/system/etc/floating_feature.xml"
-
-            echo "- Copying A34 mediatek camera related files."
-            cp -rfa "$(pwd)/ZineROM/patches/mods/Apps/MTK_Camera_Files_Android_${ANDROID_VERSION}/system/." "${EXTRACTED_FIRM_DIR}/system/system"
-        fi
+    if [ "$DONOR_CHIPSET" = "Auto" ]; then
+        DONOR_CHIPSET="$(bash "$ZINEROM_DIR/engine/resolve-firmware-chipset.sh" \
+            "${TARGET_DEVICE:-}" Auto "$EXTRACTED_FIRM_DIR/system/system/build.prop")"
     fi
+    echo "- Camera donor chipset classification: ${DONOR_CHIPSET:-Unverified}; target: ${TARGET_CHIPSET:-Unknown}."
+
+    if [ ! -f "$ZINEROM_DIR/engine/fix_camera_cross_soc.sh" ]; then
+        echo "ERROR: guarded cross-SoC camera patch helper is missing; preserving firmware camera files." >&2
+        return 1
+    fi
+    bash "$ZINEROM_DIR/engine/fix_camera_cross_soc.sh" \
+        "$EXTRACTED_FIRM_DIR" "$TARGET_CHIPSET" "$DONOR_CHIPSET" "$ASSET_DIR" "$ASSET_MANIFEST"
 }
 
 
@@ -2025,7 +2007,7 @@ APPLY_STOCK_CONFIG() {
 
     ADJUST_SYSTEM_EXT "$EXTRACTED_FIRM_DIR"
 	FIX_VNDK "$EXTRACTED_FIRM_DIR"
-	FIX_CAMERA "$EXTRACTED_FIRM_DIR"
+	FIX_CAMERA "$EXTRACTED_FIRM_DIR" "$STOCK_DEVICE_CHIPSET" "${FIRMWARE_CHIPSET:-Unverified}"
 
     if [ "$USE_ALT_SDHMS_APP" = "TRUE" ]; then
         if [ -n "$SDHMS_MAX_SUPPORTED_OS_SDK" ] && [ "$(echo "$SDK > $SDHMS_MAX_SUPPORTED_OS_SDK" | bc -l)" -eq 1 ]; then
