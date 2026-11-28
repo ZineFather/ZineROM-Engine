@@ -15,6 +15,8 @@ STOCK_DEVICE_CHIPSET=Qualcomm
 TARGET_SOC=SM7325
 # Source-only candidate: third_party/rio-kernel (pinned by .gitmodules); not a verified boot profile.
 A52S_KERNEL_LOCALVERSION_FRAGMENT=target/A52s/kernel/rio-branding.config
+# Installer metadata only; no Zain Kernel image is bundled or flashed.
+INSTALLER_KERNEL_BRANDING_LABEL=Zain Kernel
 A52S_KERNEL_PROFILE=UNVERIFIED
 A52S_VENDOR_PROFILE=UNVERIFIED
 

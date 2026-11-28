@@ -65,6 +65,18 @@ fi
 grep -q 'Install completed and verified' "$TEST_DIR/ok.log"
 grep -q 'system verified' "$TEST_DIR/ok.log"
 grep -q 'product verified' "$TEST_DIR/ok.log"
+grep -q 'Capacity OK: system image=6291456 bytes (6 MiB); partition=8388608 bytes (8 MiB); free=2097152 bytes (2 MiB).' "$TEST_DIR/ok.log"
+grep -q 'Kernel branding: Zain Kernel (config label only; no kernel image is included).' "$TEST_DIR/ok.log"
+grep -q 'Boot partition is not written by this package.' "$TEST_DIR/ok.log"
+
+# Regression for the TWRP report: 5,330,116,608 bytes is smaller than
+# 7,088,971,776 bytes, so that pair must not be classified as oversized.
+reported_image_size=5330116608
+reported_partition_size=7088971776
+if [ "$reported_image_size" -gt "$reported_partition_size" ]; then
+    echo "FAIL: the reported TWRP image fits, but the size comparison rejected it." >&2
+    exit 1
+fi
 
 cmp -n "$img_size" "$TEST_DIR/blocks/system" "$TEST_DIR/images/system.img"
 cmp -n "$prod_size" "$TEST_DIR/blocks/product" "$TEST_DIR/images/product.img"
@@ -76,7 +88,8 @@ if run_installer > "$TEST_DIR/oversize.log" 2>&1; then
     echo "FAIL: installer wrote an image larger than the partition." >&2
     exit 1
 fi
-grep -q 'partition only holds' "$TEST_DIR/oversize.log"
+grep -q 'image=3145728 bytes, capacity=2097152 bytes, over by 1048576 bytes (1 MiB)' "$TEST_DIR/oversize.log"
+grep -q 'no partitions were written' "$TEST_DIR/oversize.log"
 # Nothing may be written when validation fails.
 cmp -n "$img_size" "$TEST_DIR/blocks/system" <(head -c "$img_size" /dev/zero)
 

@@ -70,6 +70,7 @@ PARTITIONS="$(get_config INSTALLER_PARTITIONS)"
 PARTITIONS="${PARTITIONS:-system product}"
 FILESYSTEM="$(get_config INSTALLER_FILESYSTEM)"
 FILESYSTEM="${FILESYSTEM:-any}"
+KERNEL_BRANDING_LABEL="$(get_config INSTALLER_KERNEL_BRANDING_LABEL)"
 case "$FILESYSTEM" in
     ext4|any) ;;
     *) fail "Unsupported INSTALLER_FILESYSTEM '$FILESYSTEM' in target config." ;;
@@ -102,6 +103,7 @@ CONF="$STAGE/installer.conf"
     printf 'ZINEROM_TARGET=%s\n' "$TARGET_NAME"
     printf 'ZINEROM_DISPLAY="%s"\n' "$DISPLAY"
     printf 'ZINEROM_BUILD="%s %s"\n' "${ROM_NAME:-ZineROM}" "${ROM_VERSION:-}"
+    printf 'ZINEROM_KERNEL_BRANDING_LABEL="%s"\n' "$KERNEL_BRANDING_LABEL"
     printf 'INSTALLER_MODELS="%s"\n' "$MODELS"
     printf 'INSTALLER_PARTITIONS="%s"\n' "$PARTITIONS"
     printf 'INSTALLER_FILESYSTEM=%s\n' "$FILESYSTEM"

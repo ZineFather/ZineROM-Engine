@@ -7,6 +7,9 @@ The A52s target ships a TWRP-compatible installer named
 It contains raw `system.img` and `product.img`, `installer.conf` (accepted
 models, partition list, per-image size, SHA-256 and magic) and the recovery
 `update-binary` template from `ZineROM/engine/installer/`.
+The log may display the requested `Zain Kernel` branding label, but marks it
+as config metadata only: this package contains no kernel image and does not
+write the `boot` partition.
 
 The installer:
 

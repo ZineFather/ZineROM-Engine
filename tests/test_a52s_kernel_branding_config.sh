@@ -6,7 +6,7 @@ CONFIG="$ROOT/target/A52s/config"
 HELPER="$ROOT/ZineROM/engine/prepare_rio_a52s_kernel_config.sh"
 
 [[ -s "$FRAGMENT" && -x "$HELPER" ]] || { echo "A52s kernel branding config/helper is missing." >&2; exit 1; }
-grep -Fqx 'CONFIG_LOCALVERSION="-a52s-Kernel-optimized-@ZineFather"' "$FRAGMENT"
+grep -Fqx 'CONFIG_LOCALVERSION="-Zain-Kernel"' "$FRAGMENT"
 grep -Fqx '# CONFIG_LOCALVERSION_AUTO is not set' "$FRAGMENT"
 grep -Fqx 'A52S_KERNEL_LOCALVERSION_FRAGMENT=target/A52s/kernel/rio-branding.config' "$CONFIG"
 grep -Fqx 'A52S_KERNEL_PROFILE=UNVERIFIED' "$CONFIG"
@@ -20,7 +20,7 @@ fi
 # the version field to retain the standard #<number> + weekday/date structure.
 python3 - <<'PY'
 import re
-uname_release = '5.4.254-a52s-Kernel-optimized-@ZineFather'
+uname_release = '5.4.254-Zain-Kernel'
 uname_version = '#1 SMP PREEMPT Sat Nov 28 14:00:00 UTC 2026'
 pattern = re.compile(r'(#\d+) (?:.*?)?((Sun|Mon|Tue|Wed|Thu|Fri|Sat).+)')
 assert ' ' not in uname_release

@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 EXPECTED_SOURCE_COMMIT='176ef0d6a6e865bc40e9ae656828c8e557b8d141'
-EXPECTED_LOCALVERSION='-a52s-Kernel-optimized-@ZineFather'
+EXPECTED_LOCALVERSION='-Zain-Kernel'
 
 usage() {
   echo "Usage: $0 <pinned-rio-source-dir> <output-dir>" >&2

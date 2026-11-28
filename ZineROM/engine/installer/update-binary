@@ -201,6 +201,7 @@ done < "$WORK/installer.conf"
 TARGET_NAME="$(value_of ZINEROM_TARGET)"
 TARGET_DISPLAY="$(value_of ZINEROM_DISPLAY)"
 TARGET_BUILD="$(value_of ZINEROM_BUILD)"
+KERNEL_BRANDING_LABEL="$(value_of ZINEROM_KERNEL_BRANDING_LABEL)"
 INSTALLER_MODELS="$(value_of INSTALLER_MODELS)"
 INSTALLER_PARTITIONS="$(value_of INSTALLER_PARTITIONS)"
 INSTALLER_FILESYSTEM="$(value_of INSTALLER_FILESYSTEM)"
@@ -219,6 +220,12 @@ say "Build  : ${TARGET_BUILD:-ZineROM}"
 say "Models : ${INSTALLER_MODELS}"
 say "Filesystem: ${INSTALLER_FILESYSTEM}"
 say "This package writes: ${INSTALLER_PARTITIONS}"
+if [ -n "$KERNEL_BRANDING_LABEL" ]; then
+    say "Kernel branding: $KERNEL_BRANDING_LABEL (config label only; no kernel image is included)."
+else
+    say "Kernel: unchanged (no boot image is included; boot partition is not written)."
+fi
+say "Boot partition is not written by this package."
 
 DEVICE_IDS="$(getprop ro.product.device 2>/dev/null || true) $(getprop ro.product.model 2>/dev/null || true) $(getprop ro.build.product 2>/dev/null || true) $(getprop ro.product.vendor.device 2>/dev/null || true)"
 DEVICE_IDS_LC="$(printf '%s' "$DEVICE_IDS" | tr '[:upper:]' '[:lower:]')"
@@ -284,8 +291,16 @@ for part in $INSTALLER_PARTITIONS; do
     case "$capacity" in
         ''|*[!0-9]*) fail "Cannot determine $part capacity; refusing to flash." ;;
     esac
-    [ "$size" -le "$capacity" ] \
-        || fail "$part image is $size bytes but the partition only holds $capacity bytes."
+    if [ "$size" -gt "$capacity" ]; then
+        excess=$((size - capacity))
+        excess_mib=$((excess / 1048576))
+        fail "$part image exceeds its partition: image=$size bytes, capacity=$capacity bytes, over by $excess bytes (${excess_mib} MiB); no partitions were written."
+    fi
+    remaining=$((capacity - size))
+    image_mib=$((size / 1048576))
+    capacity_mib=$((capacity / 1048576))
+    remaining_mib=$((remaining / 1048576))
+    say "Capacity OK: $part image=$size bytes (${image_mib} MiB); partition=$capacity bytes (${capacity_mib} MiB); free=$remaining bytes (${remaining_mib} MiB)."
 
     BLOCK_LIST="$BLOCK_LIST $part=$block"
 done
