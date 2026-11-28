@@ -154,15 +154,15 @@ on:
         default: true
 
       EXPERIMENTAL_FEATURES:
-        description: "Optional checks and UI-only experiments. Camera UI flags do not add hardware support; Now Brief check only validates firmware evidence."
+        description: "Camera UI flags are explicitly Yes/No and UI-only; unsupported modes may crash or fail recording. Now Brief checks only inspect firmware evidence."
         required: true
         type: choice
         options:
-          - None
-          - Camera UI Only
-          - Now Brief Check
-          - Camera UI and Now Brief Check
-        default: None
+          - "No"
+          - "Yes"
+          - "No + Now Brief Check"
+          - "Yes + Now Brief Check"
+        default: "No"
 
       FIRMWARE_CHIPSET:
         description: "Donor firmware SoC family. Auto uses exact model/build.prop evidence; unknown variants are left unpatched unless selected explicitly."
@@ -258,10 +258,10 @@ jobs:
             *) echo "::error::Unsupported INFO_APPS: $INFO_APPS_INPUT"; exit 1 ;;
           esac
           case "$EXPERIMENTAL_FEATURES_INPUT" in
-            None) ENABLE_EXPERIMENTAL_CAMERA_UI=false; ENABLE_NOW_BRIEF_CHECK=false ;;
-            "Camera UI Only") ENABLE_EXPERIMENTAL_CAMERA_UI=true; ENABLE_NOW_BRIEF_CHECK=false ;;
-            "Now Brief Check") ENABLE_EXPERIMENTAL_CAMERA_UI=false; ENABLE_NOW_BRIEF_CHECK=true ;;
-            "Camera UI and Now Brief Check") ENABLE_EXPERIMENTAL_CAMERA_UI=true; ENABLE_NOW_BRIEF_CHECK=true ;;
+            "No") ENABLE_EXPERIMENTAL_CAMERA_UI=false; ENABLE_NOW_BRIEF_CHECK=false ;;
+            "Yes") ENABLE_EXPERIMENTAL_CAMERA_UI=true; ENABLE_NOW_BRIEF_CHECK=false ;;
+            "No + Now Brief Check") ENABLE_EXPERIMENTAL_CAMERA_UI=false; ENABLE_NOW_BRIEF_CHECK=true ;;
+            "Yes + Now Brief Check") ENABLE_EXPERIMENTAL_CAMERA_UI=true; ENABLE_NOW_BRIEF_CHECK=true ;;
             *) echo "::error::Unsupported EXPERIMENTAL_FEATURES: $EXPERIMENTAL_FEATURES_INPUT"; exit 1 ;;
           esac
           case "$FIRMWARE_CHIPSET_INPUT" in
