@@ -33,6 +33,27 @@ selections and device payloads keep working.
 | `TARGET_DISPLAY` | `target/<Short>/config` | human name shown by the recovery installer |
 | `INSTALLER_MODELS` | `target/<Short>/config` | ids a recovery may report (model, codename, profile) |
 | `INSTALLER_PARTITIONS` | `target/<Short>/config` | partitions the installer writes (default `system product`) |
+| `INSTALLER_FILESYSTEM` | `target/<Short>/config` | filesystem the recovery installer enforces (`ext4`, or `any` to skip the check) |
+| `TARGET_FS_DEFAULT` | `target/<Short>/config` | filesystem built for `OUTPUT_FILESYSTEM=target-default` (default `ext4`) |
+| `TARGET_FS_VERIFIED` | `target/<Short>/config` | filesystems that may be built and packaged; **absent means `ext4` only** |
+
+## Filesystem contract
+
+`ZineROM/engine/resolve-filesystem.sh <target> [target-default|ext4|erofs|f2fs]`
+is the only place that decides which filesystem a build may use. It fails
+closed:
+
+1. the resolved filesystem must be `ext4`, `erofs` or `f2fs`;
+2. it must appear in the target's `TARGET_FS_VERIFIED` (or `ext4` when the key is
+   absent), so EROFS/F2FS stay disabled until someone records evidence;
+3. a concrete `INSTALLER_FILESYSTEM` must equal it, otherwise the package would
+   enforce a different filesystem than the one that was built.
+
+The A52s is `TARGET_FS_DEFAULT=ext4` and `TARGET_FS_VERIFIED=ext4`: the reported
+erofs package black-screened, so EROFS is refused until a real boot report
+proves it. The same gate runs in `validate_compatibility.sh`,
+`package_installer.sh` and the build workflow, so there is no path that packages
+an unverified filesystem. `tests/test_filesystem_policy.sh` covers it.
 
 `tests/test_target_registry.sh` enforces that this file, the target folders and
 the resolver agree, so a typo fails CI instead of a build.

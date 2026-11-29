@@ -1,8 +1,9 @@
 #!/bin/bash
 
 if [ "$#" -lt 5 ]; then
-    echo "Usage: $0 <ROM_NAME> <STOCK_DEVICE> <TARGET_DEVICE> <USE_UI_8_TETHERING_APEX> <OUTPUT_FILESYSTEM> [ROM_VERSION]"
-    echo "Example: $0 ZineROM A52s5G SM-X216B true erofs 3.2.2"
+    echo "Usage: $0 <ROM_NAME> <STOCK_DEVICE> <TARGET_DEVICE> <USE_UI_8_TETHERING_APEX> <OUTPUT_FILESYSTEM|target-default> [ROM_VERSION]"
+    echo "Example: $0 ZineROM A52s SM-S911B true target-default 3.2.2"
+    echo "         target-default resolves from target/<device>/config (TARGET_FS_DEFAULT)."
     exit 1
 fi
 
@@ -49,6 +50,17 @@ if [ "$STOCK_DEVICE" != "None" ]; then
 else
     echo "ℹ️ STOCK_DEVICE is set to None."
 fi
+
+# The target owns the filesystem contract: `target-default` resolves to
+# TARGET_FS_DEFAULT and a filesystem that is not verified for the target is
+# refused here, before a single firmware file is touched.
+if [ -n "$RESOLVED_TARGET_DIR" ]; then
+    OUTPUT_FILESYSTEM="$(bash "$(pwd)/ZineROM/engine/resolve-filesystem.sh" "$RESOLVED_TARGET_DIR" "$OUTPUT_FILESYSTEM")" || exit 1
+else
+    case "$OUTPUT_FILESYSTEM" in target-default|auto|default|'') OUTPUT_FILESYSTEM=ext4 ;; esac
+fi
+export OUTPUT_FILESYSTEM
+echo "✅ Filesystem: $OUTPUT_FILESYSTEM"
 
 EXTRACT_FIRMWARE "$FIRM_DIR/$TARGET_DEVICE"
 EXTRACT_SUPER_IMG "$FIRM_DIR/$TARGET_DEVICE"

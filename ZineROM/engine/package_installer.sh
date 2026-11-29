@@ -71,10 +71,29 @@ PARTITIONS="${PARTITIONS:-system product}"
 FILESYSTEM="$(get_config INSTALLER_FILESYSTEM)"
 FILESYSTEM="${FILESYSTEM:-any}"
 KERNEL_BRANDING_LABEL="$(get_config INSTALLER_KERNEL_BRANDING_LABEL)"
+
+# Filesystem contract, shared with ZineROM/engine/resolve-filesystem.sh:
+# the filesystem that was actually built must be declared verified for this
+# target, and a concrete INSTALLER_FILESYSTEM must agree with it. Packaging an
+# unverified filesystem (EROFS by default) is refused instead of shipped.
+FS_DEFAULT="$(get_config TARGET_FS_DEFAULT)"
+FS_DEFAULT="${FS_DEFAULT:-ext4}"
+FS_VERIFIED="$(get_config TARGET_FS_VERIFIED)"
+FS_VERIFIED="$(printf '%s' "${FS_VERIFIED//,/ }" | tr -s ' ')"
+[[ -n "$FS_VERIFIED" ]] || FS_VERIFIED="ext4"
+PACKAGE_FS="${OUTPUT_FILESYSTEM:-$FS_DEFAULT}"
+case " $FS_VERIFIED " in
+    *" $PACKAGE_FS "*) ;;
+    *) fail "Filesystem '$PACKAGE_FS' is not verified for '$TARGET_NAME' (verified: $FS_VERIFIED). Refusing to package an unverified filesystem." ;;
+esac
 case "$FILESYSTEM" in
-    ext4|any) ;;
+    ext4) ;;
+    any) ;;
     *) fail "Unsupported INSTALLER_FILESYSTEM '$FILESYSTEM' in target config." ;;
 esac
+if [[ "$FILESYSTEM" != "any" && "$FILESYSTEM" != "$PACKAGE_FS" ]]; then
+    fail "Target '$TARGET_NAME' packages INSTALLER_FILESYSTEM='$FILESYSTEM' but the build produced '$PACKAGE_FS'."
+fi
 
 [[ -d "$IMAGE_DIR" ]] || fail "Image directory not found: $IMAGE_DIR"
 [[ -f "$TEMPLATE_DIR/update-binary" ]] || fail "Installer template missing: $TEMPLATE_DIR/update-binary"

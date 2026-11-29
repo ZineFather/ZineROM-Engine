@@ -110,14 +110,15 @@ on:
           - debug
         default: normal
       OUTPUT_FILESYSTEM:
-        description: "Output filesystem type"
+        description: "Output filesystem. target-default uses TARGET_FS_DEFAULT from target/<device>/config; a filesystem the target has not verified (EROFS/F2FS by default) is refused."
         required: true
         type: choice
         options:
-          - erofs
+          - "target-default"
           - ext4
+          - erofs
           - f2fs
-        default: "ext4"
+        default: "target-default"
 
       DEBLOAT_ROM:
         description: "Debloat downloaded ROM"
@@ -334,7 +335,7 @@ jobs:
             done
             echo "ACKNOWLEDGE_SECURITY_RISKS=${{ inputs.ACKNOWLEDGE_SECURITY_RISKS }}"
             echo "PATCH_BLUETOOTH_LIBRARY=${{ inputs.PATCH_BLUETOOTH_LIBRARY }}"
-            echo "OUTPUT_FILESYSTEM=${{ inputs.OUTPUT_FILESYSTEM }}"
+            echo "OUTPUT_FILESYSTEM_REQUEST=${{ inputs.OUTPUT_FILESYSTEM }}"
           } | tee -a "$GITHUB_ENV"
           printf 'TARGET_DEVICE_FIRMWARE_URL=%s\n' "$TARGET_DEVICE_FIRMWARE_URL" >> "$GITHUB_ENV"
 
@@ -407,10 +408,22 @@ jobs:
       - name: Validate selected target and One UI policy
         run: |
           set -euo pipefail
-          if [[ "$STOCK_DEVICE" == "A52s" && "$OUTPUT_FILESYSTEM" != "ext4" ]]; then
-            echo "::error::The A52s recovery installer profile requires OUTPUT_FILESYSTEM=ext4; refusing this build before firmware download."
-            exit 1
+          # The target owns the filesystem contract: target-default resolves from
+          # TARGET_FS_DEFAULT and an unverified filesystem is refused here,
+          # before firmware is downloaded or any image is generated.
+          if [ -n "${TARGET_DIR:-}" ]; then
+            OUTPUT_FILESYSTEM="$(bash ZineROM/engine/resolve-filesystem.sh "$TARGET_DIR" "${OUTPUT_FILESYSTEM_REQUEST:-target-default}")"
+          else
+            OUTPUT_FILESYSTEM="${OUTPUT_FILESYSTEM_REQUEST:-ext4}"
+            case "$OUTPUT_FILESYSTEM" in target-default|auto|default|'') OUTPUT_FILESYSTEM=ext4 ;; esac
           fi
+          echo "OUTPUT_FILESYSTEM=$OUTPUT_FILESYSTEM" >> "$GITHUB_ENV"
+          {
+            echo "### Filesystem"
+            echo ""
+            echo "- Requested: \`${OUTPUT_FILESYSTEM_REQUEST:-target-default}\`"
+            echo "- Resolved: \`$OUTPUT_FILESYSTEM\`"
+          } >> "$GITHUB_STEP_SUMMARY"
           case "$OUTPUT_MODE" in
             "DSU System Image") COMPAT_MODE=dsu ;;
             "Three-Image Recovery ZIP") COMPAT_MODE=recovery-images ;;

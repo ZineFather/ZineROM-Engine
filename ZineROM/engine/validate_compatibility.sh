@@ -30,6 +30,10 @@ case "$FILESYSTEM" in erofs|ext4|f2fs) ;; *) echo "ERROR: unsupported filesystem
 if [[ "$OUTPUT_MODE" == dsu && "$FILESYSTEM" != ext4 ]]; then
  echo "ERROR: DSU output currently requires ext4; got '$FILESYSTEM'." >&2; exit 1
 fi
+# Per-target filesystem contract. An unverified filesystem (EROFS and F2FS by
+# default) must never reach image generation or packaging.
+COMPAT_ROOT="${ZINEROM_REPO_ROOT:-$(cd "$TARGET_DIR/../.." && pwd)}"
+bash "$COMPAT_ROOT/ZineROM/engine/resolve-filesystem.sh" "$TARGET_DIR" "$FILESYSTEM" >/dev/null
 case "$REQUESTED_UI" in
  6.1) EXPECTED_UI=60100; EXPECTED_ANDROID=14 ;;
  7.0) EXPECTED_UI=70000; EXPECTED_ANDROID=15 ;;

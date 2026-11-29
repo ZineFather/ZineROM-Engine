@@ -2,7 +2,7 @@ name: ZineROM Engine tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, zinerom-engine]
     paths:
       - "ZineROM/engine/**"
       - "ZineROM/configs/**"
@@ -45,6 +45,7 @@ jobs:
           for test in \
             test_target_registry.sh \
             test_boot_animations.sh \
+            test_filesystem_policy.sh \
             test_a52s_installer.sh \
             test_installer_safety.sh \
             test_optional_apps.sh \

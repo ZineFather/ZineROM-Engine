@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - main
+      - zinerom-engine
   pull_request:
 
 permissions:
@@ -68,6 +69,9 @@ jobs:
 
       - name: Boot animation handling
         run: bash tests/test_boot_animations.sh
+
+      - name: Filesystem policy (per-target contract)
+        run: bash tests/test_filesystem_policy.sh
 
       - name: Installer packaging
         run: bash tests/test_a52s_installer.sh

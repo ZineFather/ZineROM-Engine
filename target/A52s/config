@@ -26,3 +26,8 @@ INSTALLER_MODELS=SM-A528B a52sxq A52s5G
 INSTALLER_FILESYSTEM=ext4
 # A52s profile merges system_ext into system; only system and product are written.
 INSTALLER_PARTITIONS=system product
+
+# Filesystem contract. The A52s is ext4-only until a real boot report verifies
+# anything else: the reported black screen/loop came from an erofs package.
+TARGET_FS_DEFAULT=ext4
+TARGET_FS_VERIFIED=ext4

@@ -255,6 +255,24 @@ path, the capacity guard, the checksum read-back and the sparse-image rejection.
 > ⚠️ The installer logic is regression-tested, but no build is described as
 > boot-verified until it has actually been flashed and booted on hardware.
 
+### Filesystem selection
+
+Each target declares its own filesystem contract in `target/<Short>/config`:
+
+```text
+TARGET_FS_DEFAULT=ext4     # what OUTPUT_FILESYSTEM=target-default means
+TARGET_FS_VERIFIED=ext4    # what this target is allowed to build and package
+```
+
+`ZineROM/engine/resolve-filesystem.sh` is the only resolver. It refuses a
+filesystem the target has not verified, and it refuses a build whose filesystem
+disagrees with the installer's `INSTALLER_FILESYSTEM`. With no
+`TARGET_FS_VERIFIED`, only `ext4` is accepted, so EROFS and F2FS stay disabled
+for every target until real evidence is recorded. The A52s is explicitly
+`ext4`-only after the erofs package was reported not to boot; selecting `erofs`
+now stops the build before firmware is downloaded. `tests/test_filesystem_policy.sh`
+covers the resolver, the packager and the preflight.
+
 ---
 
 ## ✅ Validation
@@ -264,6 +282,7 @@ every push to `main` and on pull requests:
 
 * `bash -n` / `sh -n` over every shell file;
 * target registry, per-target identity and media-slot coverage;
+* per-target filesystem policy (resolver, packager and preflight agree);
 * boot-animation inclusion and rejection;
 * installer packaging (raw + sparse input);
 * installer safety with a mocked recovery;
