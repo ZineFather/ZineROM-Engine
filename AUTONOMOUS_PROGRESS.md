@@ -18,6 +18,7 @@ item is only "verified" when a command actually produced that result.
 | Installer partition allowlist | **implemented, mocked-recovery test written** | `tests/test_installer_partition_policy.sh` (needs zip/mkfs; CI only) |
 | File-based CSC resolver | **implemented + unit-tested locally** | `tests/test_csc_policy.sh` |
 | One UI 6.1/7/8/8.5/9 matrix | **implemented**, 7/8/8.5/9 `experimental` | `ZineROM/configs/compatibility.conf` |
+| Per-generation component profile | **implemented + unit-tested locally** | `ZineROM/configs/generation-profiles.conf`, `tests/test_generation_profiles.sh`, `tests/test_compatibility_preflight.sh` |
 | Boot-evidence gate | **implemented + unit-tested locally** | `tests/test_build_profile_guard.sh` |
 | GitHub Actions pipeline | **configured, not executing** | every job dies in 3–4 s: account billing |
 | Remote build/artifact | **blocked** | see §5 |
@@ -165,6 +166,37 @@ the honest state of the repository, not a UI bug.
   Info-ZIP, BusyBox and missing-entry shapes). The two installer tests need
   `zip`, `unzip`, `mkfs.ext4`, `dd` and are **CI-only**.
 
+### Per-generation component profiles (this cycle)
+
+* `ZineROM/configs/generation-profiles.conf`: for every A52s One UI generation,
+  one row per component (`android`, `framework`, `vendor`, `kernel`, `hal`,
+  `selinux`, `partitions`, `patches`) with a state (`native`, `declared`,
+  `missing`, `unknown`) and a one-line declaration.
+* One UI 6.1 (the A52s' own ceiling) is `native` for framework, vendor, kernel,
+  HAL and SELinux. 7.0/8.0/8.5/9.0 are `missing` for exactly those five, because
+  no Qualcomm SM7325 implementation of those generations is declared anywhere in
+  this repository. The table is the work list, not a compatibility claim.
+* `ZineROM/engine/generation-profile.sh` validates the table (5 fields, known
+  component/state/generation, no duplicate row, and **every component present for
+  every declared target/generation**) and is the only reader.
+* `validate_compatibility.sh` now:
+  * reports the matrix per generation as `stock stack declared` or
+    `missing: framework, vendor, kernel, hal, selinux`;
+  * promotes a component to `NATIVE (stock, boot not tested)` **only** when the
+    profile says `native` *and* the extracted `vendor/build.prop` identifies the
+    target model/codename (and its One UI property, when present, equals the
+    requested generation);
+  * prints a `WARNING:` on stderr naming the missing components for the selected
+    generation, and a "Missing declarations" paragraph in the report;
+  * keeps `Kernel/config` at `UNVERIFIED` on purpose — the installer never writes
+    the boot partition, so a build cannot verify the running kernel.
+* `tests/test_generation_profiles.sh` (passes locally) covers the shipped table,
+  the exit-3 "no profile for this target" case, and five malformed tables
+  (field count, state, component, generation, duplicate, missing component).
+* `tests/test_compatibility_preflight.sh` gained: a matching A52s vendor identity,
+  a foreign donor vendor (must stay `UNVERIFIED` with the reason), and the
+  One UI 8.5 missing-component report. Passes locally.
+
 ---
 
 ## 4. Pending tasks (priority order)
@@ -178,16 +210,17 @@ the honest state of the repository, not a UI bug.
 3. **Automatic source selection**: rank `firmware-bases.conf` candidates for a
    requested `(target, oneui)` using documented criteria, instead of requiring
    the user to pick a donor model.
-4. **Compatibility intelligence**: per-generation vendor/kernel/HAL
-   declarations for A52s, so `experimental` profiles can state exactly which
-   component is missing instead of "unverified".
-5. **Patch intelligence**: surface the resolved patch order + dependencies in
+4. **Patch intelligence**: surface the resolved patch order + dependencies in
    the artifact report.
-6. **Branch consolidation**: `integration/unified-engine` and old
-   `zinerom-engine` history are behind `main`; verify and archive only after
-   the contents are confirmed merged (do not delete yet).
-7. **A52s firmware pin**: add one exact `SM-A528B|CSC|6.1|...` row so
+5. **Branch consolidation**: done as a one-off on 2026-11-29 — `main` is
+   fast-forwarded to the consolidated tip and every other branch is archived as
+   an `archive/<branch>` tag before deletion (see §7).
+6. **A52s firmware pin**: add one exact `SM-A528B|CSC|6.1|...` row so
    `CSC=Automatic` works for the A52s and the ext4 A/B build is a single click.
+   **Blocked on authentic firmware metadata**: no trustworthy tuple could be
+   obtained from this machine (samfw returns 403, Samsung's FOTA host refuses
+   non-samloader clients, and no `python3` exists locally). Do not invent a row;
+   capture it with `samloader check-update -m SM-A528B -r <CSC>` in Actions.
 
 ## 5. Blocker
 
@@ -203,10 +236,24 @@ billing only. No remote test or build can run until it is resolved.
 
 ## 6. Next actionable task
 
-Add the A52s firmware pin + an ext4 A/B build recipe, then dispatch
+Capture one authentic A52s firmware pin in Actions with
+`samloader check-update -m SM-A528B -r <CSC>` (the billing blocker in §5 must be
+cleared first), add the resulting
+`SM-A528B|<CSC>|6.1|<PDA>/<CSC>/<MODEM>|<samfw url>` row to
+`ZineROM/configs/samloader-version-pins.conf`, then dispatch
 `ZineROM Engine build` with:
 `STOCK_DEVICE=A52s`, `ONE_UI_GENERATION=6.1`, `OUTPUT_MODE=Full Integrated
 Installer ZIP`, `OUTPUT_FILESYSTEM=target-default`, `TARGET_DEVICE_CSC=Automatic`.
 Compare against the non-booting erofs package
 `ZineROM_A52s_V3.3.6.zip`
 (SHA-256 `9cc331990709ea5f5a66d03fa4c3d0c475dc2f09ecb5f174b424818eef6db7d7`).
+
+## 7. Branch consolidation (2026-11-29, per owner request)
+
+`main` is the only branch. Every other branch was checked against `main`
+(`git merge-base --is-ancestor`); branches whose tips were not already contained
+in `main` were first pinned with an annotated `archive/<branch>` tag so no commit
+is lost, and only then deleted from the remote. Local branches were deleted with
+`git branch -d` (or `-D` only after the archive tag existed). No history was
+rewritten and no force-push was used.
+

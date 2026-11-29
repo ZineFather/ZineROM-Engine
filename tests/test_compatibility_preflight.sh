@@ -96,4 +96,56 @@ if ZINEROM_PATCH_CATALOG="$TMP/invalid-catalog.conf" \
   bash "$SCRIPT" "$TARGET" "$FW" 8.5 full-installer ext4 "$TMP/out/catalog.md" >/dev/null 2>&1; then
   echo "ERROR: unknown patch dependency was accepted." >&2; exit 1
 fi
+sed -i 's/INSTALLER_PARTITIONS=system product system_ext/INSTALLER_PARTITIONS=system product/' "$TARGET/config"
+
+# ------------------------------- stock-stack identity and generation profiles
+# One UI 6.1 is the A52s' own generation. When the extracted vendor really
+# identifies the target, the report may say so; the matrix may say the stock
+# stack is declared, and the newer generations must still name their gaps.
+cat > "$FW/vendor/build.prop" <<'EOF'
+ro.product.vendor.model=SM-A528B
+ro.product.vendor.device=a52sxq
+ro.build.version.oneui=60100
+EOF
+cat > "$FW/system/system/build.prop" <<'EOF'
+ro.build.version.oneui=60100
+ro.system.build.version.release=14
+ro.vndk.version=30
+EOF
+bash "$SCRIPT" "$TARGET" "$FW" 6.1 full-installer ext4 "$TMP/out/stock-61.md" >/dev/null
+grep -q 'identity: vendor identifies SM-A528B for One UI 60100' "$TMP/out/stock-61.md"
+grep -q '| Vendor interface | NATIVE (stock, boot not tested) |' "$TMP/out/stock-61.md"
+grep -q '| HAL | NATIVE (stock, boot not tested) |' "$TMP/out/stock-61.md"
+grep -q '| SELinux | NATIVE (stock, boot not tested) |' "$TMP/out/stock-61.md"
+grep -q '| Firmware | NATIVE (stock package, boot not tested) |' "$TMP/out/stock-61.md"
+grep -q 'stock stack declared' "$TMP/out/stock-61.md"
+grep -q 'missing: framework, vendor, kernel, hal, selinux' "$TMP/out/stock-61.md"
+grep -q 'Every profiled component for this generation is declared.' "$TMP/out/stock-61.md"
+# The kernel is never written by the installer, so it is never promoted.
+grep -q '| Kernel/config | UNVERIFIED |' "$TMP/out/stock-61.md"
+
+# A vendor package that identifies another device must never be reported as the
+# target's own stack, even when the profile says the generation is native.
+cat > "$FW/vendor/build.prop" <<'EOF'
+ro.product.vendor.model=SM-S911B
+ro.product.vendor.device=dm3q
+ro.build.version.oneui=80500
+EOF
+bash "$SCRIPT" "$TARGET" "$FW" 6.1 full-installer ext4 "$TMP/out/foreign-vendor.md" >/dev/null
+grep -q '| Vendor interface | UNVERIFIED |' "$TMP/out/foreign-vendor.md"
+grep -q 'not SM-A528B' "$TMP/out/foreign-vendor.md"
+grep -q 'reports One UI 80500, not 60100' "$TMP/out/foreign-vendor.md"
+grep -q '| Firmware | UNVERIFIED |' "$TMP/out/foreign-vendor.md"
+
+# One UI 8.5 on the A52s: the profile must name the missing components.
+cat > "$FW/system/system/build.prop" <<'EOF'
+ro.build.version.oneui=80500
+ro.system.build.version.release=16
+ro.vndk.version=34
+EOF
+bash "$SCRIPT" "$TARGET" "$FW" 8.5 full-installer ext4 "$TMP/out/profile-85.md" >/dev/null
+grep -q 'Missing declarations for this generation: framework, vendor, kernel, hal, selinux.' "$TMP/out/profile-85.md"
+grep -q '| kernel | missing |' "$TMP/out/profile-85.md"
+grep -q 'cannot be reported as bootable' "$TMP/out/profile-85.md"
+
 echo "PASS: compatibility preflight, patch ordering, dependencies, generation and partition guards."

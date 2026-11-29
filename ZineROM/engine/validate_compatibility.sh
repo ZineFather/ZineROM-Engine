@@ -138,17 +138,134 @@ VENDOR_MANIFEST="missing"
 for file in "$FIRMWARE_DIR"/vendor/etc/vintf/manifest.xml "$FIRMWARE_DIR"/vendor/manifest.xml; do
  if [[ -s "$file" ]]; then VENDOR_MANIFEST="present (not compatibility-tested)"; break; fi
 done
+
+# ------------------------------------------- per-generation component profile
+# The profile table states, per target and generation, whether a component is
+# the target's own stock one, engine-declared, or simply missing. Reading it
+# here is what lets the report name the gap instead of printing "unverified"
+# for every generation. The table is validated by its own reader, so a typo
+# fails the preflight rather than silently dropping a component.
+PROFILE_READER="$REPO_ROOT/ZineROM/engine/generation-profile.sh"
+PROFILE_ROWS=""
+PROFILE_AVAILABLE=0
+PROFILE_NOTE="no generation profile is declared for $TARGET_NAME / One UI $REQUESTED_UI"
+if [[ -f "$PROFILE_READER" ]]; then
+ if PROFILE_ROWS="$(bash "$PROFILE_READER" rows "$TARGET_NAME" "$REQUESTED_UI" 2>/dev/null)"; then
+  PROFILE_AVAILABLE=1
+  PROFILE_NOTE="declared in ZineROM/configs/generation-profiles.conf"
+ fi
+fi
+profile_row() {
+ [[ "$PROFILE_AVAILABLE" -eq 1 ]] || { printf '|unknown|not declared'; return 0; }
+ local row
+ row="$(awk -F'|' -v c="$1" '$1 == c { print; exit }' <<< "$PROFILE_ROWS")"
+ [[ -n "$row" ]] || { printf '|unknown|not declared'; return 0; }
+ printf '%s' "$row"
+}
+profile_state() { printf '%s' "$(profile_row "$1" | cut -d'|' -f2)"; }
+profile_detail() { printf '%s' "$(profile_row "$1" | cut -d'|' -f3)"; }
+
+# ------------------------------------- stock-stack identity of this firmware
+# "native" in the profile is only meaningful if the extracted firmware is
+# really the target's own package for the requested generation. vendor
+# build.prop is the cheapest honest proof: it names the donor model and, when
+# present, the generation the vendor was built for.
+vprop() {
+ local key="$1" value=""
+ for file in "$FIRMWARE_DIR"/vendor/build.prop "$FIRMWARE_DIR"/vendor/vendor/build.prop; do
+  [[ -f "$file" ]] || continue
+  value="$(sed -n "s/^$key=//p" "$file" | tail -n 1 | tr -d '\r')"
+  [[ -n "$value" ]] && { printf '%s' "$value"; return 0; }
+ done
+ return 0
+}
+INSTALLER_MODELS="$(config INSTALLER_MODELS)"
+VENDOR_MODEL="$(vprop ro.product.vendor.model)"
+VENDOR_DEVICE="$(vprop ro.product.vendor.device)"
+VENDOR_ONEUI="$(vprop ro.build.version.oneui)"
+VENDOR_IDENTITY="${VENDOR_MODEL:-${VENDOR_DEVICE:-absent}}"
+STOCK_STACK_CONFIRMED=0
+IDENTITY_REASON="extracted firmware has no vendor build.prop identity"
+if [[ -n "$VENDOR_MODEL$VENDOR_DEVICE" ]]; then
+ IDENTITY_BASE="vendor reports '${VENDOR_MODEL:-?}' / '${VENDOR_DEVICE:-?}', which is not $TARGET_MODEL"
+ identity_haystack="$(printf '%s %s' "$VENDOR_MODEL" "$VENDOR_DEVICE" | tr '[:upper:]' '[:lower:]')"
+ for identity_token in "$TARGET_MODEL" $INSTALLER_MODELS; do
+  [[ -n "$identity_token" ]] || continue
+  identity_token_lc="$(printf '%s' "$identity_token" | tr '[:upper:]' '[:lower:]')"
+  case "$identity_haystack" in
+   *"$identity_token_lc"*)
+    STOCK_STACK_CONFIRMED=1
+    IDENTITY_BASE="vendor identifies $VENDOR_IDENTITY"
+    ;;
+  esac
+ done
+ if [[ -n "$VENDOR_ONEUI" ]]; then
+  if [[ "$VENDOR_ONEUI" == "$EXPECTED_UI" ]]; then
+   IDENTITY_REASON="$IDENTITY_BASE for One UI $VENDOR_ONEUI"
+  else
+   STOCK_STACK_CONFIRMED=0
+   IDENTITY_REASON="$IDENTITY_BASE but reports One UI $VENDOR_ONEUI, not $EXPECTED_UI"
+  fi
+ else
+  IDENTITY_REASON="$IDENTITY_BASE (no One UI property in vendor build.prop)"
+ fi
+fi
+# A component may only be reported as the target's own stock stack when the
+# profile declares it and the package really is the target's own package.
+stock_component_status() {
+ local component="$1"
+ if [[ "$(profile_state "$component")" == native && "$STOCK_STACK_CONFIRMED" -eq 1 ]]; then
+  printf 'NATIVE (stock, boot not tested)'
+ else
+  printf 'UNVERIFIED'
+ fi
+}
 SELINUX="unknown (policy files not compared)"
 for file in "$FIRMWARE_DIR"/vendor/etc/selinux/vendor_sepolicy.cil "$FIRMWARE_DIR"/system/etc/selinux/plat_sepolicy.cil; do
  if [[ -s "$file" ]]; then SELINUX="policy files present; cross-version compatibility unverified"; break; fi
 done
-KERNEL="unverified (kernel version/config not declared in target metadata)"
+KERNEL="unverified (the build never inspects or replaces the kernel; the installer does not write boot)"
 SOURCE_VNDK="$(prop ro.vndk.version)"; [[ -n "$SOURCE_VNDK" ]] || SOURCE_VNDK="unknown"
 [[ -n "$VNDK" ]] || VNDK="unknown"
 SOURCE_FIRMWARE="$(printenv TARGET_DEVICE 2>/dev/null || true)"; [[ -n "$SOURCE_FIRMWARE" ]] || SOURCE_FIRMWARE="unspecified"
 VERSION_LABEL="$(printenv VERSION 2>/dev/null || true)"
 [[ -n "$VERSION_LABEL" ]] && SOURCE_FIRMWARE="$SOURCE_FIRMWARE / $VERSION_LABEL"
 [[ -n "$SEPARATE_SYSTEM_EXT" ]] || SEPARATE_SYSTEM_EXT="unspecified"
+
+# One-line summary of a generation for the matrix row: either the target's own
+# stock stack is declared, or the report names what is missing. There is no
+# "verified" wording, because nothing here is verified by a build.
+profile_matrix_cell() {
+ local generation="$1" rows component state native_count=0 missing=""
+ if ! rows="$(bash "$PROFILE_READER" rows "$TARGET_NAME" "$generation" 2>/dev/null)"; then
+  printf 'no profile declared'
+  return 0
+ fi
+ for component in framework vendor kernel hal selinux; do
+  state="$(awk -F'|' -v c="$component" '$1 == c { print $2; exit }' <<< "$rows")"
+  case "$state" in
+   native) native_count=$((native_count + 1)) ;;
+   missing) missing="${missing:+$missing, }$component" ;;
+  esac
+ done
+ if [[ "$native_count" -eq 5 ]]; then
+  printf 'stock stack declared'
+ elif [[ -n "$missing" ]]; then
+  printf 'missing: %s' "$missing"
+ else
+  printf 'declared, unverified'
+ fi
+}
+MISSING_COMPONENTS=""
+for component in framework vendor kernel hal selinux; do
+ if [[ "$(profile_state "$component")" == missing ]]; then
+  MISSING_COMPONENTS="${MISSING_COMPONENTS:+$MISSING_COMPONENTS, }$component"
+ fi
+done
+if [[ -n "$MISSING_COMPONENTS" ]]; then
+ echo "WARNING: One UI $REQUESTED_UI on $TARGET_NAME is missing declared components: $MISSING_COMPONENTS. A build can proceed only as an experimental port, and it cannot be reported as bootable." >&2
+fi
+
 mkdir -p "$(dirname "$REPORT")"
 {
  printf '# ZineROM compatibility preflight\n\n'
@@ -160,18 +277,43 @@ mkdir -p "$(dirname "$REPORT")"
  printf '## Compatibility matrix\n\n| Component | One UI 6.1 | One UI 7 | One UI 8 | One UI 8.5 | One UI 9 |\n|---|---|---|---|---|---|\n'
  printf '| Framework generation |'
  for generation in 6.1 7.0 8.0 8.5 9.0; do if [[ "$REQUESTED_UI" == "$generation" ]]; then printf ' source property matched; port unverified |'; else printf ' not selected in this run |'; fi; done
- printf '\n| Kernel, firmware, HAL, VINTF, SELinux | unverified | unverified | unverified | unverified | unverified |\n'
- printf '| Patch support | declared metadata; runtime unverified | declared metadata; runtime unverified | declared metadata; runtime unverified | declared metadata; runtime unverified | declared metadata; runtime unverified |\n\n'
+ printf '\n| Kernel, firmware, HAL, VINTF, SELinux |'
+ for generation in 6.1 7.0 8.0 8.5 9.0; do printf ' %s |' "$(profile_matrix_cell "$generation")"; done
+ printf '\n| Patch support | declared metadata; runtime unverified | declared metadata; runtime unverified | declared metadata; runtime unverified | declared metadata; runtime unverified | declared metadata; runtime unverified |\n\n'
  printf '| Component | Status | Evidence |\n|---|---|---|\n'
- printf '| Framework source | SOURCE MATCH | Selected generation equals extracted build properties; target port remains unverified. |\n'
- printf '| Kernel/config | UNVERIFIED | %s |\n' "$KERNEL"
- printf '| Vendor interface | UNVERIFIED | Target VNDK %s; donor VNDK %s; no compatibility declaration exists. |\n' "$VNDK" "$SOURCE_VNDK"
- printf '| Firmware | UNVERIFIED | Donor %s; target-specific firmware requirements are not pinned. |\n' "$SOURCE_FIRMWARE"
- printf '| HAL | UNVERIFIED | VINTF manifest: %s. Presence is not proof of cross-version compatibility. |\n' "$VENDOR_MANIFEST"
- printf '| SELinux | UNVERIFIED | %s |\n' "$SELINUX"
+ printf '| Framework source | SOURCE MATCH | Selected generation equals extracted build properties; target port remains unverified. Profile declares framework: %s. |\n' "$(profile_state framework)"
+ printf '| Kernel/config | UNVERIFIED | %s; profile declares kernel: %s - %s |\n' "$KERNEL" "$(profile_state kernel)" "$(profile_detail kernel)"
+ printf '| Vendor interface | %s | Target VNDK %s; donor VNDK %s; identity: %s; profile declares vendor: %s - %s |\n' \
+  "$(stock_component_status vendor)" "$VNDK" "$SOURCE_VNDK" "$IDENTITY_REASON" "$(profile_state vendor)" "$(profile_detail vendor)"
+ if [[ "$STOCK_STACK_CONFIRMED" -eq 1 ]]; then
+  printf '| Firmware | NATIVE (stock package, boot not tested) | Donor %s; %s. |\n' "$SOURCE_FIRMWARE" "$IDENTITY_REASON"
+ else
+  printf '| Firmware | UNVERIFIED | Donor %s; %s. |\n' "$SOURCE_FIRMWARE" "$IDENTITY_REASON"
+ fi
+ printf '| HAL | %s | VINTF manifest: %s; profile declares hal: %s - %s |\n' \
+  "$(stock_component_status hal)" "$VENDOR_MANIFEST" "$(profile_state hal)" "$(profile_detail hal)"
+ printf '| SELinux | %s | %s; profile declares selinux: %s - %s |\n' \
+  "$(stock_component_status selinux)" "$SELINUX" "$(profile_state selinux)" "$(profile_detail selinux)"
  printf '| Partitions | CONFIGURED | Separate system_ext %s; installer writes %s. Device-side capacities are checked by recovery at install time. |\n' "$SEPARATE_SYSTEM_EXT" "$PARTITIONS"
  printf '| Patch compatibility | DECLARED | Selected patches: %s; generation/device, dependencies, conflicts, order, and source paths checked. Byte-level or hardware behavior remains unverified. |\n' "$PATCH_STATUS"
  printf '| Hardware boot / functions | NOT TESTED | No real-device test is represented by this report. |\n\n'
+ printf '## Generation profile - One UI %s\n\n' "$REQUESTED_UI"
+ printf '%s\n\n' "$PROFILE_NOTE"
+ if [[ "$PROFILE_AVAILABLE" -eq 1 ]]; then
+  printf '| Component | State | Declaration |\n|---|---|---|\n'
+  while IFS='|' read -r profile_component profile_component_state profile_component_detail; do
+   printf '| %s | %s | %s |\n' "$profile_component" "$profile_component_state" "$profile_component_detail"
+  done <<< "$PROFILE_ROWS"
+  printf '\n'
+  if [[ -n "$MISSING_COMPONENTS" ]]; then
+   printf 'Missing declarations for this generation: %s.\n\n' "$MISSING_COMPONENTS"
+   printf 'A build of this generation can only proceed as an experimental port, and it cannot be reported as bootable: no real-device evidence exists until a row is added to ZineROM/configs/boot-evidence.conf.\n\n'
+  else
+   printf 'Every profiled component for this generation is declared.\n\n'
+  fi
+ else
+  printf 'No component-level declaration exists for this target and generation; the matrix above therefore reports the source generation only.\n\n'
+ fi
  printf 'This report does not claim a successful build, installer validation, device boot, or hardware functionality.\n'
 } > "$REPORT"
 cat "$REPORT"
