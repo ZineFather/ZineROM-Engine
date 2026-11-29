@@ -21,6 +21,10 @@ on:
           - SM-G991B
           - SM-A346E
           - SM-A528B
+          - SM-S901B
+          - SM-A536B
+          - SM-A175F
+          - SM-A176B
           - Custom model
         default: SM-A736B
       CUSTOM_MODEL:

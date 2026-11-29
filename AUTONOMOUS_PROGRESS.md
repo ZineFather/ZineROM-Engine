@@ -253,6 +253,12 @@ the honest state of the repository, not a UI bug.
 * `tests/test_donor_selection.sh` (passes locally) asserts the listed notice for
   the A52s' own model and for `SM-S911B`, the warning for an explicit
   undocumented donor, and the warning path with an empty catalog file.
+* `firmware-bases.conf`, `firmware-chipsets.conf` and the cache workflow picker
+  gained the documented donors that were missing: `SM-S901B`, `SM-A536B`,
+  `SM-A175F` and `SM-A176B`. Every model that `Automatic` can now choose is
+  selectable in the picker, and each chipset row mirrors the donor table (no new
+  claim). `test_firmware_base_catalog.sh` and
+  `test_firmware_chipset_resolver.sh` pass locally.
 
 ---
 
@@ -268,10 +274,8 @@ the honest state of the repository, not a UI bug.
 3. **Automatic source selection**: rank documented donors for a requested
    `(target, oneui)` and report whether the chosen model is in
    `firmware-bases.conf`. **Done**: `resolve-donor.sh` ranks same-model →
-   same-chipset → model id and now prints the catalog notice (see §3). Remaining:
-   the catalog picker still omits some documented donors (`SM-S901B`,
-   `SM-A536B`, `SM-A175F`, `SM-A176B`); adding them is a UI-only follow-up that
-   needs a cache-workflow options edit.
+   same-chipset → model id, prints the catalog notice (see §3), and every
+   documented donor is now in the cache picker.
 4. **Patch intelligence**: surface the resolved patch order + dependencies in
    the artifact report. **Done this cycle** (see §3): the compatibility report
    carries a `## Patch plan` table; remaining is byte-level application evidence
