@@ -17,7 +17,7 @@ Use these presets in **Actions → ZineROM Engine build**:
 
 - Set `FIRMWARE_SOURCE` to `Samloader`.
 - Set `TARGET_DEVICE` to the exact model shown below.
-- Set `TARGET_DEVICE_CSC` to `EGY` as the first call-recording CSC choice.
+- Set `TARGET_DEVICE_CSC` to `EGY` as the first call-recording CSC choice, or to `Automatic` to derive it from the exact firmware pin catalog.
 - Keep `TARGET_DEVICE_FIRMWARE_URL` empty in Samloader mode.
 - Keep `TARGET_FW_VERSION` empty to let Samloader resolve the latest firmware available for that model/CSC.
 
@@ -61,7 +61,7 @@ Only change `TARGET_DEVICE` to the model in the tables. For a pinned release, fi
 
 1. **`TARGET_DEVICE`**: Enter the exact Samsung model code (e.g., `SM-A528B`, `SM-S911B`).
 2. **`FIRMWARE_SOURCE`**: Keep selected as `Samloader`.
-3. **`TARGET_DEVICE_CSC`**: Enter `INS` (or `THL` / `XXV`) to get native Call Recording.
+3. **`TARGET_DEVICE_CSC`**: Enter `INS` (or `THL` / `XXV`) to get native Call Recording, or `Automatic` to derive the CSC from `ZineROM/configs/samloader-version-pins.conf`. `Automatic` fails closed when that model/One UI generation has no pin, or has more than one pinned CSC; it never falls back to "newest".
 4. **`TARGET_DEVICE_FIRMWARE_URL`**: **LEAVE BLANK** (Only used when switching source to SamFW Direct Link).
 5. **`TARGET_FW_VERSION`**:
    - **For One UI 6.1 or 7.0:** Paste the exact `PDA/CSC/PHONE` tuple from the table below.

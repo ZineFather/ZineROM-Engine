@@ -1,0 +1,168 @@
+# ZineROM Engine — autonomous engineering progress
+
+Last updated: 2026-11-29
+Branch: `zinerom-engine` (fast-forwarded from `origin/main` @ `71d021d`)
+Checkpoint tag: `checkpoint/pre-fs-policy-71d021d`
+
+This file is the resume point after a session interruption. Keep it factual: an
+item is only "verified" when a command actually produced that result.
+
+---
+
+## 1. Capability status (honest labels)
+
+| Capability | State | Evidence |
+| --- | --- | --- |
+| A52s target config | **implemented + unit-tested locally** | `tests/test_target_registry.sh`, `tests/test_filesystem_policy.sh` |
+| Filesystem contract (per target) | **implemented + unit-tested locally** | `tests/test_filesystem_policy.sh` (64 configs) |
+| Installer partition allowlist | **implemented, mocked-recovery test written** | `tests/test_installer_partition_policy.sh` (needs zip/mkfs; CI only) |
+| File-based CSC resolver | **implemented + unit-tested locally** | `tests/test_csc_policy.sh` |
+| One UI 6.1/7/8/8.5/9 matrix | **implemented**, 7/8/8.5/9 `experimental` | `ZineROM/configs/compatibility.conf` |
+| Boot-evidence gate | **implemented + unit-tested locally** | `tests/test_build_profile_guard.sh` |
+| GitHub Actions pipeline | **configured, not executing** | every job dies in 3–4 s: account billing |
+| Remote build/artifact | **blocked** | see §5 |
+| A52s boot on hardware | **not verified, no evidence** | `ZineROM/configs/boot-evidence.conf` is empty by design |
+
+No A52s cross-generation build has ever been booted on hardware. Nothing in this
+repository claims otherwise.
+
+---
+
+## 2. Local test runner (important)
+
+The laptop has no `python3`, `zip`, `unzip`, `dd`, `mkfs.ext4`, `bash` on PATH,
+but **MinGit ships bash 5.3** at
+`C:\Users\claymi5433\AppData\Local\Programs\MinGit\usr\bin\sh.exe`.
+
+Runner used for local verification (outside the repo, no repo pollution):
+
+```text
+C:\Users\claymi5433\AppData\Local\Temp\opencode\run-bash-test.bat <script> [args]
+```
+
+It prepends a temp `bashbin/` (a copy of `sh.exe` named `bash.exe`, plus a
+`printenv` shim) and `MinGit\usr\bin` to `PATH`, sets `TMPDIR`, and runs
+`bash <script>` from the repo root.
+
+The local clone is sparse. `target/<Short>/config` files for the other 63
+targets were materialised from `HEAD` with
+`Temp\opencode\restore-target-configs.sh` (writes exactly the committed bytes,
+so `git status` stays clean). Target media/Stock trees are still absent.
+
+### Local sweep — 2026-11-29
+
+Run: `Temp\opencode\sweep.sh` (27 tool-independent tests).
+
+Passing locally: `test_build_workflow_feature_options`, `test_filesystem_policy`,
+`test_csc_policy`, `test_build_profile_guard`, `test_compatibility_preflight`,
+`test_firmware_base_catalog`, `test_firmware_chipset_resolver`,
+`test_samloader_version_resolver`, `test_security_patch_policy`,
+`test_android17_flag_secure`, `test_now_brief_gate`, `test_mtk_bluetooth`,
+`test_secure_folder_patch`, `test_shared_user_bypass`,
+`test_zen_kernel_source_pin`, `test_a73_dual_ui_bases_and_loop`.
+
+Blocked by the local environment (not by the code): `test_target_registry`
+(sparse media slots), `test_boot_animations` (needs `zip`), `test_firmware_source`
+and `test_android17_app_gate` (need `chmod`), `test_optional_apps` (needs
+`install`), `test_fix_camera_cross_soc` / `test_camera_ui_flags` /
+`test_camera_ui_all_profiles` / `test_a52s_kernel_branding_config`
+(need `python3`, and the A52s Stock/kernel trees are not checked out),
+`test_a73_a52s_port_guide` (port-guide payload not checked out),
+`test_a52s_dual_firmware_preflight` (needs `dd`),
+`test_installer_safety` / `test_installer_partition_policy` /
+`test_image_bundle` (need `zip`, `unzip`, `mkfs.ext4`, `dd`).
+
+**Do not treat the blocked ones as passing.** They must run in Actions.
+
+---
+
+## 3. Completed work
+
+### `37a63a1` — per-target filesystem contract
+
+* `ZineROM/engine/resolve-filesystem.sh` is the single resolver.
+* `TARGET_FS_DEFAULT` / `TARGET_FS_VERIFIED` per target; absent
+  `TARGET_FS_VERIFIED` means `ext4` only.
+* A52s: `TARGET_FS_DEFAULT=ext4`, `TARGET_FS_VERIFIED=ext4`.
+* Gate wired into `build/run.sh`, `validate_compatibility.sh`,
+  `package_installer.sh`, the build workflow; `OUTPUT_FILESYSTEM=target-default`
+  is the new default.
+* `tests/test_filesystem_policy.sh`.
+
+### `2c6ecb2` — installer allowlist + boot-evidence gate
+
+* Installer refuses partitions outside `system|product|system_ext|vendor|odm`
+  and duplicate declarations, before the first write.
+* Boundary-aware device-id matching (`sm-a528b` matches `sm-a528b/ds`; `a15`
+  no longer matches `sm-a156e`).
+* `ZineROM/configs/boot-evidence.conf`; `validate-build-profile.sh` refuses
+  `supported` for a non-stock generation without a `boot-verified` row.
+* One UI 9.0 in `validate_compatibility.sh` + five-column matrix.
+* `tests/test_installer_partition_policy.sh`.
+
+### CSC intelligence (this cycle)
+
+* `ZineROM/engine/resolve-csc.sh`: explicit CSC validated/uppercased;
+  `Automatic`/`AUTO` (or empty) derives the CSC from
+  `samloader-version-pins.conf`; zero or >1 distinct pinned CSC fails closed;
+  no "newest" fallback.
+* `ZineROM/configs/csc-policy.conf`: declared (never verified) regional feature
+  table; unknown CSC reported as `unlisted`.
+* Build workflow: `TARGET_DEVICE_CSC` accepts `Automatic`; the resolver step
+  writes the resolved CSC to `GITHUB_ENV` before the cache key is computed, so
+  the download actually uses the resolved value. `Mode:` is reported in the job
+  summary.
+* `tests/test_csc_policy.sh` (passes locally).
+
+### Bug found by the new local runner
+
+`resolve-csc.sh` counted candidates with `printf '%s' "$candidates" | wc -l`.
+Command substitution strips the trailing newline, so `wc -l` returned 0 and a
+valid pin was reported as "no pinned CSC". Fixed to `printf '%s\n'`. This would
+have failed identically on the Linux CI runner.
+
+---
+
+## 4. Pending tasks (priority order)
+
+1. **Installer hardening (remaining)**: recovery-compatibility checks, richer
+   on-device log, image-size sanity vs. partition capacity message quality.
+   Partially done; extend `test_installer_partition_policy.sh`.
+2. **Firmware discovery/report**: generate a machine-readable
+   `firmware-metadata.json` (model, CSC, One UI, Android, PDA/CSC/MODEM, SHA-256)
+   during the build and attach it to the artifact.
+3. **Automatic source selection**: rank `firmware-bases.conf` candidates for a
+   requested `(target, oneui)` using documented criteria, instead of requiring
+   the user to pick a donor model.
+4. **Compatibility intelligence**: per-generation vendor/kernel/HAL
+   declarations for A52s, so `experimental` profiles can state exactly which
+   component is missing instead of "unverified".
+5. **Patch intelligence**: surface the resolved patch order + dependencies in
+   the artifact report.
+6. **Branch consolidation**: `integration/unified-engine` and old
+   `zinerom-engine` history are behind `main`; verify and archive only after
+   the contents are confirmed merged (do not delete yet).
+7. **A52s firmware pin**: add one exact `SM-A528B|CSC|6.1|...` row so
+   `CSC=Automatic` works for the A52s and the ext4 A/B build is a single click.
+
+## 5. Blocker
+
+All GitHub Actions jobs fail in 3–4 s with:
+
+> The job was not started because recent account payments have failed or your
+> spending limit needs to be increased. Please check the 'Billing & plans'
+> section in your settings.
+
+Scope: account-wide (`main` and `zinerom-engine`, every workflow, since
+2026-11-28T12:06Z). `actions/permissions.allowed_actions` is `all`, so this is
+billing only. No remote test or build can run until it is resolved.
+
+## 6. Next actionable task
+
+Add the A52s firmware pin + an ext4 A/B build recipe, then dispatch
+`ZineROM Engine build` with:
+`STOCK_DEVICE=A52s`, `ONE_UI_GENERATION=6.1`, `OUTPUT_MODE=Full Integrated
+Installer ZIP`, `OUTPUT_FILESYSTEM=target-default`, `TARGET_DEVICE_CSC=Automatic`.
+Compare against the non-booting erofs package
+`ZineROM_A52s_V3.3.6.zip`
+(SHA-256 `9cc331990709ea5f5a66d03fa4c3d0c475dc2f09ecb5f174b424818eef6db7d7`).

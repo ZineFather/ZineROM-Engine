@@ -55,5 +55,26 @@ proves it. The same gate runs in `validate_compatibility.sh`,
 `package_installer.sh` and the build workflow, so there is no path that packages
 an unverified filesystem. `tests/test_filesystem_policy.sh` covers it.
 
+## CSC selection
+
+`TARGET_DEVICE_CSC` accepts either a three-character Samsung region code or
+`Automatic` (`AUTO`, `auto`). `ZineROM/engine/resolve-csc.sh <model> <oneui>
+[code|Automatic]` is the only resolver:
+
+* an explicit CSC must be exactly three alphanumeric characters; it is validated
+  and uppercased, never silently corrected;
+* `Automatic` (or an empty value) derives the CSC from
+  `samloader-version-pins.conf`, so a CSC is only chosen when an exact
+  model/generation firmware pin exists;
+* zero pins or more than one distinct pinned CSC is an error. There is no
+  "newest" or "first match" fallback, because both produce a tuple that
+  samloader rejects or that downloads the wrong region.
+
+`csc-policy.conf` records documented regional features
+(`csc|call_recording|notes`). The resolver reports `declared` or `unlisted` from
+it and labels the result *not device-verified*: a build never proves that native
+call recording works. `tests/test_csc_policy.sh` covers resolution, ambiguity,
+explicit validation, the catalog format and the policy format.
+
 `tests/test_target_registry.sh` enforces that this file, the target folders and
 the resolver agree, so a typo fails CI instead of a build.

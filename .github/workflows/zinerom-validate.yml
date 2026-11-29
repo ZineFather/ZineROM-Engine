@@ -85,6 +85,9 @@ jobs:
       - name: Installer partition policy (declared partitions only)
         run: bash tests/test_installer_partition_policy.sh
 
+      - name: CSC resolution and policy reporting
+        run: bash tests/test_csc_policy.sh
+
       - name: Firmware source handling
         run: bash tests/test_firmware_source.sh
 

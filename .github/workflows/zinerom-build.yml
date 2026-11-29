@@ -84,7 +84,7 @@ on:
         default: Samloader
 
       TARGET_DEVICE_CSC:
-        description: "Samloader mode only: enter the base device's three-character Samsung CSC/region code."
+        description: "Three-character Samsung CSC/region code, or Automatic to derive it from the exact firmware pin catalog for this model/One UI generation (fails closed when the pin is missing or ambiguous)."
         required: false
         type: string
         default: "EGY"
@@ -527,8 +527,11 @@ jobs:
           set -euo pipefail
           bash tests/test_target_registry.sh
           bash tests/test_boot_animations.sh
+          bash tests/test_filesystem_policy.sh
           bash tests/test_a52s_installer.sh
           bash tests/test_installer_safety.sh
+          bash tests/test_installer_partition_policy.sh
+          bash tests/test_csc_policy.sh
           bash tests/test_optional_apps.sh
           bash tests/test_samloader_version_resolver.sh
           bash tests/test_firmware_source.sh
@@ -548,16 +551,69 @@ jobs:
           bash tests/test_firmware_base_catalog.sh
           bash tests/test_a73_dual_ui_bases_and_loop.sh
 
+      - name: Resolve firmware CSC
+        run: |
+          set -euo pipefail
+          if [[ "$FIRMWARE_SOURCE" != "Samloader" ]]; then
+            {
+              echo "### Firmware CSC"
+              echo ""
+              echo "- Not applicable: firmware comes from $FIRMWARE_SOURCE."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          CSC_NOTE="$RUNNER_TEMP/zinerom-csc.txt"
+          : > "$CSC_NOTE"
+          CSC_REQUEST="${TARGET_DEVICE_CSC:-}"
+          case "${CSC_REQUEST^^}" in
+            AUTOMATIC|AUTO) CSC_REQUEST="AUTOMATIC" ;;
+          esac
+          if [[ "$CSC_REQUEST" == "AUTOMATIC" ]]; then
+            CSC_MODE="Automatic"
+          elif [[ -n "$CSC_REQUEST" ]]; then
+            CSC_MODE="Manual"
+          else
+            CSC_MODE="Unset"
+          fi
+          if [[ "$CSC_MODE" == "Unset" ]]; then
+            printf 'No CSC provided; %s will report what it needs.\n' "$FIRMWARE_SOURCE" >> "$CSC_NOTE"
+            {
+              echo "### Firmware CSC"
+              echo ""
+              sed 's/^/- /' "$CSC_NOTE"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if ! RESOLVED_CSC="$(bash ZineROM/engine/resolve-csc.sh "$TARGET_DEVICE" "$ONE_UI_GENERATION" "$CSC_REQUEST" 2>>"$CSC_NOTE")"; then
+            cat "$CSC_NOTE" >&2
+            {
+              echo "### Firmware CSC"
+              echo ""
+              sed 's/^/- /' "$CSC_NOTE"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "TARGET_DEVICE_CSC=$RESOLVED_CSC" >> "$GITHUB_ENV"
+          {
+            echo "### Firmware CSC"
+            echo ""
+            echo "- Model: \`$TARGET_DEVICE\`"
+            echo "- One UI: \`$ONE_UI_GENERATION\`"
+            echo "- Mode: \`$CSC_MODE\`"
+            echo "- Resolved CSC: \`$RESOLVED_CSC\`"
+            sed 's/^/- /' "$CSC_NOTE"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Calculate firmware cache key
         id: firmware-cache-key
         env:
           FW_MODEL: ${{ inputs.TARGET_DEVICE }}
           FW_SOURCE: ${{ inputs.FIRMWARE_SOURCE }}
-          FW_CSC: ${{ inputs.TARGET_DEVICE_CSC }}
           FW_VERSION: ${{ inputs.TARGET_FW_VERSION }}
           FW_URL: ${{ inputs.TARGET_DEVICE_FIRMWARE_URL }}
         run: |
           set -euo pipefail
+          FW_CSC="${TARGET_DEVICE_CSC:-}"
           FW_URL_ID="${FW_URL%%\?*}"
           FW_URL_ID="${FW_URL_ID%%\#*}"
           if [[ "$FW_SOURCE" == "Samloader" ]]; then
