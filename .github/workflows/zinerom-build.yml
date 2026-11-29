@@ -708,6 +708,7 @@ jobs:
           set -euo pipefail
           # Extraction deletes the downloaded archives, so capture their identity
           # now and hand the TSV to the provenance report later.
+          mkdir -p "$WORK_DIR"
           ARCHIVE_MANIFEST="$WORK_DIR/firmware-archives.tsv"
           : > "$ARCHIVE_MANIFEST"
           while IFS= read -r archive; do

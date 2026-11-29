@@ -165,4 +165,20 @@ PATH="$TMP/bin:$PATH" bash "$SCRIPT" --firmware-dir "$TMP/fw" \
 grep -q 'no firmware archive was measured' "$TMP/out/noarchive.log"
 grep -q '"archives": \[\]' "$TMP/out/noarchive.json"
 
+# ------------------------------------------------ build-workflow wiring (static)
+# The manifest only helps if the workflow captures it after download and before
+# extraction deletes the archive, into a directory that already exists.
+WORKFLOW="$ROOT/.github/workflows/zinerom-build.yml"
+[[ -s "$WORKFLOW" ]] || { echo "FAIL: build workflow is missing." >&2; exit 1; }
+hash_line="$(grep -n 'name: Record firmware archive hashes' "$WORKFLOW" | cut -d: -f1)"
+extract_line="$(grep -n 'name: Extract firmware$' "$WORKFLOW" | cut -d: -f1)"
+[[ -n "$hash_line" && -n "$extract_line" && "$hash_line" -lt "$extract_line" ]] \
+    || { echo "FAIL: archive hashes are not captured before extraction." >&2; exit 1; }
+awk '/name: Record firmware archive hashes/ { block = 1 }
+     block && /name: Extract firmware$/ { exit }
+     block' "$WORKFLOW" | grep -Fq 'mkdir -p "$WORK_DIR"' \
+    || { echo "FAIL: the archive-hash step does not create WORK_DIR before writing." >&2; exit 1; }
+grep -Fq 'FIRMWARE_ARCHIVE_MANIFEST=$ARCHIVE_MANIFEST' "$WORKFLOW"
+grep -Fq -- '--archive-manifest "${FIRMWARE_ARCHIVE_MANIFEST:-}"' "$WORKFLOW"
+
 echo "PASS: firmware metadata report reads identity from build.prop, hashes archives from the directory or the pre-extraction manifest, refuses an unextracted firmware tree and malformed manifests, and warns on request/firmware disagreement (digest via local stub)."
