@@ -236,7 +236,7 @@ The recovery side (`ZineROM/engine/installer/update-binary`):
 
 1. refuses unknown models and unknown active-slot suffixes;
 2. refuses any declared partition outside `system`, `product`, `system_ext`, `vendor` and `odm`, and any duplicate declaration, so a tampered package cannot reach `boot`, `dtbo`, `vbmeta`, `persist` or `super`;
-3. verifies every image (size, SHA-256, sparse/xz magic, presence);
+3. verifies every image before writing anything: ZIP entry size, ext4 superblock, sparse/xz magic, and a full SHA-256 of the packaged bytes compared with `installer.conf`, so a truncated copy or hand-edited package is refused with nothing written;
 4. verifies every partition exists and is large enough;
 5. unmounts the target filesystems;
 6. streams each image straight from the ZIP into its partition (no `/tmp` staging, so a 6 GB image cannot exhaust tmpfs);

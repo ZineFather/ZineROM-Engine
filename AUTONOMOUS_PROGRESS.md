@@ -144,6 +144,27 @@ Consequence, by design: **One UI 8.0 and 8.5 have no documented donor**, so
 `TARGET_DEVICE=Automatic` refuses them and asks for an explicit model. That is
 the honest state of the repository, not a UI bug.
 
+### Installer: verify before writing (this cycle)
+
+* `installer/update-binary` now checks, for every partition and **before the
+  first byte is written**: the ZIP entry size against `installer.conf`, the ext4
+  superblock, the sparse/xz magic, the ZIP CRC (by reading the entry once) and
+  a full SHA-256 of the packaged bytes against the declared hash. A truncated SD
+  card copy, a corrupted download or a hand-edited `installer.conf` costs one
+  message instead of a full write plus a backup restore.
+* The read-back hash after writing is unchanged; the two checks now bracket the
+  write instead of both following it.
+* `package_installer.sh` re-reads every image out of the finished ZIP, compares
+  it with the checksum written to `installer.conf`, and rejects duplicate entry
+  names — so a packaging fault cannot be published as a flashable installer.
+* `tests/test_installer_safety.sh` now also asserts that a checksum mismatch
+  leaves the partition untouched; `tests/test_installer_partition_policy.sh`
+  covers a wrong checksum and a size that disagrees with the ZIP entry, both
+  refused pre-write.
+* Only the `unzip -l` size parser was executable locally (verified against
+  Info-ZIP, BusyBox and missing-entry shapes). The two installer tests need
+  `zip`, `unzip`, `mkfs.ext4`, `dd` and are **CI-only**.
+
 ---
 
 ## 4. Pending tasks (priority order)

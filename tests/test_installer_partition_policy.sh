@@ -11,6 +11,9 @@
 #   * a package that declares boot/dtbo/vbmeta/persist is refused before any
 #     byte is written (the allowlist is not based on the package's claims);
 #   * duplicate partition declarations are refused;
+#   * an image whose bytes do not match the packaged checksum, or whose ZIP
+#     entry size disagrees with installer.conf, is refused before the first
+#     partition is touched;
 #   * the A52s package carries no system_ext image;
 #   * device matching is boundary-aware: `sm-a528b` accepts `sm-a528b/ds`,
 #     while the short id `a15` does not accept the donor `sm-a156e`.
@@ -155,6 +158,39 @@ set -e
 test "$dup_status" -ne 0 || { echo "FAIL: a duplicate partition declaration was accepted." >&2; exit 1; }
 grep -q "declares the partition 'system' twice" "$TMP/out/duplicate.log"
 
+# ------------------------------- wrong checksum is refused before any write
+# installer.conf is the contract. A package whose declared hash does not match
+# the packaged bytes must be rejected before the first partition is touched,
+# not after a full write that then needs a backup restore.
+rm -rf "$TMP/badhash" && mkdir -p "$TMP/badhash"
+( cd "$TMP/badhash" && unzip -q "$TMP/out/three.zip" )
+sed -i 's/^INSTALLER_SHA256_system=.*/INSTALLER_SHA256_system=0000000000000000000000000000000000000000000000000000000000000000/' "$TMP/badhash/installer.conf"
+repack "$TMP/badhash" "$TMP/out/badhash.zip"
+make_blocks system product system_ext
+set +e
+run_installer "$TMP/out/badhash.zip" > "$TMP/out/badhash.log" 2>&1
+badhash_status=$?
+set -e
+test "$badhash_status" -ne 0 || { echo "FAIL: a mismatched image checksum was accepted." >&2; exit 1; }
+grep -q 'checksum mismatch' "$TMP/out/badhash.log"
+cmp -n $((2 * 1024 * 1024)) "$TMP/blocks/system" <(head -c $((2 * 1024 * 1024)) /dev/zero) \
+    || { echo "FAIL: system was written despite the checksum refusal." >&2; exit 1; }
+
+# --------------------------- declared size must match the ZIP entry size
+rm -rf "$TMP/badsize" && mkdir -p "$TMP/badsize"
+( cd "$TMP/badsize" && unzip -q "$TMP/out/three.zip" )
+sed -i 's/^INSTALLER_SIZE_system=.*/INSTALLER_SIZE_system=12345/' "$TMP/badsize/installer.conf"
+repack "$TMP/badsize" "$TMP/out/badsize.zip"
+make_blocks system product system_ext
+set +e
+run_installer "$TMP/out/badsize.zip" > "$TMP/out/badsize.log" 2>&1
+badsize_status=$?
+set -e
+test "$badsize_status" -ne 0 || { echo "FAIL: a size that disagrees with the ZIP entry was accepted." >&2; exit 1; }
+grep -q 'inside the ZIP but installer.conf declares' "$TMP/out/badsize.log"
+cmp -n $((2 * 1024 * 1024)) "$TMP/blocks/system" <(head -c $((2 * 1024 * 1024)) /dev/zero) \
+    || { echo "FAIL: system was written despite the size refusal." >&2; exit 1; }
+
 # -------------------------------------------- A52s package is system+product
 bash "$PACKAGER" A52s "$TMP/three-images" "$TMP/out/a52s.zip" >/dev/null 2>"$TMP/out/a52s.err" || {
     # A52s needs product and system; the fixture provides system/product/system_ext.
@@ -185,4 +221,4 @@ set -e
 test "$id_status" -ne 0 || { echo "FAIL: a donor model matched the short id 'a15'." >&2; exit 1; }
 grep -q 'Wrong device' "$TMP/out/id-bad.log"
 
-echo "PASS: partition allowlist, three-partition write path, duplicate rejection, A52s layout and boundary-aware device matching."
+echo "PASS: partition allowlist, three-partition write path, duplicate rejection, pre-write checksum/size refusal, A52s layout and boundary-aware device matching."

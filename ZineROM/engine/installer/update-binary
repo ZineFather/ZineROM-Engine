@@ -9,7 +9,9 @@
 # bootloop):
 #   * images are streamed from the ZIP straight into the partition, so a 6 GB
 #     image never has to fit in /tmp (tmpfs) and cannot die half-extracted;
-#   * every validation runs before the first byte is written;
+#   * every validation runs before the first byte is written, including a full
+#     hash of each packaged image, so a truncated copy or a hand-edited
+#     installer.conf costs nothing but a message;
 #   * the partition is read back and hashed against the packaged checksum, so
 #     "Install completed" means the bytes on the device match the build;
 #   * ext4-target profiles verify the ext4 superblock in every image before
@@ -307,14 +309,12 @@ for part in $INSTALLER_PARTITIONS; do
         fd377a585a00)   fail "$part image is xz-compressed. Rebuild the installer with raw images." ;;
     esac
 
-    unzip -l "$ZIPFILE" "$part.img" 2>/dev/null | grep -q "$part[.]img" \
-        || fail "$part.img is missing from the ZIP."
-
-    # Stream each complete entry to /dev/null to force recovery's unzip to
-    # validate the ZIP CRC before any partition is touched. This uses -p,
-    # which is available in BusyBox/TWRP unzip, instead of Info-ZIP-only -t.
-    unzip -p "$ZIPFILE" "$part.img" >/dev/null 2>&1 \
-        || fail "$part.img failed ZIP extraction/CRC validation; no partition was written."
+    entry_size="$(unzip -l "$ZIPFILE" "$part.img" 2>/dev/null | awk -v n="$part.img" '$NF == n { print $1; exit }')"
+    case "$entry_size" in
+        ''|*[!0-9]*) fail "$part.img is missing from the ZIP." ;;
+    esac
+    [ "$entry_size" = "$size" ] \
+        || fail "$part.img is $entry_size bytes inside the ZIP but installer.conf declares $size; no partition was written."
 
     if [ "$INSTALLER_FILESYSTEM" = "ext4" ]; then
         ext4_magic="$(unzip -p "$ZIPFILE" "$part.img" 2>/dev/null \
@@ -323,6 +323,22 @@ for part in $INSTALLER_PARTITIONS; do
         [ "$ext4_magic" = "53ef" ] \
             || fail "$part.img does not contain an ext4 superblock at byte 1080; no partition was written."
     fi
+
+    # Read each complete entry once, before any partition is touched. That makes
+    # recovery's unzip validate the ZIP CRC *and* proves the packaged bytes hash
+    # to the checksum in installer.conf. A truncated copy on the SD card, a
+    # corrupted download or a hand-edited installer.conf is therefore refused
+    # instead of written and then restored from a backup.
+    say "Verifying $part.img (size, archive integrity, checksum) before writing..."
+    rcfile="$WORK/unzip-pre.rc"
+    rm -f "$rcfile"
+    { unzip -p "$ZIPFILE" "$part.img" 2>/dev/null; printf '%s' "$?" > "$rcfile"; } \
+        | sha256sum | cut -d ' ' -f 1 > "$WORK/pre.sha256"
+    [ "$(cat "$rcfile" 2>/dev/null || echo 1)" = "0" ] \
+        || fail "$part.img failed ZIP extraction/CRC validation; no partition was written."
+    packaged="$(cat "$WORK/pre.sha256" 2>/dev/null || true)"
+    [ "$packaged" = "$checksum" ] \
+        || fail "$part.img checksum mismatch: installer.conf declares $checksum but the packaged bytes hash to ${packaged:-nothing}; no partition was written."
 
     block="$(resolve_block "$part")" || fail "$part partition is not available in recovery."
     capacity="$(partition_bytes "$block" || true)"
@@ -353,7 +369,7 @@ for mountpoint in /system /system_root /product /vendor /odm; do
     fi
 done
 
-say "Device, images and partition sizes verified."
+say "Device, images, checksums and partition sizes verified."
 
 for entry in $BLOCK_LIST; do
     part="${entry%%=*}"

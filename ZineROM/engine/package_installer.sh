@@ -165,6 +165,8 @@ for part in $PARTITIONS; do
     checksum="$(sha256sum "$raw_image" | cut -d ' ' -f 1)"
     [[ "$size" -gt 4096 ]] || fail "$part.img is only $size bytes; refusing to package it."
 
+    printf '%s  %s.img\n' "$checksum" "$part" >> "$STAGE/expected.sha256"
+
     {
         printf 'INSTALLER_SIZE_%s=%s\n' "$part" "$size"
         printf 'INSTALLER_SHA256_%s=%s\n' "$part" "$checksum"
@@ -201,6 +203,21 @@ done
 for part in $PARTITIONS; do
     grep -qF -- "$part.img" <<< "$LISTING" || fail "Generated ZIP is missing $part.img."
 done
+
+# The archive is the product. Re-read every entry out of it and compare the
+# bytes with the checksum written to installer.conf, so a packaging fault can
+# never be published as a flashable installer and discovered only on a phone.
+while read -r expected_hash entry; do
+    [[ -n "$expected_hash" && -n "$entry" ]] || continue
+    actual_hash="$(unzip -p "$TMP_ZIP" "$entry" | sha256sum | cut -d ' ' -f 1)"
+    [[ "$actual_hash" == "$expected_hash" ]] \
+        || fail "The generated ZIP entry $entry hashes to $actual_hash, but installer.conf declares $expected_hash."
+done < "$STAGE/expected.sha256"
+
+# Duplicate entry names would make the recovery installer's unzip-by-name
+# ambiguous, so they are rejected at build time.
+duplicates="$(unzip -Z1 "$TMP_ZIP" | sort | uniq -d)"
+[[ -z "$duplicates" ]] || fail "Generated ZIP contains duplicate entries: $duplicates"
 
 mv -f -- "$TMP_ZIP" "$INSTALLER_ZIP"
 ( cd "$(dirname "$INSTALLER_ZIP")" && sha256sum "$(basename "$INSTALLER_ZIP")" ) > "${INSTALLER_ZIP}.sha256"

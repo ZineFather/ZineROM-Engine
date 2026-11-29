@@ -107,6 +107,8 @@ tamper_status=$?
 set -e
 test "$tamper_status" -ne 0
 grep -q 'checksum mismatch' "$TEST_DIR/tamper.log"
+# The mismatch must be caught before the first byte is written.
+cmp -n "$img_size" "$TEST_DIR/blocks/system" <(head -c "$img_size" /dev/zero)
 
 # ---------------------------------------------------- sparse image is refused
 rm -rf "$TEST_DIR/sparse" && mkdir -p "$TEST_DIR/sparse"
