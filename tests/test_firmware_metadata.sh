@@ -80,6 +80,47 @@ grep -q '"file": "SM-A528B_INS.zip"' "$REPORT"
 grep -q "\"bytes\": $archive_bytes" "$REPORT"
 grep -q "\"sha256\": \"$expected_digest\"" "$REPORT"
 
+# ------------------------------------------- pre-extraction archive manifest
+# Extraction deletes the archive, so the build hands over a TSV manifest. It must
+# produce the same entry even when the directory is empty, and de-duplicate a
+# filename that appears in both sources (the measured directory wins).
+mkdir -p "$TMP/empty-archive"
+printf '%s\t%s\t%s\n' "$expected_digest" "$archive_bytes" "SM-A528B_INS.zip" > "$TMP/manifest.tsv"
+printf '%s\t%s\t%s\n' "$(printf '%064d' 7)" "7" "SM-A528B_INS.tar.md5" >> "$TMP/manifest.tsv"
+PATH="$TMP/bin:$PATH" bash "$SCRIPT" \
+    --firmware-dir "$TMP/fw" --output "$TMP/out/manifest.json" \
+    --archive-dir "$TMP/empty-archive" --archive-manifest "$TMP/manifest.tsv" \
+    > "$TMP/out/manifest.log" 2>&1
+grep -q '"file": "SM-A528B_INS.zip"' "$TMP/out/manifest.json"
+grep -q "\"sha256\": \"$expected_digest\"" "$TMP/out/manifest.json"
+grep -q '"file": "SM-A528B_INS.tar.md5"' "$TMP/out/manifest.json"
+[[ "$(grep -c '"file":' "$TMP/out/manifest.json")" -eq 2 ]] \
+    || { echo "FAIL: duplicate filenames were not de-duplicated across directory and manifest." >&2; exit 1; }
+
+# A manifest is machine input: a malformed row must fail, not become a wrong hash.
+printf '%s\t%s\t%s\n' "not-a-digest" "10" "bad.zip" > "$TMP/bad-sha.tsv"
+printf '%s\t%s\t%s\n' "$expected_digest" "ten" "bad.zip" > "$TMP/bad-bytes.tsv"
+set +e
+PATH="$TMP/bin:$PATH" bash "$SCRIPT" --firmware-dir "$TMP/fw" \
+    --output "$TMP/out/bad-sha.json" --archive-manifest "$TMP/bad-sha.tsv" \
+    > "$TMP/out/bad-sha.log" 2>&1
+bad_sha_status=$?
+PATH="$TMP/bin:$PATH" bash "$SCRIPT" --firmware-dir "$TMP/fw" \
+    --output "$TMP/out/bad-bytes.json" --archive-manifest "$TMP/bad-bytes.tsv" \
+    > "$TMP/out/bad-bytes.log" 2>&1
+bad_bytes_status=$?
+PATH="$TMP/bin:$PATH" bash "$SCRIPT" --firmware-dir "$TMP/fw" \
+    --output "$TMP/out/missing-manifest.json" --archive-manifest "$TMP/nope.tsv" \
+    > "$TMP/out/missing-manifest.log" 2>&1
+missing_status=$?
+set -e
+[[ "$bad_sha_status" -ne 0 ]] || { echo "FAIL: an invalid manifest SHA-256 was accepted." >&2; exit 1; }
+grep -q 'invalid SHA-256' "$TMP/out/bad-sha.log"
+[[ "$bad_bytes_status" -ne 0 ]] || { echo "FAIL: an invalid manifest byte count was accepted." >&2; exit 1; }
+grep -q 'invalid byte count' "$TMP/out/bad-bytes.log"
+[[ "$missing_status" -ne 0 ]] || { echo "FAIL: a missing manifest path was accepted." >&2; exit 1; }
+grep -q 'archive manifest not found' "$TMP/out/missing-manifest.log"
+
 # No boot claim, and the document is structurally intact.
 grep -q '"boot_verified": false' "$REPORT"
 grep -q '"hardware_functionality_verified": false' "$REPORT"
@@ -121,7 +162,7 @@ mkdir -p "$TMP/empty-archive"
 PATH="$TMP/bin:$PATH" bash "$SCRIPT" --firmware-dir "$TMP/fw" \
     --output "$TMP/out/noarchive.json" --archive-dir "$TMP/empty-archive" \
     > "$TMP/out/noarchive.log" 2>&1
-grep -q 'no firmware archive found' "$TMP/out/noarchive.log"
+grep -q 'no firmware archive was measured' "$TMP/out/noarchive.log"
 grep -q '"archives": \[\]' "$TMP/out/noarchive.json"
 
-echo "PASS: firmware metadata report reads identity from build.prop, hashes the archive, refuses an unextracted firmware tree, and warns on request/firmware disagreement (digest via local stub)."
+echo "PASS: firmware metadata report reads identity from build.prop, hashes archives from the directory or the pre-extraction manifest, refuses an unextracted firmware tree and malformed manifests, and warns on request/firmware disagreement (digest via local stub)."

@@ -702,6 +702,37 @@ jobs:
           path: .zinerom-firmware-cache
           key: ${{ steps.firmware-cache-key.outputs.key }}
 
+      - name: Record firmware archive hashes
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        run: |
+          set -euo pipefail
+          # Extraction deletes the downloaded archives, so capture their identity
+          # now and hand the TSV to the provenance report later.
+          ARCHIVE_MANIFEST="$WORK_DIR/firmware-archives.tsv"
+          : > "$ARCHIVE_MANIFEST"
+          while IFS= read -r archive; do
+            [[ -n "$archive" ]] || continue
+            bytes="$(wc -c < "$archive" | tr -d ' ')"
+            digest="$(sha256sum "$archive" | cut -d ' ' -f 1)"
+            printf '%s\t%s\t%s\n' "$digest" "$bytes" "$(basename "$archive")" >> "$ARCHIVE_MANIFEST"
+          done < <(find "$FIRM_DIR/$TARGET_DEVICE" -maxdepth 1 -type f \
+                      \( -name '*.zip' -o -name '*.tar.md5' -o -name '*.tar' -o -name '*.enc4' \) | sort)
+          if [[ ! -s "$ARCHIVE_MANIFEST" ]]; then
+            echo "::warning title=No firmware archive::No archive was found before extraction; the provenance report will have an empty archive list."
+          fi
+          {
+            echo "### Firmware archive hashes"
+            echo ""
+            if [[ -s "$ARCHIVE_MANIFEST" ]]; then
+              while IFS=$'\t' read -r digest bytes name; do
+                printf -- '- `%s` - %s bytes - `%s`\n' "$name" "$bytes" "$digest"
+              done < "$ARCHIVE_MANIFEST"
+            else
+              echo "- none measured"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "FIRMWARE_ARCHIVE_MANIFEST=$ARCHIVE_MANIFEST" >> "$GITHUB_ENV"
+
 
       - name: Extract firmware
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
@@ -754,6 +785,7 @@ jobs:
             --source "$FIRMWARE_SOURCE" \
             --requested-version "${TARGET_FW_VERSION:-}" \
             --archive-dir "$FIRM_DIR/$TARGET_DEVICE" \
+            --archive-manifest "${FIRMWARE_ARCHIVE_MANIFEST:-}" \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           echo "FIRMWARE_METADATA_PATH=$FIRMWARE_METADATA_PATH" >> "$GITHUB_ENV"
           {

@@ -219,11 +219,18 @@ the honest state of the repository, not a UI bug.
   emitting an empty record, and request/firmware disagreement is a `WARNING:`.
 * `tests/test_firmware_metadata.sh` (passes locally; archive digest via a PATH
   stub because this machine has no real `sha256sum`) covers identity extraction,
-  archive hashing plumbing, the warning path, the exit-2 usage path and the
-  no-report-on-failure path.
+  archive hashing via the directory and the pre-extraction manifest,
+  de-duplication, malformed/missing manifests, the warning path, the exit-2 usage
+  path and the no-report-on-failure path.
 * `.github/workflows/zinerom-build.yml` runs the report right after the
   compatibility preflight (both normal and `debug` error modes) and adds
   `${{ env.FIRMWARE_METADATA_PATH }}` to the artifact upload.
+* Archive hashes are captured **before** extraction: `EXTRACT_FIRMWARE` deletes
+  the ZIP/tar, so a `Record firmware archive hashes` step writes
+  `firmware-archives.tsv` (`sha256<TAB>bytes<TAB>filename`) right after download
+  and the report consumes it. Without this the provenance report would always
+  have had an empty archive list on a real build. The test cover for this is
+  folded into the `test_firmware_metadata.sh` bullet above.
 * Since `main` is now the only branch, the `zinerom-engine` trigger was removed
   from `engine-tests.yml` and `zinerom-validate.yml`.
 

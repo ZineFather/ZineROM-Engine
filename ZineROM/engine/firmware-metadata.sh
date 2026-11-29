@@ -18,6 +18,10 @@
 # What it deliberately does not do: it never claims the package boots. Every
 # value is either read from the extracted build.prop or measured from a file; the
 # `claims` block says so explicitly.
+#
+# Archive hashes: extraction deletes the downloaded archive, so the build captures
+# them in a TSV manifest (sha256, bytes, filename) before extraction. The script
+# accepts both a live directory and that manifest and de-duplicates by filename.
 set -Eeuo pipefail
 
 usage() {
@@ -29,6 +33,8 @@ Usage: firmware-metadata.sh --firmware-dir DIR --output FILE.json [options]
   --source SOURCE          download source, e.g. Samloader
   --requested-version TUPLE exact PDA/CSC/MODEM that was requested
   --archive-dir DIR        directory holding the downloaded firmware archive(s)
+  --archive-manifest FILE  TSV of sha256<TAB>bytes<TAB>filename captured before
+                           extraction deletes the archives
   --run-url URL            workflow run URL, for traceability
 EOF
     exit 2
@@ -44,6 +50,7 @@ declared_oneui=""
 source_name=""
 requested_version=""
 archive_dir=""
+archive_manifest=""
 run_url=""
 
 while [[ $# -gt 0 ]]; do
@@ -56,6 +63,7 @@ while [[ $# -gt 0 ]]; do
         --source) [[ $# -ge 2 ]] || usage; source_name="$2"; shift 2 ;;
         --requested-version) [[ $# -ge 2 ]] || usage; requested_version="$2"; shift 2 ;;
         --archive-dir) [[ $# -ge 2 ]] || usage; archive_dir="$2"; shift 2 ;;
+        --archive-manifest) [[ $# -ge 2 ]] || usage; archive_manifest="$2"; shift 2 ;;
         --run-url) [[ $# -ge 2 ]] || usage; run_url="$2"; shift 2 ;;
         *) usage ;;
     esac
@@ -124,6 +132,45 @@ if [[ -n "$declared_model" && -n "$fw_model" && "$declared_model" != "$fw_model"
     echo "WARNING: declared model $declared_model but the extracted firmware reports $fw_model." >&2
 fi
 
+# ------------------------------------------------------- archive identity list
+# The extraction step deletes the downloaded archives, so their hashes must be
+# captured before extraction and handed over as a manifest. Both sources are
+# accepted and deduplicated by filename; a directory entry is measured directly.
+archive_list="$(mktemp)"
+trap 'rm -f "$archive_list" "$archive_list.dedup"' EXIT
+if [[ -n "$archive_dir" ]]; then
+    [[ -d "$archive_dir" ]] || fail "archive directory not found: $archive_dir"
+    while IFS= read -r archive; do
+        [[ -n "$archive" ]] || continue
+        bytes="$(wc -c < "$archive" | tr -d ' ')"
+        digest="$(sha256sum "$archive" | cut -d ' ' -f 1)"
+        printf '%s\t%s\t%s\n' "$digest" "$bytes" "$(basename "$archive")" >> "$archive_list"
+    done < <(find "$archive_dir" -maxdepth 1 -type f \
+                \( -name '*.zip' -o -name '*.tar.md5' -o -name '*.tar' -o -name '*.enc4' \) \
+                | sort)
+fi
+if [[ -n "$archive_manifest" ]]; then
+    [[ -f "$archive_manifest" ]] || fail "archive manifest not found: $archive_manifest"
+    line_no=0
+    while IFS=$'\t' read -r digest bytes name || [[ -n "${digest:-}${bytes:-}${name:-}" ]]; do
+        line_no=$((line_no + 1))
+        [[ -n "${digest:-}${bytes:-}${name:-}" ]] || continue
+        [[ "$digest" =~ ^[0-9a-fA-F]{64}$ ]] || fail "archive manifest line $line_no has an invalid SHA-256: ${digest:-<empty>}"
+        digest="${digest,,}"
+        [[ "$bytes" =~ ^[0-9]+$ ]] || fail "archive manifest line $line_no has an invalid byte count: ${bytes:-<empty>}"
+        [[ -n "$name" ]] || fail "archive manifest line $line_no has no filename"
+        printf '%s\t%s\t%s\n' "$digest" "$bytes" "$name" >> "$archive_list"
+    done < "$archive_manifest"
+fi
+if [[ -s "$archive_list" ]]; then
+    awk -F'\t' '!seen[$3]++' "$archive_list" > "$archive_list.dedup"
+    mv "$archive_list.dedup" "$archive_list"
+fi
+archive_count="$(wc -l < "$archive_list" | tr -d ' ')"
+if [[ "$archive_count" -eq 0 ]]; then
+    echo "WARNING: no firmware archive was measured (no archive in the directory and no manifest rows); the report will have an empty archive list." >&2
+fi
+
 mkdir -p "$(dirname "$output")"
 {
     printf '{\n'
@@ -152,26 +199,16 @@ mkdir -p "$(dirname "$output")"
 
     printf '  "archives": ['
     archive_first=1
-    archive_count=0
-    if [[ -n "$archive_dir" ]]; then
-        [[ -d "$archive_dir" ]] || fail "archive directory not found: $archive_dir"
-        while IFS= read -r archive; do
-            [[ -n "$archive" ]] || continue
-            bytes="$(wc -c < "$archive" | tr -d ' ')"
-            digest="$(sha256sum "$archive" | cut -d ' ' -f 1)"
-            if [[ "$archive_first" -eq 0 ]]; then printf ','; fi
-            printf '\n    {\n'
-            printf '      "file": %s,\n' "$(json_string "$(basename "$archive")")"
-            printf '      "bytes": %s,\n' "$bytes"
-            printf '      "sha256": %s\n' "$(json_string "$digest")"
-            printf '    }'
-            archive_first=0
-            archive_count=$((archive_count + 1))
-        done < <(find "$archive_dir" -maxdepth 1 -type f \
-                    \( -name '*.zip' -o -name '*.tar.md5' -o -name '*.tar' -o -name '*.enc4' \) \
-                    | sort)
-        [[ "$archive_count" -gt 0 ]] || echo "WARNING: no firmware archive found in $archive_dir; the report will have an empty archive list." >&2
-    fi
+    while IFS=$'\t' read -r digest bytes name; do
+        [[ -n "$name" ]] || continue
+        if [[ "$archive_first" -eq 0 ]]; then printf ','; fi
+        printf '\n    {\n'
+        printf '      "file": %s,\n' "$(json_string "$name")"
+        printf '      "bytes": %s,\n' "$bytes"
+        printf '      "sha256": %s\n' "$(json_string "$digest")"
+        printf '    }'
+        archive_first=0
+    done < "$archive_list"
     if [[ "$archive_first" -eq 0 ]]; then printf '\n  '; fi
     printf '],\n'
 
