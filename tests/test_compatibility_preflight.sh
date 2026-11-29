@@ -32,12 +32,20 @@ grep -q 'Requested / detected One UI: 8.5 / 80500' "$TMP/out/report.md"
 grep -q 'Hardware boot / functions | NOT TESTED' "$TMP/out/report.md"
 grep -q 'Kernel/config | UNVERIFIED' "$TMP/out/report.md"
 grep -q 'Patch compatibility | DECLARED' "$TMP/out/report.md"
+grep -q '## Patch plan' "$TMP/out/report.md"
+grep -q '| 5 | APPLY_CUSTOM_FEATURES | none | none | system |' "$TMP/out/report.md"
+grep -q '| 11 | PATCH_SECURE_FOLDER | none | none | system/system/framework/services.jar |' "$TMP/out/report.md"
+grep -q 'does not prove a patch applies cleanly' "$TMP/out/report.md"
 
 # Disabled opt-in patches must not be reported as selected by default.
 env -u PATCH_FLAG_SECURE -u PATCH_SECURE_FOLDER -u PATCH_BLUETOOTH_LIBRARY \
   -u ADD_CUSTOM_FEATURES -u PATCH_SELINUX_COMPAT -u DISABLE_SECURITY_FEATURES \
   bash "$SCRIPT" "$TARGET" "$FW" 8.5 full-installer ext4 "$TMP/out/default-patches.md" >/dev/null
 grep -q 'Selected patches: none;' "$TMP/out/default-patches.md"
+grep -q 'No optional patch is selected' "$TMP/out/default-patches.md"
+if grep -q '| 10 | PATCH_FLAG_SECURE |' "$TMP/out/default-patches.md"; then
+  echo "ERROR: an unselected patch appeared in the patch plan." >&2; exit 1
+fi
 
 # SELinux compatibility edits are opt-in and must appear only when explicitly enabled.
 PATCH_SELINUX_COMPAT=true \
@@ -82,6 +90,9 @@ sed -i 's/INSTALLER_PARTITIONS=system product/INSTALLER_PARTITIONS=system produc
 if bash "$SCRIPT" "$TARGET" "$FW" 8.5 full-installer ext4 "$TMP/out/layout.md" >/dev/null 2>&1; then
   echo "ERROR: missing system_ext source layout was accepted." >&2; exit 1
 fi
+# Restore the real target layout before the patch-plan runs, which are expected
+# to succeed and therefore must not fail on the injected system_ext mismatch.
+sed -i 's/INSTALLER_PARTITIONS=system product system_ext/INSTALLER_PARTITIONS=system product/' "$TARGET/config"
 # A selected patch must not run when its declared dependency is disabled.
 awk -F'|' 'BEGIN { OFS="|" } $1=="PATCH_SECURE_FOLDER" { $4="PATCH_FLAG_SECURE" } { print }' \
   "$ROOT/ZineROM/configs/patches.conf" > "$TMP/dependency.conf"
@@ -89,6 +100,11 @@ if ZINEROM_PATCH_CATALOG="$TMP/dependency.conf" PATCH_FLAG_SECURE=false PATCH_SE
   bash "$SCRIPT" "$TARGET" "$FW" 8.5 full-installer ext4 "$TMP/out/dependency.md" >/dev/null 2>&1; then
   echo "ERROR: patch dependency failure was accepted." >&2; exit 1
 fi
+# When the dependency is selected too, the resolved plan must show it.
+ZINEROM_PATCH_CATALOG="$TMP/dependency.conf" PATCH_FLAG_SECURE=true PATCH_SECURE_FOLDER=true \
+  bash "$SCRIPT" "$TARGET" "$FW" 8.5 full-installer ext4 "$TMP/out/dependency-ok.md" >/dev/null
+grep -q '| 11 | PATCH_SECURE_FOLDER | PATCH_FLAG_SECURE | none | system/system/framework/services.jar |' \
+  "$TMP/out/dependency-ok.md"
 # Unknown dependency references in the catalog itself must fail closed.
 awk -F'|' 'BEGIN { OFS="|" } $1=="PATCH_SECURE_FOLDER" { $4="MISSING_PATCH" } { print }' \
   "$ROOT/ZineROM/configs/patches.conf" > "$TMP/invalid-catalog.conf"
@@ -96,7 +112,6 @@ if ZINEROM_PATCH_CATALOG="$TMP/invalid-catalog.conf" \
   bash "$SCRIPT" "$TARGET" "$FW" 8.5 full-installer ext4 "$TMP/out/catalog.md" >/dev/null 2>&1; then
   echo "ERROR: unknown patch dependency was accepted." >&2; exit 1
 fi
-sed -i 's/INSTALLER_PARTITIONS=system product system_ext/INSTALLER_PARTITIONS=system product/' "$TARGET/config"
 
 # ------------------------------- stock-stack identity and generation profiles
 # One UI 6.1 is the A52s' own generation. When the extracted vendor really

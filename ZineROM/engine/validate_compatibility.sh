@@ -105,6 +105,7 @@ patch_enabled() {
  esac
 }
 PATCH_STATUS=""
+PATCH_PLAN=""
 PREVIOUS_ORDER=0
 for patch in APPLY_CUSTOM_FEATURES PATCH_FLAG_SECURE PATCH_SECURE_FOLDER PATCH_BLUETOOTH_LIBRARY PATCH_SELINUX DISABLE_SECURITY; do
  patch_enabled "$patch" || continue
@@ -126,6 +127,10 @@ for patch in APPLY_CUSTOM_FEATURES PATCH_FLAG_SECURE PATCH_SECURE_FOLDER PATCH_B
   [[ -e "$FIRMWARE_DIR/$source_path" ]] || { echo "ERROR: patch '$patch' requires source component '$source_path'." >&2; exit 1; }
  done
  PATCH_STATUS="${PATCH_STATUS:+$PATCH_STATUS, }$patch"
+ patch_deps_text="${dependencies//,/, }"; [[ -n "$patch_deps_text" ]] || patch_deps_text="none"
+ patch_conflicts_text="${conflicts//,/, }"; [[ -n "$patch_conflicts_text" ]] || patch_conflicts_text="none"
+ patch_paths_text="${required_paths//,/, }"; [[ -n "$patch_paths_text" ]] || patch_paths_text="none"
+ PATCH_PLAN+="| $order | $patch | $patch_deps_text | $patch_conflicts_text | $patch_paths_text |"$'\n'
 done
 if [[ "$(printenv PATCH_BLUETOOTH_LIBRARY 2>/dev/null || true)" == true || "$(printenv PATCH_BLUETOOTH_LIBRARY 2>/dev/null || true)" == True ]]; then
  compgen -G "$FIRMWARE_DIR/system/system/apex/com.android.bt*.apex" >/dev/null || {
@@ -297,6 +302,14 @@ mkdir -p "$(dirname "$REPORT")"
  printf '| Partitions | CONFIGURED | Separate system_ext %s; installer writes %s. Device-side capacities are checked by recovery at install time. |\n' "$SEPARATE_SYSTEM_EXT" "$PARTITIONS"
  printf '| Patch compatibility | DECLARED | Selected patches: %s; generation/device, dependencies, conflicts, order, and source paths checked. Byte-level or hardware behavior remains unverified. |\n' "$PATCH_STATUS"
  printf '| Hardware boot / functions | NOT TESTED | No real-device test is represented by this report. |\n\n'
+ printf '## Patch plan\n\n'
+ if [[ -n "$PATCH_PLAN" ]]; then
+  printf '| Order | Patch | Dependencies | Conflicts | Required source paths |\n|---|---|---|---|---|\n'
+  printf '%s' "$PATCH_PLAN"
+  printf '\nThe preflight enforces ascending order, requires every dependency to be selected, rejects a selected conflict, and checks that every required source path exists. It does not prove a patch applies cleanly to the bytes, and no row here is boot or hardware evidence.\n\n'
+ else
+  printf 'No optional patch is selected for this run, so the patch stage leaves the source bytes unchanged.\n\n'
+ fi
  printf '## Generation profile - One UI %s\n\n' "$REQUESTED_UI"
  printf '%s\n\n' "$PROFILE_NOTE"
  if [[ "$PROFILE_AVAILABLE" -eq 1 ]]; then

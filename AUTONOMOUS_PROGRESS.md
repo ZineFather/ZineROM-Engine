@@ -226,6 +226,20 @@ the honest state of the repository, not a UI bug.
 * Since `main` is now the only branch, the `zinerom-engine` trigger was removed
   from `engine-tests.yml` and `zinerom-validate.yml`.
 
+### Patch plan in the preflight report (this cycle)
+
+* `validate_compatibility.sh` now records the resolved patch selection as a
+  `## Patch plan` table in the compatibility report: order, patch id, declared
+  dependencies, conflicts and required source paths, one row per selected patch.
+* The same preflight already enforced ascending order, dependency selection,
+  conflict rejection and source-path presence; the table makes the result
+  auditable instead of a comma-separated list. When nothing is selected the
+  report says so explicitly.
+* `tests/test_compatibility_preflight.sh` asserts the exact rows for
+  `APPLY_CUSTOM_FEATURES` (order 5) and `PATCH_SECURE_FOLDER` (order 11), asserts
+  an unselected patch never appears, and asserts a selected dependency is shown
+  when both patches are enabled. Passes locally.
+
 ---
 
 ## 4. Pending tasks (priority order)
@@ -241,7 +255,9 @@ the honest state of the repository, not a UI bug.
    requested `(target, oneui)` using documented criteria, instead of requiring
    the user to pick a donor model.
 4. **Patch intelligence**: surface the resolved patch order + dependencies in
-   the artifact report.
+   the artifact report. **Done this cycle** (see §3): the compatibility report
+   carries a `## Patch plan` table; remaining is byte-level application evidence
+   on a real firmware tree, which is CI-only.
 5. **Branch consolidation**: done as a one-off on 2026-11-29 — `main` is
    fast-forwarded to the consolidated tip and every other branch is archived as
    an `archive/<branch>` tag before deletion (see §7).
@@ -260,9 +276,20 @@ All GitHub Actions jobs fail in 3–4 s with:
 > spending limit needs to be increased. Please check the 'Billing & plans'
 > section in your settings.
 
-Scope: account-wide (`main` and `zinerom-engine`, every workflow, since
-2026-11-28T12:06Z). `actions/permissions.allowed_actions` is `all`, so this is
-billing only. No remote test or build can run until it is resolved.
+Scope: account-wide (every workflow, since 2026-11-28T12:06Z).
+`actions/permissions.allowed_actions` is `all`, so this is billing only. No
+remote test or build can run until it is resolved.
+
+Evidence that the pipeline is otherwise wired correctly: run
+[46218225263](https://github.com/ZineFather/ZineROM-Engine/actions/runs/46218225263)
+was dispatched on 2026-11-29 with
+`STOCK_DEVICE=A52s`, `TARGET_DEVICE=SM-A528B`, `ONE_UI_GENERATION=6.1`,
+`OUTPUT_MODE=Full Integrated Installer ZIP`, `OUTPUT_FILESYSTEM=target-default`,
+`TARGET_DEVICE_CSC=INS`,
+`TARGET_FW_VERSION=A528BXXSAGXK2/A528BOJMAGXK2/A528BXXSAGXK2`. GitHub accepted
+every input and rendered the run name `ZineROM V3.3.6 · A52s · SM-A528B`; the job
+then failed in 2 s with zero steps executed — the billing message above, not a
+workflow error. Push runs 46218165822 / 46218165795 failed the same way.
 
 ## 6. Next actionable task
 

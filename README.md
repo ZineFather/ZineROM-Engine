@@ -304,6 +304,7 @@ every push to `main` and on pull requests:
 * installer packaging (raw + sparse input);
 * installer safety with a mocked recovery;
 * firmware provenance metadata (identity from `build.prop`, archive SHA-256, fail-closed on an unextracted tree);
+* patch-plan resolution (order, dependencies, conflicts, required source paths);
 * firmware source, MTK Bluetooth, optional apps and Android 17 app gate tests.
 
 ---
