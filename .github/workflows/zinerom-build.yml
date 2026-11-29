@@ -69,7 +69,7 @@ on:
         default: true
 
       TARGET_DEVICE:
-        description: "Donor firmware model from ZineROM/configs/firmware-bases.conf (or enter any exact custom Samsung model). The cache is reused automatically when model, CSC, version and source match. This pipeline still requires a verified A52s kernel/vendor profile before producing flashable output."
+        description: "Donor firmware model from ZineROM/configs/firmware-bases.conf, or Automatic to pick the documented donor for STOCK_DEVICE + ONE_UI_GENERATION from ZineROM/configs/donor-compatibility.conf (fails closed when none is documented). The cache is reused automatically when model, CSC, version and source match. This pipeline still requires a verified A52s kernel/vendor profile before producing flashable output."
         required: true
         type: string
         default: "SM-S911B"
@@ -436,6 +436,47 @@ jobs:
           fi
           bash ZineROM/engine/validate-build-profile.sh "$STOCK_DEVICE" "$ONE_UI_GENERATION" "$COMPAT_MODE" "$ALLOW_EXPERIMENTAL_PORT"
 
+      - name: Resolve donor firmware model
+        run: |
+          set -euo pipefail
+          REQUIRED_DONOR="$(printf '%s' "${TARGET_DEVICE^^}")"
+          case "$REQUIRED_DONOR" in
+            AUTOMATIC|AUTO) ;;
+            *)
+              {
+                echo "### Donor firmware"
+                echo ""
+                echo "- Mode: \`Manual\`"
+                echo "- Model: \`$TARGET_DEVICE\`"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+              ;;
+          esac
+          if [[ "$STOCK_DEVICE" == "None" ]]; then
+            echo "::error::TARGET_DEVICE=Automatic needs a target profile to rank donors; STOCK_DEVICE is None."
+            exit 1
+          fi
+          DONOR_NOTE="$RUNNER_TEMP/zinerom-donor.txt"
+          : > "$DONOR_NOTE"
+          if ! RESOLVED_DONOR="$(bash ZineROM/engine/resolve-donor.sh "$STOCK_DEVICE" "$ONE_UI_GENERATION" Automatic 2>>"$DONOR_NOTE")"; then
+            cat "$DONOR_NOTE" >&2
+            {
+              echo "### Donor firmware"
+              echo ""
+              sed 's/^/- /' "$DONOR_NOTE"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "TARGET_DEVICE=$RESOLVED_DONOR" >> "$GITHUB_ENV"
+          {
+            echo "### Donor firmware"
+            echo ""
+            echo "- Mode: \`Automatic\`"
+            echo "- Target: \`$STOCK_DEVICE\` / One UI \`$ONE_UI_GENERATION\`"
+            echo "- Resolved donor: \`$RESOLVED_DONOR\`"
+            sed 's/^/- /' "$DONOR_NOTE"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Validate STOCK_DEVICE - ${{ inputs.STOCK_DEVICE }}
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
@@ -532,6 +573,7 @@ jobs:
           bash tests/test_installer_safety.sh
           bash tests/test_installer_partition_policy.sh
           bash tests/test_csc_policy.sh
+          bash tests/test_donor_selection.sh
           bash tests/test_optional_apps.sh
           bash tests/test_samloader_version_resolver.sh
           bash tests/test_firmware_source.sh

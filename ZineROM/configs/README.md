@@ -76,5 +76,31 @@ it and labels the result *not device-verified*: a build never proves that native
 call recording works. `tests/test_csc_policy.sh` covers resolution, ambiguity,
 explicit validation, the catalog format and the policy format.
 
+## Donor (source firmware) selection
+
+`TARGET_DEVICE` accepts a Samsung model id or `Automatic`.
+`ZineROM/engine/resolve-donor.sh <target> <oneui> [model|Automatic]` is the only
+resolver and reads `donor-compatibility.conf`:
+
+```text
+model|oneui|chipset|status|notes
+SM-A528B|6.1|Qualcomm|documented|A52s 5G itself; safest One UI 6.1 base
+```
+
+* `status` is only `documented`: the model is listed in this repository as a
+  base for that One UI generation. It is **not** a compatibility or boot claim.
+* `chipset` values are only the ones the repository already declares
+  elsewhere. `Unknown` means "not stated here", never a guess.
+* Ranking, in order: the target's own model, then a row whose chipset family
+  matches the target, then the remaining rows by model id. The choice and the
+  reason are printed, so a build log explains itself.
+* A generation with no row fails closed and asks for an explicit model instead
+  of downloading an unrelated device.
+
+One UI 8.0 and 8.5 currently have **no** documented donor, so
+`TARGET_DEVICE=Automatic` refuses those on purpose until a real base is added to
+the table. `tests/test_donor_selection.sh` covers the ranking, the fail-closed
+generations, explicit donors and table integrity.
+
 `tests/test_target_registry.sh` enforces that this file, the target folders and
 the resolver agree, so a typo fails CI instead of a build.

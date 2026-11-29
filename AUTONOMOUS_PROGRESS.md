@@ -121,6 +121,29 @@ Command substitution strips the trailing newline, so `wc -l` returned 0 and a
 valid pin was reported as "no pinned CSC". Fixed to `printf '%s\n'`. This would
 have failed identically on the Linux CI runner.
 
+### Donor/source selection (this cycle)
+
+* `ZineROM/configs/donor-compatibility.conf`: one row per documented
+  (model, One UI generation) base, with the chipset family the repository
+  already declares. `status` is only `documented`; it is not a compatibility or
+  boot claim.
+* `ZineROM/engine/resolve-donor.sh`: `TARGET_DEVICE=Automatic` now resolves a
+  donor deterministically — the target's own model first, then a same-chipset
+  row, then model-id order — and fails closed with an actionable message when
+  no donor is documented for the generation.
+* Build workflow: a `Resolve donor firmware model` step runs before the CSC and
+  cache-key steps and writes the resolved model to `GITHUB_ENV`, so the
+  download really uses it. The job summary reports the mode, the donor and the
+  ranking reason.
+* Explicit donors are still accepted (case-insensitive), and are reported as
+  `documented base` or `undocumented custom donor` so a log cannot imply
+  support that does not exist.
+* `tests/test_donor_selection.sh` (passes locally).
+
+Consequence, by design: **One UI 8.0 and 8.5 have no documented donor**, so
+`TARGET_DEVICE=Automatic` refuses them and asks for an explicit model. That is
+the honest state of the repository, not a UI bug.
+
 ---
 
 ## 4. Pending tasks (priority order)

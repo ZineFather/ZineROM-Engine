@@ -88,6 +88,9 @@ jobs:
       - name: CSC resolution and policy reporting
         run: bash tests/test_csc_policy.sh
 
+      - name: Donor (source firmware) selection
+        run: bash tests/test_donor_selection.sh
+
       - name: Firmware source handling
         run: bash tests/test_firmware_source.sh
 

@@ -59,7 +59,7 @@ Only change `TARGET_DEVICE` to the model in the tables. For a pinned release, fi
 
 ### How to Fill Workflow Inputs (Samloader Mode)
 
-1. **`TARGET_DEVICE`**: Enter the exact Samsung model code (e.g., `SM-A528B`, `SM-S911B`).
+1. **`TARGET_DEVICE`**: Enter the exact Samsung model code (e.g., `SM-A528B`, `SM-S911B`), or `Automatic` to let the engine choose the documented donor for the selected `STOCK_DEVICE` and `ONE_UI_GENERATION` from `ZineROM/configs/donor-compatibility.conf`. `Automatic` prefers the target's own model, then a donor on the same chipset family, and fails closed when no donor is documented for that generation.
 2. **`FIRMWARE_SOURCE`**: Keep selected as `Samloader`.
 3. **`TARGET_DEVICE_CSC`**: Enter `INS` (or `THL` / `XXV`) to get native Call Recording, or `Automatic` to derive the CSC from `ZineROM/configs/samloader-version-pins.conf`. `Automatic` fails closed when that model/One UI generation has no pin, or has more than one pinned CSC; it never falls back to "newest".
 4. **`TARGET_DEVICE_FIRMWARE_URL`**: **LEAVE BLANK** (Only used when switching source to SamFW Direct Link).
@@ -284,6 +284,9 @@ every push to `main` and on pull requests:
 * `bash -n` / `sh -n` over every shell file;
 * target registry, per-target identity and media-slot coverage;
 * per-target filesystem policy (resolver, packager and preflight agree);
+* CSC resolution from exact pins and the declared regional-feature policy;
+* donor (source firmware) selection, including the generations that must fail
+  closed;
 * boot-animation inclusion and rejection;
 * installer packaging (raw + sparse input);
 * installer safety with a mocked recovery;
