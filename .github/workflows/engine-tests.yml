@@ -48,6 +48,7 @@ jobs:
             test_filesystem_policy.sh \
             test_a52s_installer.sh \
             test_installer_safety.sh \
+            test_installer_partition_policy.sh \
             test_optional_apps.sh \
             test_firmware_source.sh \
             test_firmware_base_catalog.sh \

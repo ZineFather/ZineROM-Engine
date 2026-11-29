@@ -875,7 +875,7 @@ jobs:
             printf -- '- CPU ABI list: `%s`\n' "${CPU_ABILIST:-Unknown}"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Build images - ${{ inputs.OUTPUT_FILESYSTEM }}
+      - name: Build images
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
           source "$(pwd)/ZineROM/engine/ZineROM.sh"

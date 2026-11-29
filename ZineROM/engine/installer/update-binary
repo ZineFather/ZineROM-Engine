@@ -215,6 +215,27 @@ case "$INSTALLER_FILESYSTEM" in
     *) fail "Unsupported installer filesystem '$INSTALLER_FILESYSTEM'." ;;
 esac
 
+# A ZineROM package only writes the data partitions its target declares. The
+# allowlist exists so a corrupted or hand-edited installer.conf cannot make the
+# installer touch the boot chain (boot, dtbo, vbmeta), radio/persist data or
+# `super`, regardless of what the package says about itself.
+SAFE_PARTITIONS=""
+for part in $INSTALLER_PARTITIONS; do
+    case "$part" in
+        *[!a-z0-9_]*) fail "Invalid partition name '$part' in installer.conf." ;;
+    esac
+    case "$part" in
+        system|product|system_ext|vendor|odm) ;;
+        *)
+            fail "installer.conf declares '$part', which this installer never writes. Allowed: system, product, system_ext, vendor, odm."
+            ;;
+    esac
+    case "$SAFE_PARTITIONS" in
+        *" $part "*) fail "installer.conf declares the partition '$part' twice." ;;
+    esac
+    SAFE_PARTITIONS="$SAFE_PARTITIONS $part "
+done
+
 say "Target : ${TARGET_DISPLAY:-$TARGET_NAME} [${TARGET_NAME}]"
 say "Build  : ${TARGET_BUILD:-ZineROM}"
 say "Models : ${INSTALLER_MODELS}"
@@ -229,12 +250,29 @@ say "Boot partition is not written by this package."
 
 DEVICE_IDS="$(getprop ro.product.device 2>/dev/null || true) $(getprop ro.product.model 2>/dev/null || true) $(getprop ro.build.product 2>/dev/null || true) $(getprop ro.product.vendor.device 2>/dev/null || true)"
 DEVICE_IDS_LC="$(printf '%s' "$DEVICE_IDS" | tr '[:upper:]' '[:lower:]')"
+
+# Match a declared id only at an id boundary. A plain substring test would let
+# the short profile id `a15` match a `sm-a156e` donor, so `sm-a528b` must still
+# match `sm-a528b/ds` and `sm-a528b_ds` while `sm-a528bzk` is rejected.
+id_matches() {
+    awk -v haystack="$1" -v needle="$2" 'BEGIN {
+        if (needle == "") exit 1
+        offset = 0
+        while ((found = index(substr(haystack, offset + 1), needle)) > 0) {
+            start = offset + found
+            before = (start > 1) ? substr(haystack, start - 1, 1) : ""
+            after = substr(haystack, start + length(needle), 1)
+            if (before !~ /[a-z0-9]/ && after !~ /[a-z0-9]/) exit 0
+            offset = start
+        }
+        exit 1
+    }'
+}
+
 MODEL_MATCH=0
 for model in $INSTALLER_MODELS; do
     model_lc="$(printf '%s' "$model" | tr '[:upper:]' '[:lower:]')"
-    case "$DEVICE_IDS_LC" in
-        *"$model_lc"*) MODEL_MATCH=1 ;;
-    esac
+    if id_matches "$DEVICE_IDS_LC" "$model_lc"; then MODEL_MATCH=1; fi
 done
 [ "$MODEL_MATCH" -eq 1 ] || fail "Wrong device. This package is for ${TARGET_DISPLAY:-$TARGET_NAME} (${INSTALLER_MODELS}); recovery reports: ${DEVICE_IDS:-unknown}"
 

@@ -39,4 +39,48 @@ grep -q 'No verified One UI 9 donor-to-A52s integration' "$tmp/out"
 if bash "$GUARD" A52s 10.0 dsu >/dev/null 2>&1; then exit 1; fi
 if bash "$GUARD" A52s 6.1 random >/dev/null 2>&1; then exit 1; fi
 
+# ---------------------------------------------------------- boot evidence
+# The stock generation reports the evidence state instead of implying a boot.
+bash "$GUARD" A52s 6.1 full-installer > "$tmp/evidence-report"
+grep -q 'Boot evidence: none' "$tmp/evidence-report"
+
+# A cross-generation profile must not be promoted to `supported` without a real
+# device boot report, even when compatibility.conf claims support.
+cat > "$tmp/compat-promoted.conf" <<'EOF'
+A52s|6.1|supported|stock generation
+A52s|7.0|supported|cross-generation, promoted in the registry
+EOF
+if ZINEROM_COMPAT_REGISTRY="$tmp/compat-promoted.conf" ZINEROM_BOOT_EVIDENCE="$tmp/missing-evidence.conf" \
+    bash "$GUARD" A52s 7.0 full-installer true > "$tmp/out" 2>&1; then
+  echo "FAIL: a promoted cross-generation profile passed without boot evidence." >&2
+  exit 1
+fi
+grep -q 'no boot evidence is recorded' "$tmp/out"
+
+# With a recorded boot report the evidence gate passes and the next real gate
+# (kernel/vendor profile evidence) is the one that refuses.
+cat > "$tmp/boot-evidence.conf" <<'EOF'
+# target|oneui|status|evidence
+A52s|7.0|boot-verified|SM-A528B boot report 2026-11-20 with captured logcat
+EOF
+if ZINEROM_COMPAT_REGISTRY="$tmp/compat-promoted.conf" ZINEROM_BOOT_EVIDENCE="$tmp/boot-evidence.conf" \
+    bash "$GUARD" A52s 7.0 full-installer true > "$tmp/out" 2>&1; then
+  echo "FAIL: A52s 7.0 passed without kernel/vendor evidence." >&2
+  exit 1
+fi
+grep -q 'A52S_KERNEL_PROFILE' "$tmp/out"
+if grep -q 'no boot evidence is recorded' "$tmp/out"; then
+  echo "FAIL: recorded boot evidence was ignored." >&2
+  exit 1
+fi
+
+# A malformed evidence row must fail closed instead of being skipped.
+printf 'A52s|7.0|boot-verified\n' > "$tmp/malformed-evidence.conf"
+if ZINEROM_BOOT_EVIDENCE="$tmp/malformed-evidence.conf" \
+    bash "$GUARD" A52s 6.1 full-installer > "$tmp/out" 2>&1; then
+  echo "FAIL: a malformed boot-evidence row was accepted." >&2
+  exit 1
+fi
+grep -q 'malformed row' "$tmp/out"
+
 echo "PASS: build profile guard blocks unsafe cross-generation assumptions."

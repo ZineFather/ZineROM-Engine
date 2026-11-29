@@ -11,6 +11,9 @@ STOCK_DEVICE_CPU_ABILIST=arm64-v8a,armeabi-v7a,armeabi
 TARGET_NAME=A52s
 TARGET_PROFILE=A52s5G
 TARGET_MODEL=SM-A528B
+# The official ceiling. Any newer generation stays experimental until a real
+# boot report is recorded in ZineROM/configs/boot-evidence.conf.
+TARGET_STOCK_ONEUI=6.1
 STOCK_DEVICE_CHIPSET=Qualcomm
 TARGET_SOC=SM7325
 # A52s-only source candidate; upstream identity/pin are recorded in .gitmodules and docs.

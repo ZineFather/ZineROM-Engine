@@ -3,7 +3,8 @@
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 REGISTRY="$ROOT/ZineROM/configs/targets.conf"
-COMPAT="$ROOT/ZineROM/configs/compatibility.conf"
+COMPAT="${ZINEROM_COMPAT_REGISTRY:-$ROOT/ZineROM/configs/compatibility.conf}"
+EVIDENCE="${ZINEROM_BOOT_EVIDENCE:-$ROOT/ZineROM/configs/boot-evidence.conf}"
 
 usage() {
   echo "Usage: $0 <target> <oneui: 6.1|7.0|8.0|8.5|9.0> <output: dsu|recovery-images|full-installer> [allow-experimental]" >&2
@@ -45,6 +46,36 @@ if [[ "$output" == "recovery-images" ]]; then
     exit 1
   fi
 fi
+# ------------------------------------------------ boot evidence, never claims
+# A cross-generation profile may only be declared `supported` after a real
+# device boot report. Anything else stays experimental; a build or a packaged
+# ZIP is not evidence.
+STOCK_ONEUI="$(sed -n 's/^TARGET_STOCK_ONEUI=//p' "$ROOT/target/$folder/config" | head -n 1 | tr -d '\r')"
+boot_evidence="none"
+if [[ -f "$EVIDENCE" ]]; then
+  malformed="$(awk -F'|' '
+    /^[[:space:]]*(#|$)/ { next }
+    NF != 4 { bad = 1 }
+    END { print (bad ? 1 : 0) }
+  ' "$EVIDENCE")"
+  if [[ "$malformed" = "1" ]]; then
+    echo "ERROR: $EVIDENCE has a malformed row; expected target|oneui|status|evidence." >&2
+    exit 1
+  fi
+  evidence_row="$(awk -F'|' -v t="$folder" -v v="$oneui" '
+    /^[[:space:]]*(#|$)/ { next }
+    $1 == t && $2 == v && $3 == "boot-verified" && $4 != "" { print; exit }
+  ' "$EVIDENCE")"
+  if [[ -n "$evidence_row" ]]; then
+    boot_evidence="$(printf '%s' "$evidence_row" | awk -F'|' '{ print $4 }')"
+  fi
+fi
+if [[ "$status" == "supported" && -n "$STOCK_ONEUI" && "$oneui" != "$STOCK_ONEUI" && "$boot_evidence" == "none" ]]; then
+  echo "ERROR: $folder / One UI $oneui is marked supported but is not the stock generation ($STOCK_ONEUI) and no boot evidence is recorded in $EVIDENCE." >&2
+  echo "       Record a real device boot report first, or keep the profile experimental." >&2
+  exit 1
+fi
+
 if [[ "$folder" == "A52s" && "$oneui" != "6.1" ]]; then
   config="$ROOT/target/A52s/config"
   for key in A52S_KERNEL_PROFILE A52S_VENDOR_PROFILE; do
@@ -61,3 +92,4 @@ case "$output" in
   full-installer) echo "Selected output: integrated device-gated installer ZIP." ;;
 esac
 echo "PASS: $folder / One UI $oneui / $output ($status). $notes"
+echo "Boot evidence: $boot_evidence (a build or package is never a boot claim)."

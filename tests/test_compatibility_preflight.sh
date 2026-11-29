@@ -63,6 +63,21 @@ fi
 if bash "$SCRIPT" "$TARGET" "$FW" 8.5 dsu erofs "$TMP/out/erofs.md" >/dev/null 2>&1; then
   echo "ERROR: DSU EROFS output was accepted." >&2; exit 1
 fi
+# One UI 9 is a recognised selection for the preflight; the build-profile guard
+# is what blocks it until a real integration profile exists.
+cat > "$FW/system/system/build.prop" <<'EOF'
+ro.build.version.oneui=90000
+ro.system.build.version.release=17
+ro.vndk.version=34
+EOF
+bash "$SCRIPT" "$TARGET" "$FW" 9.0 full-installer ext4 "$TMP/out/oneui-9.md" >/dev/null
+grep -q 'Requested / detected One UI: 9.0 / 90000' "$TMP/out/oneui-9.md"
+grep -q '| One UI 9 |' "$TMP/out/oneui-9.md"
+cat > "$FW/system/system/build.prop" <<'EOF'
+ro.build.version.oneui=80500
+ro.system.build.version.release=16
+ro.vndk.version=34
+EOF
 sed -i 's/INSTALLER_PARTITIONS=system product/INSTALLER_PARTITIONS=system product system_ext/' "$TARGET/config"
 if bash "$SCRIPT" "$TARGET" "$FW" 8.5 full-installer ext4 "$TMP/out/layout.md" >/dev/null 2>&1; then
   echo "ERROR: missing system_ext source layout was accepted." >&2; exit 1

@@ -235,11 +235,12 @@ device-gated installer for **one** target. Inside the ZIP:
 The recovery side (`ZineROM/engine/installer/update-binary`):
 
 1. refuses unknown models and unknown active-slot suffixes;
-2. verifies every image (size, SHA-256, sparse/xz magic, presence);
-3. verifies every partition exists and is large enough;
-4. unmounts the target filesystems;
-5. streams each image straight from the ZIP into its partition (no `/tmp` staging, so a 6 GB image cannot exhaust tmpfs);
-6. reads the partition back, compares SHA-256, and names the failing partition on error.
+2. refuses any declared partition outside `system`, `product`, `system_ext`, `vendor` and `odm`, and any duplicate declaration, so a tampered package cannot reach `boot`, `dtbo`, `vbmeta`, `persist` or `super`;
+3. verifies every image (size, SHA-256, sparse/xz magic, presence);
+4. verifies every partition exists and is large enough;
+5. unmounts the target filesystems;
+6. streams each image straight from the ZIP into its partition (no `/tmp` staging, so a 6 GB image cannot exhaust tmpfs);
+7. reads the partition back, compares SHA-256, and names the failing partition on error.
 
 Progress lines are printed to the recovery UI and written to
 `/tmp/zinerom-install.log`; the same log is mirrored to the first writable

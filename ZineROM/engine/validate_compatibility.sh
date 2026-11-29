@@ -24,7 +24,7 @@ if [[ "$OUTPUT_MODE" == recovery-images && ${#PARTITION_LIST[@]} -ne 3 ]]; then
 fi
 [[ -n "$TARGET_MODEL" ]] || { echo "ERROR: target has no exact model identity." >&2; exit 1; }
 case "$TARGET_NAME" in A52s|A15|A16|A24) ;; *) echo "ERROR: unsupported output target '$TARGET_NAME'." >&2; exit 1 ;; esac
-case "$REQUESTED_UI" in 6.1|7.0|8.0|8.5) ;; *) echo "ERROR: unsupported One UI generation '$REQUESTED_UI'." >&2; exit 1 ;; esac
+case "$REQUESTED_UI" in 6.1|7.0|8.0|8.5|9.0) ;; *) echo "ERROR: unsupported One UI generation '$REQUESTED_UI'." >&2; exit 1 ;; esac
 case "$OUTPUT_MODE" in dsu|recovery-images|full-installer) ;; *) echo "ERROR: unsupported output mode '$OUTPUT_MODE'." >&2; exit 1 ;; esac
 case "$FILESYSTEM" in erofs|ext4|f2fs) ;; *) echo "ERROR: unsupported filesystem '$FILESYSTEM'." >&2; exit 1 ;; esac
 if [[ "$OUTPUT_MODE" == dsu && "$FILESYSTEM" != ext4 ]]; then
@@ -39,6 +39,7 @@ case "$REQUESTED_UI" in
  7.0) EXPECTED_UI=70000; EXPECTED_ANDROID=15 ;;
  8.0) EXPECTED_UI=80000; EXPECTED_ANDROID=16 ;;
  8.5) EXPECTED_UI=80500; EXPECTED_ANDROID=16 ;;
+ 9.0) EXPECTED_UI=90000; EXPECTED_ANDROID=17 ;;
 esac
 prop() {
  local key="$1" value=""
@@ -156,11 +157,11 @@ mkdir -p "$(dirname "$REPORT")"
  printf -- '- Requested / detected One UI: %s / %s (ro.build.version.oneui=%s)\n' "$REQUESTED_UI" "$ACTUAL_UI" "$ACTUAL_UI"
  printf -- '- Android: %s; source firmware: %s\n' "$ACTUAL_ANDROID" "$SOURCE_FIRMWARE"
  printf -- '- Output mode: %s; filesystem: %s\n\n' "$OUTPUT_MODE" "$FILESYSTEM"
- printf '## Compatibility matrix\n\n| Component | One UI 6.1 | One UI 7 | One UI 8 | One UI 8.5 |\n|---|---|---|---|---|\n'
+ printf '## Compatibility matrix\n\n| Component | One UI 6.1 | One UI 7 | One UI 8 | One UI 8.5 | One UI 9 |\n|---|---|---|---|---|---|\n'
  printf '| Framework generation |'
- for generation in 6.1 7.0 8.0 8.5; do if [[ "$REQUESTED_UI" == "$generation" ]]; then printf ' source property matched; port unverified |'; else printf ' not selected in this run |'; fi; done
- printf '\n| Kernel, firmware, HAL, VINTF, SELinux | unverified | unverified | unverified | unverified |\n'
- printf '| Patch support | declared metadata; runtime unverified | declared metadata; runtime unverified | declared metadata; runtime unverified | declared metadata; runtime unverified |\n\n'
+ for generation in 6.1 7.0 8.0 8.5 9.0; do if [[ "$REQUESTED_UI" == "$generation" ]]; then printf ' source property matched; port unverified |'; else printf ' not selected in this run |'; fi; done
+ printf '\n| Kernel, firmware, HAL, VINTF, SELinux | unverified | unverified | unverified | unverified | unverified |\n'
+ printf '| Patch support | declared metadata; runtime unverified | declared metadata; runtime unverified | declared metadata; runtime unverified | declared metadata; runtime unverified | declared metadata; runtime unverified |\n\n'
  printf '| Component | Status | Evidence |\n|---|---|---|\n'
  printf '| Framework source | SOURCE MATCH | Selected generation equals extracted build properties; target port remains unverified. |\n'
  printf '| Kernel/config | UNVERIFIED | %s |\n' "$KERNEL"

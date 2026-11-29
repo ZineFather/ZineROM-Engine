@@ -82,6 +82,9 @@ jobs:
       - name: Installer safety (mocked recovery)
         run: bash tests/test_installer_safety.sh
 
+      - name: Installer partition policy (declared partitions only)
+        run: bash tests/test_installer_partition_policy.sh
+
       - name: Firmware source handling
         run: bash tests/test_firmware_source.sh
 
