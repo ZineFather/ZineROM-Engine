@@ -740,6 +740,29 @@ jobs:
           bash ZineROM/engine/validate_compatibility.sh "$TARGET_DIR" "$FIRM_DIR/$TARGET_DEVICE" "$ONE_UI_GENERATION" "$COMPAT_MODE" "$OUTPUT_FILESYSTEM" "$COMPAT_REPORT_PATH"
           echo "COMPAT_REPORT_PATH=$COMPAT_REPORT_PATH" >> "$GITHUB_ENV"
 
+      - name: Record firmware metadata
+        continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        run: |
+          set -euo pipefail
+          FIRMWARE_METADATA_PATH="$WORK_DIR/firmware-metadata.json"
+          bash ZineROM/engine/firmware-metadata.sh \
+            --firmware-dir "$FIRM_DIR/$TARGET_DEVICE" \
+            --output "$FIRMWARE_METADATA_PATH" \
+            --model "$TARGET_DEVICE" \
+            --csc "${TARGET_DEVICE_CSC:-}" \
+            --oneui "$ONE_UI_GENERATION" \
+            --source "$FIRMWARE_SOURCE" \
+            --requested-version "${TARGET_FW_VERSION:-}" \
+            --archive-dir "$FIRM_DIR/$TARGET_DEVICE" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          echo "FIRMWARE_METADATA_PATH=$FIRMWARE_METADATA_PATH" >> "$GITHUB_ENV"
+          {
+            echo "### Firmware metadata"
+            echo ""
+            echo "- Record: \`$(basename "$FIRMWARE_METADATA_PATH")\`"
+            echo "- Identity and archive SHA-256 are measured from the downloaded firmware; no boot claim is made."
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Install optional ZineROM apps
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
@@ -1083,6 +1106,7 @@ jobs:
             ${{ env.ZIP_PATH }}
             ${{ env.ZIP_PATH }}.sha256
             ${{ env.COMPAT_REPORT_PATH }}
+            ${{ env.FIRMWARE_METADATA_PATH }}
 
       - name: Report artifact availability
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}

@@ -4,7 +4,7 @@
 
 > A flexible Samsung One UI ROM engine for custom firmware bases, system modifications, performance, and experimentation.
 > Maintained by **ZineFather**.
-> Primary development branch: `zinerom-engine`. The `main` ref is kept synchronized to the same commit for default-branch compatibility.
+> Primary development branch: `main`. All ongoing work, validation and builds target `main`; older topic branches were archived as `archive/<name>` tags and removed.
 
 Firmware can be acquired in either of two ways from the build workflow. Select **Samloader** and enter the base firmware's three-character CSC/region code to let Samloader check and download firmware. Or select **SamFW Direct Link** and paste the direct HTTPS file URL produced by SamFW's download button; do not paste the SamFW model or firmware information page URL.
 
@@ -221,6 +221,19 @@ The three modes are independent: only the selected output is assembled and uploa
 
 Every successful output includes a SHA-256 sidecar and compatibility report. The workflow summary records the selected target, One UI generation, output mode, build/package status, checksum, and the Actions run URL for logs. The selected output, checksum and compatibility report are uploaded as an Actions artifact and attached to the release when size limits allow; GoFile remains a mirror fallback. Artifact quota failures are reported explicitly rather than shown as successful uploads.
 
+### Firmware provenance report
+
+Next to the package, the build writes `firmware-metadata.json`
+(`ZineROM/engine/firmware-metadata.sh`). It records the request (declared model,
+CSC, One UI generation, source, exact version tuple, run URL) and the identity the
+extracted firmware actually reports (`ro.product.*`, `ro.build.version.oneui`,
+PDA, build id, security patch, fingerprint), plus the size and SHA-256 of every
+downloaded firmware archive. The values are read from `build.prop` or measured
+from the files; the report states explicitly that boot and hardware functionality
+are **not** verified. A package can therefore always be traced back to an exact
+firmware archive without guessing. If the extracted firmware disagrees with the
+request, the build logs a `WARNING:` instead of silently relabelling it.
+
 ---
 
 ## 🧱 Recovery installer
@@ -290,6 +303,7 @@ every push to `main` and on pull requests:
 * boot-animation inclusion and rejection;
 * installer packaging (raw + sparse input);
 * installer safety with a mocked recovery;
+* firmware provenance metadata (identity from `build.prop`, archive SHA-256, fail-closed on an unextracted tree);
 * firmware source, MTK Bluetooth, optional apps and Android 17 app gate tests.
 
 ---
@@ -333,6 +347,7 @@ The selectable catalog is maintained in `ZineROM/configs/firmware-bases.conf`. C
 | Galaxy S21 FE (Exynos variant) | `SM-G990E` |
 | Galaxy S21 (Global variant) | `SM-G991B` |
 | Galaxy A34 5G | `SM-A346E` |
+| Galaxy A52s 5G | `SM-A528B` |
 
 These are download-catalog entries, not compatibility claims. Select the CSC that belongs to the exact model. For another regional variant or a newer base, choose **Custom model** in the cache workflow and enter its exact Samsung model. The cache workflow supports Samloader and direct HTTPS firmware-file URLs.
 

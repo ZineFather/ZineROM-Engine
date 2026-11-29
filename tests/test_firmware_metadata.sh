@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# Tests for the firmware metadata report.
+#
+# The report is the provenance record attached to a published ZIP, so the test
+# checks the contract: identity comes from the extracted build.prop, archive
+# hashes are measured, the document is structurally valid, and a firmware tree
+# that was never extracted is refused instead of producing an empty record.
+#
+# This machine has no real sha256sum, so the test installs a deterministic stub
+# on PATH. That stub proves the plumbing (call, capture, JSON field) and NOT the
+# real digest function; the real digest is exercised in Actions.
+set -Eeuo pipefail
+trap 'status=$?; case "$-" in *e*) echo "FAIL: exit $status at ${BASH_SOURCE[0]}:${LINENO}: ${BASH_COMMAND}" >&2; exit "$status" ;; esac' ERR
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT="$ROOT/ZineROM/engine/firmware-metadata.sh"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+mkdir -p "$TMP/bin" "$TMP/fw/system/system" "$TMP/archive" "$TMP/out"
+
+# Deterministic stand-in for sha256sum: a 64-digit number derived from the file
+# size, so the test can assert that the *archive* was hashed and not some other
+# path.
+cat > "$TMP/bin/sha256sum" <<'EOF'
+#!/bin/sh
+for file in "$@"; do
+  [ -f "$file" ] || { echo "sha256sum: $file: No such file" >&2; exit 1; }
+  printf '%064d  %s\n' "$(wc -c < "$file" | tr -d ' ')" "$file"
+done
+EOF
+chmod 0755 "$TMP/bin/sha256sum" 2>/dev/null || true
+
+printf 'ro.product.system.model=SM-A528B\n' > "$TMP/fw/system/system/build.prop"
+cat >> "$TMP/fw/system/system/build.prop" <<'EOF'
+ro.product.system.device=a52sxq
+ro.build.version.oneui=60100
+ro.system.build.version.release=14
+ro.build.PDA=A528BXXS9GXF1
+ro.build.id=UP1A.231005.007
+ro.build.version.incremental=A528BXXS9GXF1
+ro.build.version.security_patch=2025-06-01
+ro.system.build.fingerprint=samsung/a52sxqxx/a52sxq:14/UP1A.231005.007/A528BXXS9GXF1:user/release-keys
+ro.csc.sales_code=INS
+EOF
+# A quote in a property value must not break the JSON document.
+printf 'ro.build.description=ZineROM "quoted" build\\path\n' >> "$TMP/fw/system/system/build.prop"
+
+# 1000 bytes, so the stub digest is easy to predict.
+head -c 1000 /dev/zero > "$TMP/archive/SM-A528B_INS.zip"
+archive_bytes="$(wc -c < "$TMP/archive/SM-A528B_INS.zip" | tr -d ' ')"
+expected_digest="$(printf '%064d' "$archive_bytes")"
+
+PATH="$TMP/bin:$PATH" bash "$SCRIPT" \
+    --firmware-dir "$TMP/fw" \
+    --output "$TMP/out/firmware-metadata.json" \
+    --model SM-A528B --csc INS --oneui 6.1 \
+    --source Samloader --requested-version A528BXXS9GXF1/A528BOXM9GXF1/A528BXXS9GXF1 \
+    --archive-dir "$TMP/archive" \
+    --run-url https://example.invalid/actions/runs/1 > "$TMP/out/run.log" 2>&1
+
+REPORT="$TMP/out/firmware-metadata.json"
+[[ -s "$REPORT" ]] || { echo "FAIL: no report was written." >&2; exit 1; }
+grep -q 'Firmware metadata written to' "$TMP/out/run.log"
+
+# Identity from the firmware, request from the caller.
+grep -q '"declared_model": "SM-A528B"' "$REPORT"
+grep -q '"declared_csc": "INS"' "$REPORT"
+grep -q '"one_ui_generation": "6.1"' "$REPORT"
+grep -q '"source": "Samloader"' "$REPORT"
+grep -q '"model": "SM-A528B"' "$REPORT"
+grep -q '"codename": "a52sxq"' "$REPORT"
+grep -q '"one_ui": "60100"' "$REPORT"
+grep -q '"android": "14"' "$REPORT"
+grep -q '"pda": "A528BXXS9GXF1"' "$REPORT"
+grep -q '"csc": "INS"' "$REPORT"
+grep -q '"security_patch": "2025-06-01"' "$REPORT"
+
+# Archive identity.
+grep -q '"file": "SM-A528B_INS.zip"' "$REPORT"
+grep -q "\"bytes\": $archive_bytes" "$REPORT"
+grep -q "\"sha256\": \"$expected_digest\"" "$REPORT"
+
+# No boot claim, and the document is structurally intact.
+grep -q '"boot_verified": false' "$REPORT"
+grep -q '"hardware_functionality_verified": false' "$REPORT"
+opens="$(tr -cd '{' < "$REPORT" | wc -c | tr -d ' ')"
+closes="$(tr -cd '}' < "$REPORT" | wc -c | tr -d ' ')"
+[[ "$opens" -eq "$closes" ]] || { echo "FAIL: report braces are unbalanced." >&2; exit 1; }
+
+# A quoted/escaped property value must not produce a stray unescaped quote.
+if grep -q 'description' "$REPORT"; then
+    echo "FAIL: the report should not echo unrelated properties." >&2
+    exit 1
+fi
+
+# ------------------------------------------------ mismatch is reported, not hidden
+PATH="$TMP/bin:$PATH" bash "$SCRIPT" \
+    --firmware-dir "$TMP/fw" --output "$TMP/out/mismatch.json" \
+    --model SM-S911B --oneui 8.5 --archive-dir "$TMP/archive" \
+    > "$TMP/out/mismatch.log" 2>&1
+grep -q 'WARNING: requested One UI 8.5 but the extracted firmware reports 60100' "$TMP/out/mismatch.log"
+grep -q 'WARNING: declared model SM-S911B but the extracted firmware reports SM-A528B' "$TMP/out/mismatch.log"
+grep -q '"declared_model": "SM-S911B"' "$TMP/out/mismatch.json"
+
+# ------------------------------------------------------- fail-closed behaviour
+mkdir -p "$TMP/empty-fw"
+set +e
+PATH="$TMP/bin:$PATH" bash "$SCRIPT" --firmware-dir "$TMP/empty-fw" \
+    --output "$TMP/out/empty.json" > "$TMP/out/empty.log" 2>&1
+empty_status=$?
+PATH="$TMP/bin:$PATH" bash "$SCRIPT" --firmware-dir "$TMP/fw" > "$TMP/out/noargs.log" 2>&1
+noargs_status=$?
+set -e
+[[ "$empty_status" -ne 0 ]] || { echo "FAIL: a firmware tree with no build.prop was accepted." >&2; exit 1; }
+grep -q 'the firmware was not extracted, so there is nothing to report' "$TMP/out/empty.log"
+[[ "$noargs_status" -eq 2 ]] || { echo "FAIL: a missing --output should exit 2, got $noargs_status." >&2; exit 1; }
+[[ ! -e "$TMP/out/empty.json" ]] || { echo "FAIL: a failed run still wrote a report." >&2; exit 1; }
+
+# An archive directory with no firmware files must warn, not invent an entry.
+mkdir -p "$TMP/empty-archive"
+PATH="$TMP/bin:$PATH" bash "$SCRIPT" --firmware-dir "$TMP/fw" \
+    --output "$TMP/out/noarchive.json" --archive-dir "$TMP/empty-archive" \
+    > "$TMP/out/noarchive.log" 2>&1
+grep -q 'no firmware archive found' "$TMP/out/noarchive.log"
+grep -q '"archives": \[\]' "$TMP/out/noarchive.json"
+
+echo "PASS: firmware metadata report reads identity from build.prop, hashes the archive, refuses an unextracted firmware tree, and warns on request/firmware disagreement (digest via local stub)."

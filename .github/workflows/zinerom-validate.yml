@@ -7,7 +7,6 @@ on:
   push:
     branches:
       - main
-      - zinerom-engine
   pull_request:
 
 permissions:

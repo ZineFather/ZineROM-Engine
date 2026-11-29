@@ -20,6 +20,7 @@ on:
           - SM-G990E
           - SM-G991B
           - SM-A346E
+          - SM-A528B
           - Custom model
         default: SM-A736B
       CUSTOM_MODEL:

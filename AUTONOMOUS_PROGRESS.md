@@ -1,7 +1,8 @@
 # ZineROM Engine — autonomous engineering progress
 
 Last updated: 2026-11-29
-Branch: `zinerom-engine` (fast-forwarded from `origin/main` @ `71d021d`)
+Branch: `main` — the only branch. All prior topic branches were archived as
+`archive/<name>` tags and deleted (§7).
 Checkpoint tag: `checkpoint/pre-fs-policy-71d021d`
 
 This file is the resume point after a session interruption. Keep it factual: an
@@ -19,6 +20,7 @@ item is only "verified" when a command actually produced that result.
 | File-based CSC resolver | **implemented + unit-tested locally** | `tests/test_csc_policy.sh` |
 | One UI 6.1/7/8/8.5/9 matrix | **implemented**, 7/8/8.5/9 `experimental` | `ZineROM/configs/compatibility.conf` |
 | Per-generation component profile | **implemented + unit-tested locally** | `ZineROM/configs/generation-profiles.conf`, `tests/test_generation_profiles.sh`, `tests/test_compatibility_preflight.sh` |
+| Firmware provenance report | **implemented + unit-tested locally** (digest via local stub) | `ZineROM/engine/firmware-metadata.sh`, `tests/test_firmware_metadata.sh` |
 | Boot-evidence gate | **implemented + unit-tested locally** | `tests/test_build_profile_guard.sh` |
 | GitHub Actions pipeline | **configured, not executing** | every job dies in 3–4 s: account billing |
 | Remote build/artifact | **blocked** | see §5 |
@@ -45,25 +47,28 @@ It prepends a temp `bashbin/` (a copy of `sh.exe` named `bash.exe`, plus a
 `printenv` shim) and `MinGit\usr\bin` to `PATH`, sets `TMPDIR`, and runs
 `bash <script>` from the repo root.
 
-The local clone is sparse. `target/<Short>/config` files for the other 63
-targets were materialised from `HEAD` with
-`Temp\opencode\restore-target-configs.sh` (writes exactly the committed bytes,
-so `git status` stays clean). Target media/Stock trees are still absent.
+The local clone is sparse. `target/<Short>/config`, `media/bootanimation/` and
+`floating_feature.xml` files for the other 63 targets were materialised from
+`HEAD` with `Temp\opencode\restore-target-configs.sh` (writes exactly the
+committed bytes, so `git status` stays clean). Target `Stock/` trees are still
+absent; the tests that read camera profiles or APK payloads remain CI-only.
 
 ### Local sweep — 2026-11-29
 
 Run: `Temp\opencode\sweep.sh` (27 tool-independent tests).
 
-Passing locally: `test_build_workflow_feature_options`, `test_filesystem_policy`,
+Passing locally: `test_target_registry` (after the restore above),
+`test_build_workflow_feature_options`, `test_filesystem_policy`,
 `test_csc_policy`, `test_build_profile_guard`, `test_compatibility_preflight`,
+`test_generation_profiles`, `test_firmware_metadata`,
 `test_firmware_base_catalog`, `test_firmware_chipset_resolver`,
 `test_samloader_version_resolver`, `test_security_patch_policy`,
 `test_android17_flag_secure`, `test_now_brief_gate`, `test_mtk_bluetooth`,
 `test_secure_folder_patch`, `test_shared_user_bypass`,
 `test_zen_kernel_source_pin`, `test_a73_dual_ui_bases_and_loop`.
 
-Blocked by the local environment (not by the code): `test_target_registry`
-(sparse media slots), `test_boot_animations` (needs `zip`), `test_firmware_source`
+Blocked by the local environment (not by the code): `test_boot_animations`
+(needs `zip`), `test_firmware_source`
 and `test_android17_app_gate` (need `chmod`), `test_optional_apps` (needs
 `install`), `test_fix_camera_cross_soc` / `test_camera_ui_flags` /
 `test_camera_ui_all_profiles` / `test_a52s_kernel_branding_config`
@@ -197,6 +202,30 @@ the honest state of the repository, not a UI bug.
   a foreign donor vendor (must stay `UNVERIFIED` with the reason), and the
   One UI 8.5 missing-component report. Passes locally.
 
+### Firmware provenance report + A52s in the catalog (this cycle)
+
+* `ZineROM/configs/firmware-bases.conf` gains `SM-A528B` (the target's own model,
+  the only One UI 6.1 source that keeps the A52s vendor and kernel) and the cache
+  workflow picker mirrors it. `tests/test_firmware_base_catalog.sh` passes.
+* `ZineROM/engine/firmware-metadata.sh` writes `firmware-metadata.json`: the
+  request (declared model/CSC/One UI/source/version tuple/run URL), the identity
+  the extracted firmware reports (model, codename, One UI, Android, PDA, build id,
+  security patch, fingerprint), and the byte size + SHA-256 of every firmware
+  archive. Report says `boot_verified: false` and
+  `hardware_functionality_verified: false` explicitly.
+* Structure is validated without `python`/`jq`: required keys appear once and
+  braces balance; a firmware tree that was never extracted is refused rather than
+  emitting an empty record, and request/firmware disagreement is a `WARNING:`.
+* `tests/test_firmware_metadata.sh` (passes locally; archive digest via a PATH
+  stub because this machine has no real `sha256sum`) covers identity extraction,
+  archive hashing plumbing, the warning path, the exit-2 usage path and the
+  no-report-on-failure path.
+* `.github/workflows/zinerom-build.yml` runs the report right after the
+  compatibility preflight (both normal and `debug` error modes) and adds
+  `${{ env.FIRMWARE_METADATA_PATH }}` to the artifact upload.
+* Since `main` is now the only branch, the `zinerom-engine` trigger was removed
+  from `engine-tests.yml` and `zinerom-validate.yml`.
+
 ---
 
 ## 4. Pending tasks (priority order)
@@ -206,7 +235,8 @@ the honest state of the repository, not a UI bug.
    Partially done; extend `test_installer_partition_policy.sh`.
 2. **Firmware discovery/report**: generate a machine-readable
    `firmware-metadata.json` (model, CSC, One UI, Android, PDA/CSC/MODEM, SHA-256)
-   during the build and attach it to the artifact.
+   during the build and attach it to the artifact. **Done this cycle** (see §3);
+   remaining: read it back in the package summary once Actions can run.
 3. **Automatic source selection**: rank `firmware-bases.conf` candidates for a
    requested `(target, oneui)` using documented criteria, instead of requiring
    the user to pick a donor model.
