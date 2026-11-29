@@ -3,10 +3,10 @@ set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 EXPECTED_SOURCE_COMMIT='176ef0d6a6e865bc40e9ae656828c8e557b8d141'
-EXPECTED_LOCALVERSION='-Zain-Kernel'
+EXPECTED_LOCALVERSION='-Zen-Kernel'
 
 usage() {
-  echo "Usage: $0 <pinned-rio-source-dir> <output-dir>" >&2
+  echo "Usage: $0 <pinned-kernel-source-dir> <output-dir>" >&2
   exit 2
 }
 [[ $# -eq 2 ]] || usage
@@ -27,7 +27,7 @@ OUT_DIR="$(realpath -e "$2")"
   echo "ERROR: pinned source lacks the A52s SM7325 config fragment." >&2
   exit 1
 }
-BRANDING_FRAGMENT="$ROOT/target/A52s/kernel/rio-branding.config"
+BRANDING_FRAGMENT="$ROOT/target/A52s/kernel/zen-branding.config"
 [[ -f "$BRANDING_FRAGMENT" ]] || {
   echo "ERROR: A52s kernel branding fragment is missing: $BRANDING_FRAGMENT" >&2
   exit 1
@@ -35,7 +35,7 @@ BRANDING_FRAGMENT="$ROOT/target/A52s/kernel/rio-branding.config"
 
 ACTUAL_SOURCE_COMMIT="$(git -C "$KERNEL_SRC" rev-parse HEAD)"
 [[ "$ACTUAL_SOURCE_COMMIT" == "$EXPECTED_SOURCE_COMMIT" ]] || {
-  echo "ERROR: expected Rio commit $EXPECTED_SOURCE_COMMIT; found $ACTUAL_SOURCE_COMMIT." >&2
+  echo "ERROR: expected pinned A52s kernel source commit $EXPECTED_SOURCE_COMMIT; found $ACTUAL_SOURCE_COMMIT." >&2
   exit 1
 }
 case "$OUT_DIR/" in
@@ -75,6 +75,6 @@ EXPECTED_RELEASE="${BASE_KERNEL_VERSION}${EXPECTED_LOCALVERSION}"
   exit 1
 }
 
-echo "Prepared A52s Rio kernel config; expected uname -r after a successful build: $EXPECTED_RELEASE"
+echo "Prepared A52s Zen Kernel config; expected uname -r after a successful build: $EXPECTED_RELEASE"
 echo "The later kernel build must pass LOCALVERSION= so an untagged-source '+' suffix is not appended."
 echo "NOTE: config only; this script does not compile Image/boot.img or verify device boot/vendor compatibility."

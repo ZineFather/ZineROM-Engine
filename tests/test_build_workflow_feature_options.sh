@@ -2,8 +2,16 @@
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WF="$ROOT/.github/workflows/zinerom-build.yml"
+RUN_SCRIPT="$ROOT/build/run.sh"
 fail() { echo "FAIL: $*" >&2; exit 1; }
 need() { grep -Fq -- "$1" "$WF" || fail "Missing workflow contract: $1"; }
+need_run() { grep -Fq -- "$1" "$RUN_SCRIPT" || fail "Missing local runner contract: $1"; }
+
+for rom in ZineROM HiroROM KryptonROM UN1CA Fred0X1 "Fred's Ports"; do
+  grep -Fq -- "$rom" "$WF" || fail "Workflow omits ROM branding choice: $rom"
+  grep -Fq -- "$rom" "$RUN_SCRIPT" || fail "Local runner omits ROM branding choice: $rom"
+done
+need_run 'case "$ROM_NAME" in'
 
 for option in APP_ADDONS INFO_APPS EXPERIMENTAL_FEATURES FIRMWARE_CHIPSET; do
   need "      $option:"

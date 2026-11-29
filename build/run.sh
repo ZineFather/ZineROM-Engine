@@ -7,7 +7,12 @@ if [ "$#" -lt 5 ]; then
 fi
 
 # ROM Config
+# ROM_NAME is a branding label; the engine/source pipeline is still this repository's.
 export ROM_NAME="$1"
+case "$ROM_NAME" in
+    ZineROM|HiroROM|KryptonROM|UN1CA|Fred0X1|"Fred's Ports") ;;
+    *) echo "Unsupported ROM_NAME: $ROM_NAME" >&2; exit 1 ;;
+esac
 if [ "$#" -ge 6 ]; then
     export ROM_VERSION="$6"
 else
@@ -32,11 +37,6 @@ export VNDKS_COLLECTION="$(pwd)/ZineROM/vndks"
 source "$(pwd)/ZineROM/engine/debloat.sh"
 source "$(pwd)/ZineROM/engine/git_utils.sh"
 source "$(pwd)/ZineROM/engine/ZineROM.sh"
-
-if [ "$ROM_NAME" != "ZineROM" ]; then
-    echo "❌ Unsupported ROM_NAME: $ROM_NAME (the ZineROM Engine only builds ZineROM)"
-    exit 1
-fi
 
 # Resolve the short target folder or profile id against target/ and the registry.
 RESOLVED_TARGET_DIR=""

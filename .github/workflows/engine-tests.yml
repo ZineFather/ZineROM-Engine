@@ -65,7 +65,7 @@ jobs:
             test_build_workflow_feature_options.sh \
             test_camera_ui_flags.sh \
             test_camera_ui_all_profiles.sh \
-            test_rio_kernel_pin.sh \
+            test_zen_kernel_source_pin.sh \
             test_a52s_kernel_branding_config.sh \
             test_firmware_chipset_resolver.sh \
             test_fix_camera_cross_soc.sh \

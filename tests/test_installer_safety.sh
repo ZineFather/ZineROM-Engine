@@ -66,7 +66,7 @@ grep -q 'Install completed and verified' "$TEST_DIR/ok.log"
 grep -q 'system verified' "$TEST_DIR/ok.log"
 grep -q 'product verified' "$TEST_DIR/ok.log"
 grep -q 'Capacity OK: system image=6291456 bytes (6 MiB); partition=8388608 bytes (8 MiB); free=2097152 bytes (2 MiB).' "$TEST_DIR/ok.log"
-grep -q 'Kernel branding: Zain Kernel (config label only; no kernel image is included).' "$TEST_DIR/ok.log"
+grep -q 'Kernel branding: Zen Kernel (config label only; no kernel image is included).' "$TEST_DIR/ok.log"
 grep -q 'Boot partition is not written by this package.' "$TEST_DIR/ok.log"
 
 # Regression for the TWRP report: 5,330,116,608 bytes is smaller than
