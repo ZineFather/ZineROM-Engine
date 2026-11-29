@@ -45,6 +45,15 @@ expect_fail() {
 expect_value SM-A528B "A52s One UI 6.1 (stock generation)" bash "$RESOLVER" A52s 6.1
 grep -q 'same model as the target' "$TMP/err"
 grep -q 'compatibility and boot remain unverified' "$TMP/err"
+grep -q 'Download catalog: SM-A528B is listed' "$TMP/err"
+
+# A documented donor that the cache picker omits must be reported as a picker
+# gap, not silently treated as if it were selectable.
+printf '# intentionally empty catalog\n' > "$TMP/empty-catalog.conf"
+expect_value SM-A528B "A52s One UI 6.1 with an empty catalog" \
+    env ZINEROM_FIRMWARE_BASES="$TMP/empty-catalog.conf" bash "$RESOLVER" A52s 6.1
+grep -q 'WARNING: SM-A528B is not listed in firmware-bases.conf' "$TMP/err"
+grep -q 'still downloads by exact model' "$TMP/err"
 
 # The profile id must resolve exactly like the folder name.
 expect_value SM-A528B "A52s profile id" bash "$RESOLVER" A52s5G 6.1 Automatic
@@ -58,6 +67,7 @@ grep -q 'no same-model or same-chipset donor' "$TMP/err"
 expect_value SM-S911B "A52s One UI 9.0" bash "$RESOLVER" A52s 9.0
 grep -q 'same chipset family as the target' "$TMP/err"
 grep -q 'SM-S911B' "$TMP/err"
+grep -q 'Download catalog: SM-S911B is listed' "$TMP/err"
 
 # ------------------------------------------- generations with no donor at all
 for generation in 8.0 8.5; do
@@ -69,9 +79,11 @@ done
 # ------------------------------------------------------------- explicit donor
 expect_value SM-S921B "explicit custom donor" bash "$RESOLVER" A52s 8.5 SM-S921B
 grep -q 'undocumented custom donor' "$TMP/err"
+grep -q 'WARNING: SM-S921B is not listed in firmware-bases.conf' "$TMP/err"
 
 expect_value SM-S911B "explicit documented donor" bash "$RESOLVER" A52s 9.0 sm-s911b
 grep -q 'documented base' "$TMP/err"
+grep -q 'Download catalog: SM-S911B is listed' "$TMP/err"
 
 # An explicit donor is still a Samsung model id, not free text.
 expect_fail "free-text donor" bash "$RESOLVER" A52s 8.5 not-a-model

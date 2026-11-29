@@ -59,7 +59,8 @@ Run: `Temp\opencode\sweep.sh` (27 tool-independent tests).
 
 Passing locally: `test_target_registry` (after the restore above),
 `test_build_workflow_feature_options`, `test_filesystem_policy`,
-`test_csc_policy`, `test_build_profile_guard`, `test_compatibility_preflight`,
+`test_csc_policy`, `test_donor_selection`, `test_build_profile_guard`,
+`test_compatibility_preflight`,
 `test_generation_profiles`, `test_firmware_metadata`,
 `test_firmware_base_catalog`, `test_firmware_chipset_resolver`,
 `test_samloader_version_resolver`, `test_security_patch_policy`,
@@ -240,6 +241,19 @@ the honest state of the repository, not a UI bug.
   an unselected patch never appears, and asserts a selected dependency is shown
   when both patches are enabled. Passes locally.
 
+### Donor catalog notice (this cycle)
+
+* `resolve-donor.sh` now cross-checks its choice against
+  `firmware-bases.conf` (the cache workflow's picker) and prints either
+  `Download catalog: <model> is listed` or a `WARNING:` that the picker needs
+  `Custom model` for it. The choice itself is unchanged: the donor table decides
+  what to download, and the build downloads by exact model regardless of the
+  picker. This closes the gap where `Automatic` could select a documented donor
+  (for example `SM-S901B`) that the dropdown never offered.
+* `tests/test_donor_selection.sh` (passes locally) asserts the listed notice for
+  the A52s' own model and for `SM-S911B`, the warning for an explicit
+  undocumented donor, and the warning path with an empty catalog file.
+
 ---
 
 ## 4. Pending tasks (priority order)
@@ -251,9 +265,13 @@ the honest state of the repository, not a UI bug.
    `firmware-metadata.json` (model, CSC, One UI, Android, PDA/CSC/MODEM, SHA-256)
    during the build and attach it to the artifact. **Done this cycle** (see §3);
    remaining: read it back in the package summary once Actions can run.
-3. **Automatic source selection**: rank `firmware-bases.conf` candidates for a
-   requested `(target, oneui)` using documented criteria, instead of requiring
-   the user to pick a donor model.
+3. **Automatic source selection**: rank documented donors for a requested
+   `(target, oneui)` and report whether the chosen model is in
+   `firmware-bases.conf`. **Done**: `resolve-donor.sh` ranks same-model →
+   same-chipset → model id and now prints the catalog notice (see §3). Remaining:
+   the catalog picker still omits some documented donors (`SM-S901B`,
+   `SM-A536B`, `SM-A175F`, `SM-A176B`); adding them is a UI-only follow-up that
+   needs a cache-workflow options edit.
 4. **Patch intelligence**: surface the resolved patch order + dependencies in
    the artifact report. **Done this cycle** (see §3): the compatibility report
    carries a `## Patch plan` table; remaining is byte-level application evidence

@@ -350,7 +350,7 @@ The selectable catalog is maintained in `ZineROM/configs/firmware-bases.conf`. C
 | Galaxy A34 5G | `SM-A346E` |
 | Galaxy A52s 5G | `SM-A528B` |
 
-These are download-catalog entries, not compatibility claims. Select the CSC that belongs to the exact model. For another regional variant or a newer base, choose **Custom model** in the cache workflow and enter its exact Samsung model. The cache workflow supports Samloader and direct HTTPS firmware-file URLs.
+These are download-catalog entries, not compatibility claims. Select the CSC that belongs to the exact model. For another regional variant or a newer base, choose **Custom model** in the cache workflow and enter its exact Samsung model. The cache workflow supports Samloader and direct HTTPS firmware-file URLs. Donor selection (`TARGET_DEVICE=Automatic`) also reports whether its chosen model appears in this catalog; a documented donor that the picker omits is still downloaded by exact model, and the log names the picker gap instead of hiding it.
 
 ### How to use it
 

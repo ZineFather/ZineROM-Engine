@@ -18,7 +18,11 @@
 #   3. ranking is deterministic and reported: the target's own model first, then
 #      rows whose chipset family matches the target, then the remaining rows by
 #      model id;
-#   4. no row for the generation is an error naming exactly what is missing.
+#   4. no row for the generation is an error naming exactly what is missing;
+#   5. it reports whether the chosen model is listed in firmware-bases.conf (the
+#      cache workflow's picker). An unlisted donor is still a valid exact download
+#      target; the notice exists so the picker gap is visible, not to change the
+#      choice.
 #
 # The chosen model is printed on stdout so callers can use `$(...)`. The ranking
 # and its reasons go to stderr. Nothing here is a compatibility or boot claim:
@@ -42,6 +46,7 @@ esac
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TABLE="${ZINEROM_DONOR_TABLE:-$ROOT/ZineROM/configs/donor-compatibility.conf}"
+BASES="${ZINEROM_FIRMWARE_BASES:-$ROOT/ZineROM/configs/firmware-bases.conf}"
 
 if [[ -d "$target_arg" ]]; then
     TARGET_DIR="$(cd "$target_arg" && pwd)"
@@ -85,6 +90,27 @@ is_automatic() {
     esac
 }
 
+# The donor table decides *which* firmware to download; the catalog only decides
+# whether the cache workflow's picker lists it. Automatic may legitimately choose
+# a documented donor that the picker does not list, so this is a notice, never a
+# reason to change the choice or the build.
+catalog_has() {
+    [[ -f "$BASES" ]] || return 1
+    awk -F'|' -v m="$1" '
+        /^[[:space:]]*(#|$)/ { next }
+        $1 == m { found = 1 }
+        END { exit(found ? 0 : 1) }
+    ' "$BASES"
+}
+
+catalog_notice() {
+    if catalog_has "$1"; then
+        echo "  Download catalog: $1 is listed in firmware-bases.conf." >&2
+    else
+        echo "  WARNING: $1 is not listed in firmware-bases.conf; the cache workflow needs Custom model to warm it. The build still downloads by exact model." >&2
+    fi
+}
+
 # --------------------------------------------------------------- explicit path
 if ! is_automatic "$requested"; then
     model="${requested^^}"
@@ -102,6 +128,7 @@ if ! is_automatic "$requested"; then
     else
         echo "Donor $model for One UI $generation: undocumented custom donor. The build still verifies the extracted One UI version; compatibility and boot remain unverified." >&2
     fi
+    catalog_notice "$model"
     printf '%s\n' "$model"
     exit 0
 fi
@@ -144,6 +171,7 @@ esac
 
 echo "Donor for $TARGET_NAME / One UI $generation: $chosen ($chosen_chipset), chosen because $reason." >&2
 echo "  documented candidates: $(printf '%s\n' "$ranked" | cut -d'|' -f2 | tr '\n' ' ')" >&2
+catalog_notice "$chosen"
 echo "  This selects a download target only; compatibility and boot remain unverified." >&2
 
 printf '%s\n' "$chosen"
