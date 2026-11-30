@@ -55,6 +55,7 @@ PATH="$TMP/bin:$PATH" bash "$SCRIPT" \
     --output "$TMP/out/firmware-metadata.json" \
     --model SM-A528B --csc INS --oneui 6.1 \
     --source Samloader --requested-version A528BXXS9GXF1/A528BOXM9GXF1/A528BXXS9GXF1 \
+    --target-profile A52s --output-mode "Full Integrated Installer ZIP" \
     --archive-dir "$TMP/archive" \
     --run-url https://example.invalid/actions/runs/1 > "$TMP/out/run.log" 2>&1
 
@@ -67,6 +68,8 @@ grep -q '"declared_model": "SM-A528B"' "$REPORT"
 grep -q '"declared_csc": "INS"' "$REPORT"
 grep -q '"one_ui_generation": "6.1"' "$REPORT"
 grep -q '"source": "Samloader"' "$REPORT"
+grep -q '"target_profile": "A52s"' "$REPORT"
+grep -q '"output_mode": "Full Integrated Installer ZIP"' "$REPORT"
 grep -q '"model": "SM-A528B"' "$REPORT"
 grep -q '"codename": "a52sxq"' "$REPORT"
 grep -q '"one_ui": "60100"' "$REPORT"

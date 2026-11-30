@@ -4,7 +4,9 @@
 #   firmware-metadata.sh --firmware-dir DIR --output FILE.json
 #                        [--model SM-XXXX] [--csc XXX] [--oneui 6.1]
 #                        [--source Samloader] [--requested-version PDA/CSC/MODEM]
-#                        [--archive-dir DIR] [--run-url URL]
+#                        [--target-profile A52s] [--output-mode "..." ]
+#                        [--archive-dir DIR] [--archive-manifest FILE]
+#                        [--run-url URL]
 #
 # Writes one machine-readable record of *what firmware this build used*: the
 # identity the extracted firmware reports, the archive bytes with their SHA-256,
@@ -32,6 +34,8 @@ Usage: firmware-metadata.sh --firmware-dir DIR --output FILE.json [options]
   --oneui GENERATION       requested One UI generation, e.g. 6.1
   --source SOURCE          download source, e.g. Samloader
   --requested-version TUPLE exact PDA/CSC/MODEM that was requested
+  --target-profile NAME    target profile, e.g. A52s
+  --output-mode MODE       selected output mode for this package
   --archive-dir DIR        directory holding the downloaded firmware archive(s)
   --archive-manifest FILE  TSV of sha256<TAB>bytes<TAB>filename captured before
                            extraction deletes the archives
@@ -49,6 +53,8 @@ declared_csc=""
 declared_oneui=""
 source_name=""
 requested_version=""
+target_profile=""
+output_mode=""
 archive_dir=""
 archive_manifest=""
 run_url=""
@@ -62,6 +68,8 @@ while [[ $# -gt 0 ]]; do
         --oneui) [[ $# -ge 2 ]] || usage; declared_oneui="$2"; shift 2 ;;
         --source) [[ $# -ge 2 ]] || usage; source_name="$2"; shift 2 ;;
         --requested-version) [[ $# -ge 2 ]] || usage; requested_version="$2"; shift 2 ;;
+        --target-profile) [[ $# -ge 2 ]] || usage; target_profile="$2"; shift 2 ;;
+        --output-mode) [[ $# -ge 2 ]] || usage; output_mode="$2"; shift 2 ;;
         --archive-dir) [[ $# -ge 2 ]] || usage; archive_dir="$2"; shift 2 ;;
         --archive-manifest) [[ $# -ge 2 ]] || usage; archive_manifest="$2"; shift 2 ;;
         --run-url) [[ $# -ge 2 ]] || usage; run_url="$2"; shift 2 ;;
@@ -182,6 +190,8 @@ mkdir -p "$(dirname "$output")"
     printf '    "one_ui_generation": %s,\n' "$(json_or_null "$declared_oneui")"
     printf '    "source": %s,\n' "$(json_or_null "$source_name")"
     printf '    "requested_version": %s,\n' "$(json_or_null "$requested_version")"
+    printf '    "target_profile": %s,\n' "$(json_or_null "$target_profile")"
+    printf '    "output_mode": %s,\n' "$(json_or_null "$output_mode")"
     printf '    "run_url": %s\n' "$(json_or_null "$run_url")"
     printf '  },\n'
     printf '  "reported_by_firmware": {\n'

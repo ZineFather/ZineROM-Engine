@@ -785,6 +785,8 @@ jobs:
             --oneui "$ONE_UI_GENERATION" \
             --source "$FIRMWARE_SOURCE" \
             --requested-version "${TARGET_FW_VERSION:-}" \
+            --target-profile "$STOCK_DEVICE" \
+            --output-mode "$OUTPUT_MODE" \
             --archive-dir "$FIRM_DIR/$TARGET_DEVICE" \
             --archive-manifest "${FIRMWARE_ARCHIVE_MANIFEST:-}" \
             --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

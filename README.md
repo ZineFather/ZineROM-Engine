@@ -231,9 +231,10 @@ PDA, build id, security patch, fingerprint), plus the size and SHA-256 of every
 downloaded firmware archive. Because the extractor deletes the archive, the hash
 is captured in a `firmware-archives.tsv` manifest immediately after download and
 handed to the report; the report also de-duplicates a filename seen in both the
-manifest and a surviving directory. The values are read from `build.prop` or
-measured from the files; the report states explicitly that boot and hardware
-functionality are **not** verified. A package can therefore always be traced back to an exact
+manifest and a surviving directory. It also records the selected target profile
+and output mode, so the JSON identifies which package the firmware produced. The
+values are read from `build.prop` or measured from the files; the report states
+explicitly that boot and hardware functionality are **not** verified. A package can therefore always be traced back to an exact
 firmware archive without guessing. If the extracted firmware disagrees with the
 request, the build logs a `WARNING:` instead of silently relabelling it.
 

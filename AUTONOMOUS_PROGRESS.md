@@ -1,6 +1,6 @@
 # ZineROM Engine — autonomous engineering progress
 
-Last updated: 2026-11-29
+Last updated: 2026-11-30
 Branch: `main` — the only branch. All prior topic branches were archived as
 `archive/<name>` tags and deleted (§7).
 Checkpoint tag: `checkpoint/pre-fs-policy-71d021d`
@@ -235,6 +235,11 @@ the honest state of the repository, not a UI bug.
   and the report consumes it. Without this the provenance report would always
   have had an empty archive list on a real build. The test cover for this is
   folded into the `test_firmware_metadata.sh` bullet above.
+* The report also records `target_profile` and `output_mode` (the selected build
+  target and package shape), so a JSON file identifies *which* package the
+  firmware produced, not just which firmware was downloaded. The build workflow
+  passes `$STOCK_DEVICE` and `$OUTPUT_MODE`; `test_firmware_metadata.sh` asserts
+  both keys and passes locally (2026-11-30).
 * Since `main` is now the only branch, the `zinerom-engine` trigger was removed
   from `engine-tests.yml` and `zinerom-validate.yml`.
 
