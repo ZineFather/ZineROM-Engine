@@ -236,7 +236,9 @@ and output mode, so the JSON identifies which package the firmware produced. The
 values are read from `build.prop` or measured from the files; the report states
 explicitly that boot and hardware functionality are **not** verified. A package can therefore always be traced back to an exact
 firmware archive without guessing. If the extracted firmware disagrees with the
-request, the build logs a `WARNING:` instead of silently relabelling it.
+request, the build logs a `WARNING:` instead of silently relabelling it. The same
+file is uploaded with the Actions artifact **and** attached to the GitHub release
+next to the ZIP, so the provenance survives after the artifact expires.
 
 ---
 

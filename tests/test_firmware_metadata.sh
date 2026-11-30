@@ -183,5 +183,17 @@ awk '/name: Record firmware archive hashes/ { block = 1 }
     || { echo "FAIL: the archive-hash step does not create WORK_DIR before writing." >&2; exit 1; }
 grep -Fq 'FIRMWARE_ARCHIVE_MANIFEST=$ARCHIVE_MANIFEST' "$WORKFLOW"
 grep -Fq -- '--archive-manifest "${FIRMWARE_ARCHIVE_MANIFEST:-}"' "$WORKFLOW"
+grep -Fq -- '--target-profile "$STOCK_DEVICE"' "$WORKFLOW"
+grep -Fq -- '--output-mode "$OUTPUT_MODE"' "$WORKFLOW"
+grep -Fq '${{ env.FIRMWARE_METADATA_PATH }}' "$WORKFLOW"
+
+# The release is the durable download; a provenance file that only lives in a
+# 14-day Actions artifact is not provenance for whoever downloads the ZIP later.
+RELEASE="$ROOT/build/release.sh"
+[[ -s "$RELEASE" ]] || { echo "FAIL: release script is missing." >&2; exit 1; }
+grep -Fq 'upload_asset "$FIRMWARE_METADATA_PATH"' "$RELEASE" \
+    || { echo "FAIL: the release does not attach the firmware provenance report." >&2; exit 1; }
+grep -Fq 'Firmware provenance:' "$RELEASE" \
+    || { echo "FAIL: the release body does not mention firmware provenance." >&2; exit 1; }
 
 echo "PASS: firmware metadata report reads identity from build.prop, hashes archives from the directory or the pre-extraction manifest, refuses an unextracted firmware tree and malformed manifests, and warns on request/firmware disagreement (digest via local stub)."

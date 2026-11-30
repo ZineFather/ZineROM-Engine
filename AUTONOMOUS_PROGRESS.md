@@ -240,6 +240,11 @@ the honest state of the repository, not a UI bug.
   firmware produced, not just which firmware was downloaded. The build workflow
   passes `$STOCK_DEVICE` and `$OUTPUT_MODE`; `test_firmware_metadata.sh` asserts
   both keys and passes locally (2026-11-30).
+* `build/release.sh` now attaches `firmware-metadata.json` to the GitHub release
+  alongside the ZIP, the SHA-256 sidecar and the compatibility report, and names
+  it in the release body. Before this the provenance file existed only in a
+  14-day Actions artifact, so anyone downloading the ZIP from the release lost
+  the firmware identity. The same test asserts the release wiring statically.
 * Since `main` is now the only branch, the `zinerom-engine` trigger was removed
   from `engine-tests.yml` and `zinerom-validate.yml`.
 

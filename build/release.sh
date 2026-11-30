@@ -31,6 +31,10 @@ COMPAT_REPORT_STATUS="not generated"
 if [ -n "${COMPAT_REPORT_PATH:-}" ] && [ -s "$COMPAT_REPORT_PATH" ]; then
   COMPAT_REPORT_STATUS="attached as a release asset"
 fi
+FIRMWARE_PROVENANCE_STATUS="not generated"
+if [ -n "${FIRMWARE_METADATA_PATH:-}" ] && [ -s "$FIRMWARE_METADATA_PATH" ]; then
+  FIRMWARE_PROVENANCE_STATUS="attached as a release asset"
+fi
 CPU_ABILIST="${CPU_ABILIST:-Unknown}"
 FILE_SIZE="$(du -h "$ZIP_PATH" | cut -f1)"
 MD5_SUM="$(md5sum "$ZIP_PATH" | awk '{print $1}')"
@@ -100,6 +104,7 @@ ${GOFILE_LINK:-The selected output is attached to this release when its size all
 #### Build details
 - Filesystem: ${OUTPUT_FILESYSTEM:-Unknown}
 - Compatibility report: $COMPAT_REPORT_STATUS
+- Firmware provenance: $FIRMWARE_PROVENANCE_STATUS
 - Compressed images: ${COMPRESS_IMG_TO_XZ:-Unknown}
 - UI 8 tethering APEX: ${USE_UI_8_TETHERING_APEX:-Unknown}
 - ZineROM Info app: ${ADD_ZINEROM_INFO_APP:-Unknown}
@@ -232,6 +237,12 @@ upload_asset "$ZIP_PATH"
 upload_asset "${ZIP_PATH}.sha256"
 if [ -n "${COMPAT_REPORT_PATH:-}" ] && [ -s "$COMPAT_REPORT_PATH" ]; then
   upload_asset "$COMPAT_REPORT_PATH"
+fi
+# The provenance record names the exact firmware archive (SHA-256) and package
+# mode behind this ZIP. It must survive alongside the ZIP, not only in a
+# short-lived Actions artifact.
+if [ -n "${FIRMWARE_METADATA_PATH:-}" ] && [ -s "$FIRMWARE_METADATA_PATH" ]; then
+  upload_asset "$FIRMWARE_METADATA_PATH"
 fi
 if [ -n "${INSTALLER_ZIP_PATH:-}" ]; then
   upload_asset "$INSTALLER_ZIP_PATH"
