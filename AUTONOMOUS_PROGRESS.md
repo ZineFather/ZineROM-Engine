@@ -56,29 +56,29 @@ tracked files local tests read: `target/A52s/kernel/zen-branding.config`,
 `docs/ports/A73-OneUI8-to-A52s.md`. Target `Stock/` trees are still absent; the
 tests that read camera profiles or APK payloads remain CI-only.
 
-### Local sweep — 2026-11-29
+### Local sweep — 2026-11-30
 
-Run: `Temp\opencode\sweep.sh` (27 tool-independent tests).
+Run: `Temp\opencode\sweep.sh` (30 tool-independent tests; includes the renamed
+`test_a52s_kernel_config` / `test_a52s_kernel_source_pin`).
 
-Passing locally: `test_target_registry` (after the restore above),
+Passing locally (21): `test_target_registry` (after the restore above),
 `test_build_workflow_feature_options`, `test_filesystem_policy`,
 `test_csc_policy`, `test_donor_selection`, `test_build_profile_guard`,
-`test_compatibility_preflight`,
-`test_generation_profiles`, `test_firmware_metadata`,
-`test_firmware_base_catalog`, `test_firmware_chipset_resolver`,
-`test_samloader_version_resolver`, `test_security_patch_policy`,
-`test_android17_flag_secure`, `test_now_brief_gate`, `test_mtk_bluetooth`,
-`test_secure_folder_patch`, `test_shared_user_bypass`,
-`test_zen_kernel_source_pin`, `test_a73_dual_ui_bases_and_loop`,
-`test_a73_a52s_port_guide`.
+`test_compatibility_preflight`, `test_generation_profiles`,
+`test_firmware_metadata`, `test_firmware_base_catalog`,
+`test_firmware_chipset_resolver`, `test_samloader_version_resolver`,
+`test_security_patch_policy`, `test_android17_flag_secure`,
+`test_now_brief_gate`, `test_mtk_bluetooth`, `test_secure_folder_patch`,
+`test_shared_user_bypass`, `test_a52s_kernel_source_pin`,
+`test_a73_dual_ui_bases_and_loop`, `test_a73_a52s_port_guide`.
 
 Blocked by the local environment (not by the code): `test_boot_animations`
 (needs `zip`), `test_firmware_source`
 and `test_android17_app_gate` (need `chmod`), `test_optional_apps` (needs
 `install`), `test_fix_camera_cross_soc` / `test_camera_ui_flags` /
 `test_camera_ui_all_profiles` (need `python3` and the target `Stock/` camera
-payloads are not checked out), `test_a52s_kernel_branding_config` (static
-assertions now reach the `python3` block, which is the only thing missing),
+payloads are not checked out), `test_a52s_kernel_config` (reaches the
+`python3` block, which is the only thing missing),
 `test_a52s_dual_firmware_preflight` (needs `dd`),
 `test_installer_safety` / `test_installer_partition_policy` /
 `test_image_bundle` (need `zip`, `unzip`, `mkfs.ext4`, `dd`).
