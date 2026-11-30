@@ -369,3 +369,22 @@ is lost, and only then deleted from the remote. Local branches were deleted with
 `git branch -d` (or `-D` only after the archive tag existed). No history was
 rewritten and no force-push was used.
 
+## 8. Read-only port research (2026-11-30)
+
+`docs/ports/oneui-port-projects-research.md` records the Priority-4 review of
+UN1CA, NERV, MintOS and the name "Kivor". Nothing was imported.
+
+* UN1CA (`salvogiangri/UN1CA`, GPL-3.0) maintains `target/a52sxq/`; its A52s
+  installer requires an Android 14 bootloader and refuses a downgrade; the
+  project is EROFS-powered. This repository keeps ext4 because its installer
+  never writes `boot`.
+* NERV is an UN1CA fork for One UI 7. Its A52s S23 port reached 1.2.0v2 and is
+  EOL; the preservation thread was closed at the developer's request.
+* MintOS (`pascua28/MintOS`) declares `a52sxq` with EROFS and no separate
+  `system_ext`; its project identity and release validation are unclear.
+* "Kivor" could not be verified as a public Samsung One UI ROM and is recorded
+  as unidentified, not as a source.
+* Candidate, not implemented: an A52s bootloader-floor check modelled on
+  UN1CA's no-downgrade assertion. It needs a verified firmware range first;
+  copying UN1CA's strings would be unverified policy.
+

@@ -313,6 +313,12 @@ every push to `main` and on pull requests:
 * patch-plan resolution (order, dependencies, conflicts, required source paths);
 * firmware source, MTK Bluetooth, optional apps and Android 17 app gate tests.
 
+Read-only background on the A52s port ecosystem (UN1CA, NERV, MintOS, and the
+unidentified name "Kivor") is in
+[`docs/ports/oneui-port-projects-research.md`](docs/ports/oneui-port-projects-research.md).
+It records why this repository keeps ext4 instead of copying an upstream EROFS
+default, and nothing from those projects is imported.
+
 ---
 
 ## 💡 Experimental Concepts
