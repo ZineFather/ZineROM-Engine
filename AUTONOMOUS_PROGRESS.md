@@ -248,6 +248,18 @@ the honest state of the repository, not a UI bug.
 * Since `main` is now the only branch, the `zinerom-engine` trigger was removed
   from `engine-tests.yml` and `zinerom-validate.yml`.
 
+### Boot-evidence rows validated strictly (this cycle)
+
+* `validate-build-profile.sh` previously checked only the field count of
+  `boot-evidence.conf`. A typo such as `booted` or `7` was silently treated as
+  "no evidence" instead of an error. Rows are now validated for a known target
+  token, a known generation (`6.1|7.0|8.0|8.5|9.0`), a status of exactly
+  `boot-verified|none`, and a non-empty evidence reference for `boot-verified`.
+* `tests/test_build_profile_guard.sh` (passes locally) now feeds an unknown
+  status, an unknown generation and a `boot-verified` row with no evidence, and
+  asserts each fails closed. The empty shipped registry still reports
+  `Boot evidence: none`.
+
 ### Patch plan in the preflight report (this cycle)
 
 * `validate_compatibility.sh` now records the resolved patch selection as a

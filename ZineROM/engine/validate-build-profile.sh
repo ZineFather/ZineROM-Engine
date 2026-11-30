@@ -55,11 +55,17 @@ boot_evidence="none"
 if [[ -f "$EVIDENCE" ]]; then
   malformed="$(awk -F'|' '
     /^[[:space:]]*(#|$)/ { next }
-    NF != 4 { bad = 1 }
+    {
+      if (NF != 4) { bad = 1; next }
+      if ($1 !~ /^[A-Za-z0-9_]+$/) { bad = 1; next }
+      if ($2 !~ /^(6\.1|7\.0|8\.0|8\.5|9\.0)$/) { bad = 1; next }
+      if ($3 != "boot-verified" && $3 != "none") { bad = 1; next }
+      if ($3 == "boot-verified" && $4 == "") { bad = 1; next }
+    }
     END { print (bad ? 1 : 0) }
   ' "$EVIDENCE")"
   if [[ "$malformed" = "1" ]]; then
-    echo "ERROR: $EVIDENCE has a malformed row; expected target|oneui|status|evidence." >&2
+    echo "ERROR: $EVIDENCE has a malformed row; expected target|oneui|status|evidence with a known generation and status boot-verified|none (boot-verified needs an evidence reference)." >&2
     exit 1
   fi
   evidence_row="$(awk -F'|' -v t="$folder" -v v="$oneui" '

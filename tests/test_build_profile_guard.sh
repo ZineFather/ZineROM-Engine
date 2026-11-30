@@ -83,4 +83,19 @@ if ZINEROM_BOOT_EVIDENCE="$tmp/malformed-evidence.conf" \
 fi
 grep -q 'malformed row' "$tmp/out"
 
+# A typo in status or generation must not be silently ignored: an intended
+# `boot-verified` row with a bad spelling would otherwise read as no evidence.
+for bad_row in \
+    'A52s|7.0|booted|SM-A528B report' \
+    'A52s|7|boot-verified|SM-A528B report' \
+    'A52s|7.0|boot-verified|'; do
+  printf '%s\n' "$bad_row" > "$tmp/bad-evidence.conf"
+  if ZINEROM_BOOT_EVIDENCE="$tmp/bad-evidence.conf" \
+      bash "$GUARD" A52s 6.1 full-installer > "$tmp/out" 2>&1; then
+    echo "FAIL: an invalid boot-evidence row was accepted: $bad_row" >&2
+    exit 1
+  fi
+  grep -q 'malformed row' "$tmp/out"
+done
+
 echo "PASS: build profile guard blocks unsafe cross-generation assumptions."
