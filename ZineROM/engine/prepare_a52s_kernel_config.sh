@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 EXPECTED_SOURCE_COMMIT='176ef0d6a6e865bc40e9ae656828c8e557b8d141'
-EXPECTED_LOCALVERSION='-Zen-Kernel'
+EXPECTED_LOCALVERSION='-a52s-Kernel-optimized-@ZineFather'
 
 usage() {
   echo "Usage: $0 <pinned-kernel-source-dir> <output-dir>" >&2
@@ -27,7 +27,7 @@ OUT_DIR="$(realpath -e "$2")"
   echo "ERROR: pinned source lacks the A52s SM7325 config fragment." >&2
   exit 1
 }
-BRANDING_FRAGMENT="$ROOT/target/A52s/kernel/zen-branding.config"
+BRANDING_FRAGMENT="$ROOT/target/A52s/kernel/a52s-kernel-branding.config"
 [[ -f "$BRANDING_FRAGMENT" ]] || {
   echo "ERROR: A52s kernel branding fragment is missing: $BRANDING_FRAGMENT" >&2
   exit 1
@@ -75,6 +75,6 @@ EXPECTED_RELEASE="${BASE_KERNEL_VERSION}${EXPECTED_LOCALVERSION}"
   exit 1
 }
 
-echo "Prepared A52s Zen Kernel config; expected uname -r after a successful build: $EXPECTED_RELEASE"
+echo "Prepared A52s kernel config; expected uname -r after a successful build: $EXPECTED_RELEASE"
 echo "The later kernel build must pass LOCALVERSION= so an untagged-source '+' suffix is not appended."
 echo "NOTE: config only; this script does not compile Image/boot.img or verify device boot/vendor compatibility."

@@ -23,5 +23,5 @@ read -r mode commit stage _ <<< "$entry"
 [[ "$commit" == "$expected_commit" ]] || { echo "Rio source commit drifted: $commit" >&2; exit 1; }
 [[ "$stage" == '0' ]] || { echo "Rio gitlink has an unresolved index stage: $stage" >&2; exit 1; }
 
-echo "PASS: Zen Kernel's A52s branding uses upstream Rio source $expected_commit from branch $expected_branch at $submodule_path."
+echo "PASS: A52s kernel branding uses upstream Rio source $expected_commit from branch $expected_branch at $submodule_path."
 echo "Source checkout is opt-in; no boot/vendor image is produced or selected by this pin."

@@ -17,9 +17,9 @@ TARGET_STOCK_ONEUI=6.1
 STOCK_DEVICE_CHIPSET=Qualcomm
 TARGET_SOC=SM7325
 # A52s-only source candidate; upstream identity/pin are recorded in .gitmodules and docs.
-A52S_KERNEL_LOCALVERSION_FRAGMENT=target/A52s/kernel/zen-branding.config
-# Installer metadata only; no Zen Kernel image is bundled or flashed.
-INSTALLER_KERNEL_BRANDING_LABEL=Zen Kernel
+A52S_KERNEL_LOCALVERSION_FRAGMENT=target/A52s/kernel/a52s-kernel-branding.config
+# Installer metadata only; no A52s kernel image is bundled or flashed.
+INSTALLER_KERNEL_BRANDING_LABEL=a52s Kernel optimized @ZineFather
 A52S_KERNEL_PROFILE=UNVERIFIED
 A52S_VENDOR_PROFILE=UNVERIFIED
 
