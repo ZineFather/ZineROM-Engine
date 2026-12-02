@@ -324,7 +324,10 @@ every push to `main` and on pull requests:
   closed;
 * boot-animation inclusion and rejection;
 * installer packaging (raw + sparse input);
-* installer safety with a mocked recovery;
+* installer safety with a mocked recovery, including the A52s
+  `ro.boot.bootloader` prefix gate (`A528B`), which fails a foreign bootloader
+  such as `A528N` and warns (rather than aborts) when the property is absent;
+* A52s bootloader-gate wiring (config → packager → installer);
 * firmware provenance metadata (identity from `build.prop`, archive SHA-256, fail-closed on an unextracted tree);
 * patch-plan resolution (order, dependencies, conflicts, required source paths);
 * firmware source, MTK Bluetooth, optional apps and Android 17 app gate tests.

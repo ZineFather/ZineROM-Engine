@@ -31,6 +31,7 @@ grep -q '^INSTALLER_SHA256_system=' <(unzip -p "$TEST_DIR/out/raw.zip" installer
 grep -q '^INSTALLER_PARTITIONS="system product"' <(unzip -p "$TEST_DIR/out/raw.zip" installer.conf)
 grep -q '^INSTALLER_FILESYSTEM=ext4' <(unzip -p "$TEST_DIR/out/raw.zip" installer.conf)
 grep -q '^INSTALLER_FILESYSTEM_system=ext4' <(unzip -p "$TEST_DIR/out/raw.zip" installer.conf)
+grep -q '^INSTALLER_BOOTLOADER_PREFIX=A528B' <(unzip -p "$TEST_DIR/out/raw.zip" installer.conf)
 
 # A52s packaging must reject an image whose raw bytes are not ext4.
 mkdir -p "$TEST_DIR/non-ext4"

@@ -114,6 +114,9 @@ jobs:
       - name: Samloader pin recorder
         run: bash tests/test_record_samloader_pin.sh
 
+      - name: A52s bootloader gate
+        run: bash tests/test_a52s_bootloader_gate.sh
+
       - name: Compatibility preflight
         run: bash tests/test_compatibility_preflight.sh
 

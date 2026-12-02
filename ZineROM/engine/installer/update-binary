@@ -278,6 +278,25 @@ for model in $INSTALLER_MODELS; do
 done
 [ "$MODEL_MATCH" -eq 1 ] || fail "Wrong device. This package is for ${TARGET_DISPLAY:-$TARGET_NAME} (${INSTALLER_MODELS}); recovery reports: ${DEVICE_IDS:-unknown}"
 
+# The bootloader id is supplied by the boot chain, not by the Android build, so
+# it is a second identity check. It is only enforced when the recovery reports
+# it; a recovery that omits ro.boot.bootloader keeps the existing product-id
+# gate instead of turning a good package into an unflashable one.
+BOOTLOADER_PREFIX="$(value_of INSTALLER_BOOTLOADER_PREFIX)"
+if [ -n "$BOOTLOADER_PREFIX" ]; then
+    BOOTLOADER_ID="$(getprop ro.boot.bootloader 2>/dev/null || true)"
+    if [ -z "$BOOTLOADER_ID" ]; then
+        say "WARNING: recovery did not report ro.boot.bootloader; product ids already matched, continuing."
+    else
+        BOOTLOADER_LC="$(printf '%s' "$BOOTLOADER_ID" | tr '[:upper:]' '[:lower:]')"
+        BOOTLOADER_PREFIX_LC="$(printf '%s' "$BOOTLOADER_PREFIX" | tr '[:upper:]' '[:lower:]')"
+        case "$BOOTLOADER_LC" in
+            "$BOOTLOADER_PREFIX_LC"*) say "Bootloader: $BOOTLOADER_ID (matches $BOOTLOADER_PREFIX)" ;;
+            *) fail "Wrong bootloader. This package is for ${TARGET_DISPLAY:-$TARGET_NAME} (bootloader prefix ${BOOTLOADER_PREFIX}); recovery reports: ${BOOTLOADER_ID}" ;;
+        esac
+    fi
+fi
+
 SLOT="$(getprop ro.boot.slot_suffix 2>/dev/null || true)"
 case "$SLOT" in
     ''|_a|_b) ;;

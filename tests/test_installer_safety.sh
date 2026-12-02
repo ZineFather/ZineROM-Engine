@@ -37,6 +37,7 @@ cat > "$TEST_DIR/bin/getprop" <<'EOF'
 case "${1:-}" in
   ro.product.model) printf '%s\n' "${TEST_MODEL:-SM-A528B}" ;;
   ro.product.device) printf '%s\n' "${TEST_DEVICE:-a52sxq}" ;;
+  ro.boot.bootloader) printf '%s\n' "${TEST_BOOTLOADER-A528BXXS9GXF1}" ;;
   ro.boot.slot_suffix) printf '\n' ;;
   *) printf '\n' ;;
 esac
@@ -68,6 +69,30 @@ grep -q 'product verified' "$TEST_DIR/ok.log"
 grep -q 'Capacity OK: system image=6291456 bytes (6 MiB); partition=8388608 bytes (8 MiB); free=2097152 bytes (2 MiB).' "$TEST_DIR/ok.log"
 grep -q 'Kernel branding: a52s Kernel optimized @ZineFather (config label only; no kernel image is included).' "$TEST_DIR/ok.log"
 grep -q 'Boot partition is not written by this package.' "$TEST_DIR/ok.log"
+grep -q 'Bootloader: A528BXXS9GXF1 (matches A528B)' "$TEST_DIR/ok.log"
+
+# ------------------------------------------------ wrong bootloader is refused
+# Product ids can be spoofed by a ported build.prop; ro.boot.bootloader comes
+# from the boot chain. A Korean A528N bootloader must not receive an A528B
+# package even when ro.product.model claims SM-A528B.
+make_blocks
+if TEST_BOOTLOADER='A528NKSU2FWL2' run_installer > "$TEST_DIR/wrong-bootloader.log" 2>&1; then
+    echo "FAIL: installer accepted a foreign bootloader id." >&2
+    exit 1
+fi
+grep -q 'Wrong bootloader' "$TEST_DIR/wrong-bootloader.log"
+grep -q 'A528NKSU2FWL2' "$TEST_DIR/wrong-bootloader.log"
+cmp -n "$img_size" "$TEST_DIR/blocks/system" <(head -c "$img_size" /dev/zero)
+
+# A recovery that does not expose the property is not treated as a mismatch;
+# the product-id gate already ran and the installer says what was missing.
+make_blocks
+if ! TEST_BOOTLOADER='' run_installer > "$TEST_DIR/no-bootloader.log" 2>&1; then
+    cat "$TEST_DIR/no-bootloader.log"
+    echo "FAIL: installer rejected a valid package when ro.boot.bootloader was absent." >&2
+    exit 1
+fi
+grep -q 'did not report ro.boot.bootloader' "$TEST_DIR/no-bootloader.log"
 
 # Regression for the TWRP report: 5,330,116,608 bytes is smaller than
 # 7,088,971,776 bytes, so that pair must not be classified as oversized.

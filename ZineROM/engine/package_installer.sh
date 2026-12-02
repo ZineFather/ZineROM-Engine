@@ -71,6 +71,7 @@ PARTITIONS="${PARTITIONS:-system product}"
 FILESYSTEM="$(get_config INSTALLER_FILESYSTEM)"
 FILESYSTEM="${FILESYSTEM:-any}"
 KERNEL_BRANDING_LABEL="$(get_config INSTALLER_KERNEL_BRANDING_LABEL)"
+BOOTLOADER_PREFIX="$(get_config INSTALLER_BOOTLOADER_PREFIX)"
 
 # Filesystem contract, shared with ZineROM/engine/resolve-filesystem.sh:
 # the filesystem that was actually built must be declared verified for this
@@ -124,6 +125,7 @@ CONF="$STAGE/installer.conf"
     printf 'ZINEROM_BUILD="%s %s"\n' "${ROM_NAME:-ZineROM}" "${ROM_VERSION:-}"
     printf 'ZINEROM_KERNEL_BRANDING_LABEL="%s"\n' "$KERNEL_BRANDING_LABEL"
     printf 'INSTALLER_MODELS="%s"\n' "$MODELS"
+    printf 'INSTALLER_BOOTLOADER_PREFIX=%s\n' "$BOOTLOADER_PREFIX"
     printf 'INSTALLER_PARTITIONS="%s"\n' "$PARTITIONS"
     printf 'INSTALLER_FILESYSTEM=%s\n' "$FILESYSTEM"
     printf 'INSTALLER_ARCH=%s\n' "${ANDROID_VERSION:-unknown}"

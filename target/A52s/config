@@ -26,6 +26,10 @@ A52S_VENDOR_PROFILE=UNVERIFIED
 # Recovery installer identity: ids a recovery may report for this device.
 TARGET_DISPLAY=Galaxy A52s 5G
 INSTALLER_MODELS=SM-A528B a52sxq A52s5G
+# ro.boot.bootloader starts with this prefix for the SM-A528B family (A528BXX,
+# A528BZT, ...). A528N Korea bootloaders do not match. Checked only when the
+# recovery actually reports the property; a missing property is warned about.
+INSTALLER_BOOTLOADER_PREFIX=A528B
 INSTALLER_FILESYSTEM=ext4
 # A52s profile merges system_ext into system; only system and product are written.
 INSTALLER_PARTITIONS=system product

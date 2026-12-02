@@ -17,6 +17,7 @@ item is only "verified" when a command actually produced that result.
 | A52s target config | **implemented + unit-tested locally** | `tests/test_target_registry.sh`, `tests/test_filesystem_policy.sh` |
 | Filesystem contract (per target) | **implemented + unit-tested locally** | `tests/test_filesystem_policy.sh` (64 configs) |
 | Installer partition allowlist | **implemented, mocked-recovery test written** | `tests/test_installer_partition_policy.sh` (needs zip/mkfs; CI only) |
+| A52s bootloader-prefix gate | **implemented, wiring test passes locally; runtime test CI-only** | `tests/test_a52s_bootloader_gate.sh`, `tests/test_installer_safety.sh` |
 | File-based CSC resolver | **implemented + unit-tested locally** | `tests/test_csc_policy.sh` |
 | Pin catalog writer | **implemented + unit-tested locally** | `ZineROM/engine/record-samloader-pin.sh`, `tests/test_record_samloader_pin.sh` |
 | One UI 6.1/7/8/8.5/9 matrix | **implemented**, 7/8/8.5/9 `experimental` | `ZineROM/configs/compatibility.conf` |
@@ -57,22 +58,23 @@ tracked files local tests read: `target/A52s/kernel/zen-branding.config`,
 `docs/ports/A73-OneUI8-to-A52s.md`. Target `Stock/` trees are still absent; the
 tests that read camera profiles or APK payloads remain CI-only.
 
-### Local sweep — 2026-11-30
+### Local sweep — 2026-12-02
 
-Run: `Temp\opencode\sweep.sh` (31 tool-independent tests; includes the renamed
-`test_a52s_kernel_config` / `test_a52s_kernel_source_pin`).
+Run: `Temp\opencode\sweep.sh` (32 tool-independent tests; includes the renamed
+`test_a52s_kernel_config` / `test_a52s_kernel_source_pin` and the new
+`test_a52s_bootloader_gate`).
 
-Passing locally (22): `test_target_registry` (after the restore above),
+Passing locally (23): `test_target_registry` (after the restore above),
 `test_build_workflow_feature_options`, `test_filesystem_policy`,
 `test_csc_policy`, `test_donor_selection`, `test_build_profile_guard`,
 `test_compatibility_preflight`, `test_generation_profiles`,
 `test_firmware_metadata`, `test_firmware_base_catalog`,
 `test_firmware_chipset_resolver`, `test_samloader_version_resolver`,
-`test_record_samloader_pin`, `test_security_patch_policy`,
-`test_android17_flag_secure`, `test_now_brief_gate`, `test_mtk_bluetooth`,
-`test_secure_folder_patch`, `test_shared_user_bypass`,
-`test_a52s_kernel_source_pin`, `test_a73_dual_ui_bases_and_loop`,
-`test_a73_a52s_port_guide`.
+`test_record_samloader_pin`, `test_a52s_bootloader_gate`,
+`test_security_patch_policy`, `test_android17_flag_secure`,
+`test_now_brief_gate`, `test_mtk_bluetooth`, `test_secure_folder_patch`,
+`test_shared_user_bypass`, `test_a52s_kernel_source_pin`,
+`test_a73_dual_ui_bases_and_loop`, `test_a73_a52s_port_guide`.
 
 Blocked by the local environment (not by the code): `test_boot_animations`
 (needs `zip`), `test_firmware_source`
@@ -276,6 +278,27 @@ the honest state of the repository, not a UI bug.
 * Both test workflows now run it. This unblocks recording the authentic A52s
   tuple as soon as `samloader check-update` can run in Actions; the tool itself
   never downloads or invents a tuple.
+
+### A52s bootloader-prefix gate (this cycle)
+
+* `target/A52s/config` declares `INSTALLER_BOOTLOADER_PREFIX=A528B`. The value
+  is copied into `installer.conf` by `package_installer.sh` and read by
+  `installer/update-binary`.
+* The installer checks `ro.boot.bootloader`, which comes from the boot chain and
+  cannot be spoofed by a ported `build.prop`. A prefix mismatch fails with
+  `Wrong bootloader` before any partition is written; a Korean `A528N`
+  bootloader is rejected even when `ro.product.model` claims `SM-A528B`.
+* The check is advisory when the property is absent: the product-id gate has
+  already passed, so the installer warns and continues instead of making a good
+  package unflashable on a recovery that omits the property. This mirrors the
+  product-id gate's existing tolerance for recoveries with a thin property set.
+* `tests/test_a52s_bootloader_gate.sh` (passes locally) asserts the wiring and
+  that only `target/A52s/config` declares a prefix. `tests/test_installer_safety.sh`
+  (CI-only locally: needs zip/mkfs.ext4/dd) runs the runtime mismatch and
+  missing-property cases against the mocked recovery. `tests/test_a52s_installer.sh`
+  asserts the packaged `installer.conf` carries the prefix.
+* Not enforced: a bootloader *version floor* (UN1CA uses one). That needs a
+  verified A52s firmware range, which is still blocked on authentic metadata.
 
 ### Patch plan in the preflight report (this cycle)
 
