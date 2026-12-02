@@ -290,8 +290,9 @@ the honest state of the repository, not a UI bug.
   bootloader is rejected even when `ro.product.model` claims `SM-A528B`.
 * The check is advisory when the property is absent: the product-id gate has
   already passed, so the installer warns and continues instead of making a good
-  package unflashable on a recovery that omits the property. This mirrors the
-  product-id gate's existing tolerance for recoveries with a thin property set.
+  package unflashable on a recovery that does not expose `ro.boot.bootloader`.
+  A mismatch, not a missing property, is the dangerous case, so only the
+  mismatch is fatal.
 * `tests/test_a52s_bootloader_gate.sh` (passes locally) asserts the wiring and
   that only `target/A52s/config` declares a prefix. `tests/test_installer_safety.sh`
   (CI-only locally: needs zip/mkfs.ext4/dd) runs the runtime mismatch and
