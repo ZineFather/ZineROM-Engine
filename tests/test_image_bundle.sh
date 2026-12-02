@@ -17,13 +17,13 @@ done
 bash "$PACKAGER" "$TMP/target" "$TMP/images" "$TMP/out/recovery-bundle.zip" >/dev/null
 unzip -tqq "$TMP/out/recovery-bundle.zip"
 for entry in installer.conf META-INF/com/google/android/update-binary META-INF/com/google/android/updater-script system.img product.img system_ext.img; do
-  unzip -Z1 "$TMP/out/recovery-bundle.zip" | grep -qx "$entry" || {
+  grep -qx "$entry" <<< "$(unzip -Z1 "$TMP/out/recovery-bundle.zip")" || {
     echo "ERROR: flashable recovery ZIP is missing $entry." >&2; exit 1;
   }
 done
-unzip -p "$TMP/out/recovery-bundle.zip" installer.conf | grep -q '^INSTALLER_PARTITIONS="system product system_ext"$'
-unzip -p "$TMP/out/recovery-bundle.zip" META-INF/com/google/android/update-binary | grep -q 'verify_partition'
-unzip -p "$TMP/out/recovery-bundle.zip" META-INF/com/google/android/update-binary | grep -q 'partition_bytes'
+grep -q '^INSTALLER_PARTITIONS="system product system_ext"$' <<< "$(unzip -p "$TMP/out/recovery-bundle.zip" installer.conf)"
+grep -q 'verify_partition' <<< "$(unzip -p "$TMP/out/recovery-bundle.zip" META-INF/com/google/android/update-binary)"
+grep -q 'partition_bytes' <<< "$(unzip -p "$TMP/out/recovery-bundle.zip" META-INF/com/google/android/update-binary)"
 (cd "$TMP/out" && sha256sum -c recovery-bundle.zip.sha256 >/dev/null)
 
 # Two-partition layouts must not be mislabeled as a three-image package.
