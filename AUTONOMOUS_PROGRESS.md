@@ -24,8 +24,8 @@ item is only "verified" when a command actually produced that result.
 | Per-generation component profile | **implemented + unit-tested locally** | `ZineROM/configs/generation-profiles.conf`, `tests/test_generation_profiles.sh`, `tests/test_compatibility_preflight.sh` |
 | Firmware provenance report | **implemented + unit-tested locally** (digest via local stub) | `ZineROM/engine/firmware-metadata.sh`, `tests/test_firmware_metadata.sh` |
 | Boot-evidence gate | **implemented + unit-tested locally** | `tests/test_build_profile_guard.sh` |
-| GitHub Actions pipeline | **executing again (2026-12-02)** | `Validate` and `Engine tests` both green on `main`; billing blocker cleared |
-| Remote build/artifact | **running; A52s firmware download hit a runner disk limit, fixed in `warm-firmware-cache`** | see §5 |
+| GitHub Actions pipeline | **green end-to-end (2026-12-02)** | `Validate` + `Engine tests` green; build run `46885392654` succeeded |
+| Remote build/artifact | **SUCCEEDED — ext4 Full Installer ZIP produced and validated** | run `46885392654`, artifact `ZineROM_A52s_Full Integrated Installer ZIP` (3,314,421,764 bytes) |
 | A52s boot on hardware | **not verified, no evidence** | `ZineROM/configs/boot-evidence.conf` is empty by design |
 
 No A52s cross-generation build has ever been booted on hardware. Nothing in this
@@ -423,45 +423,62 @@ the honest state of the repository, not a UI bug.
    then record it with `ZineROM/engine/record-samloader-pin.sh` (validated,
    idempotent, refuses conflicts without `--replace`).
 
-## 5. Blocker
+## 5. Build outcome (2026-12-02)
 
-**Billing is resolved (2026-12-02).** `Validate ZineROM Engine (main)` and
-`ZineROM Engine tests` now execute and pass on `main`.
+**The cloud build succeeded.** Run
+[`46885392654`](https://github.com/ZineFather/ZineROM-Engine/actions/runs/46885392654)
+on `main` (`5870842`) completed with `conclusion: success` for
+`ZineROM V3.3.7 · A52s · SM-A528B`, One UI 6.1, ext4, Full Integrated
+Installer ZIP.
 
-**Current status: the cloud build is the only remaining path.** The
-`warm-firmware-cache` run for `SM-A528B` / `INS` succeeded on 2026-12-02 and
-cached the ~7.7 GB archive. The first build attempt (`46881856101`, V3.3.7)
-then hung in `Install dependencies` for ~33 minutes because the apt step had no
-lock or network timeout. It was cancelled; the step now stops
-`unattended-upgrades`, sets `DEBIAN_FRONTEND=noninteractive`, bounds apt with
-`timeout 900/1800` and `DPkg::Lock::Timeout=120`, and retries/timeouts the
-mirror. A re-dispatch is the next step.
+* Base firmware: `A528BXXSBGYI3/A528BODMBGYC1/A528BXXSBGYI5/A528BXXSBGYI3`
+  (One UI 6.1 / Android 14), restored from the warm cache in 17 s.
+* Artifact: `ZineROM_A52s_Full Integrated Installer ZIP`,
+  3,314,421,764 bytes, artifact id `15608261527`.
+* SHA-256: `4f72c69c5425964c357b909e115d074d98e3d98c373f82ee8e91000838583822`
+* MD5: `011dd88e52f21332e8d7f2bae6f8ef45`
+* Release (report, metadata, checksum, download link):
+  `zinerom-sm-a528b-v3.3.7-46885392654`
+  (`https://github.com/ZineFather/ZineROM-Engine/releases/tag/zinerom-sm-a528b-v3.3.7-46885392654`).
+* GoFile mirror (from the release body): https://gofile.io/d/C1FiVPQZ
+* The ZIP is **not** attached to the GitHub Release because GitHub caps release
+  assets at 2 GiB; the 3.3 GB ZIP is delivered as the workflow artifact and the
+  GoFile mirror. The release carries the checksum, compatibility report and
+  firmware provenance.
+* Packaging validated the archive (`unzip -tqq`, SHA-256 self-check) in CI.
+  **Boot and hardware are NOT tested**; the release body states this.
 
-Earlier, the very first `warm-firmware-cache` run died with
-`System.IO.IOException: No space left on device` after ~3.5 minutes. Cause:
-`DOWNLOAD_FIRMWARE` writes the archive to `FW/` and then copies it into
-`.zinerom-firmware-cache/` (~2× the archive size), and that workflow had no
-cleanup step. Fixed by running `slimhub_actions` when free space is below 50 GB
-and recording the resolved tuple first (see §3).
+No A52s firmware or ZIP was downloaded to the laptop; all heavy work ran on
+GitHub's runners. The owner's laptop only received small status/metadata
+responses.
 
-No A52s firmware was downloaded to the laptop; all downloads run on GitHub's
-runners. The owner's laptop only receives small status/metadata responses.
+### Earlier infrastructure fixes (same day)
+
+* The first `warm-firmware-cache` run died with
+  `System.IO.IOException: No space left on device` after ~3.5 minutes because
+  `DOWNLOAD_FIRMWARE` keeps a working copy and a cache copy (~2× the archive)
+  and that workflow had no cleanup step. Fixed with `slimhub_actions` and an
+  early identity artifact.
+* Build `46881856101` hung in `Install dependencies` for ~33 minutes; the apt
+  step had no lock/network timeout. It was cancelled and the step now stops
+  `unattended-upgrades`, sets `DEBIAN_FRONTEND=noninteractive`, bounds apt with
+  `timeout 900/1800` and `DPkg::Lock::Timeout=120`, and retries/timeouts the
+  mirror.
+* Build `46883154528` failed in `Engine self-checks` at
+  `test_compatibility_preflight.sh` because the build job exports the patch
+  switches; the test now clears them at the top. Build `46885392654` then
+  passed every self-check.
 
 ## 6. Next actionable task
 
-1. ~~Re-run `Warm Samsung firmware cache` and read the tuple.~~ **Done**: run
-   `46880591283` succeeded and cached the archive; tuple recorded.
-2. ~~Record the authentic pin.~~ **Done**: `SM-A528B|INS|6.1|` now resolves.
-3. Dispatch `ZineROM Engine build` with `STOCK_DEVICE=A52s`,
-   `ONE_UI_GENERATION=6.1`, `TARGET_DEVICE=SM-A528B`,
-   `TARGET_DEVICE_CSC=INS`, `OUTPUT_MODE=Full Integrated Installer ZIP`,
-   `OUTPUT_FILESYSTEM=target-default`, `TARGET_FW_VERSION` empty (the pin
-   resolves to the exact 4-part tuple). The firmware cache is warm.
-4. Download the produced ZIP only if the owner chooses; otherwise hand over the
-   release/artifact link. Do not transfer the archive to the laptop.
-5. Compare against the non-booting erofs package
-   `ZineROM_A52s_V3.3.6.zip`
+1. **Flash-test the V3.3.7 ext4 installer on a real SM-A528B** (owner action;
+   CI cannot flash). This is the only way to promote boot support. Until then
+   the package is "built and statically validated", not "boots".
+2. If it does not boot, capture the recovery/`last_kmsg` log and compare with
+   the non-booting erofs V3.3.6 package
    (SHA-256 `9cc331990709ea5f5a66d03fa4c3d0c475dc2f09ecb5f174b424818eef6db7d7`).
+3. Do not download the ZIP or firmware to the laptop; use the artifact or
+   GoFile link when ready.
 
 ## 7. Branch consolidation (2026-11-29, per owner request)
 
