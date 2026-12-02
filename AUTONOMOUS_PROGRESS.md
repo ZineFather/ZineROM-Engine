@@ -411,15 +411,21 @@ the honest state of the repository, not a UI bug.
 **Billing is resolved (2026-12-02).** `Validate ZineROM Engine (main)` and
 `ZineROM Engine tests` now execute and pass on `main`.
 
-**Current blocker: GitHub-hosted runner disk.** The first
-`warm-firmware-cache` run for `SM-A528B` / `INS` resolved the tuple and started
-downloading, then died with
-`System.IO.IOException: No space left on device` after ~3.5 minutes; the job log
-was lost with the disk. Cause: `DOWNLOAD_FIRMWARE` writes the archive to `FW/`
-and then copies it into `.zinerom-firmware-cache/` (~2× the archive size), and
-that workflow had no cleanup step. Fixed by running `slimhub_actions` before the
-download and recording the resolved tuple first (see §3). The build workflow
-already had the same cleanup, so the build itself has ~50 GB free.
+**Current status: the cloud build is the only remaining path.** The
+`warm-firmware-cache` run for `SM-A528B` / `INS` succeeded on 2026-12-02 and
+cached the ~7.7 GB archive. The first build attempt (`46881856101`, V3.3.7)
+then hung in `Install dependencies` for ~33 minutes because the apt step had no
+lock or network timeout. It was cancelled; the step now stops
+`unattended-upgrades`, sets `DEBIAN_FRONTEND=noninteractive`, bounds apt with
+`timeout 900/1800` and `DPkg::Lock::Timeout=120`, and retries/timeouts the
+mirror. A re-dispatch is the next step.
+
+Earlier, the very first `warm-firmware-cache` run died with
+`System.IO.IOException: No space left on device` after ~3.5 minutes. Cause:
+`DOWNLOAD_FIRMWARE` writes the archive to `FW/` and then copies it into
+`.zinerom-firmware-cache/` (~2× the archive size), and that workflow had no
+cleanup step. Fixed by running `slimhub_actions` when free space is below 50 GB
+and recording the resolved tuple first (see §3).
 
 No A52s firmware was downloaded to the laptop; all downloads run on GitHub's
 runners. The owner's laptop only receives small status/metadata responses.
