@@ -270,12 +270,13 @@ device-gated installer for **one** target. Inside the ZIP:
 The recovery side (`ZineROM/engine/installer/update-binary`):
 
 1. refuses unknown models and unknown active-slot suffixes;
-2. refuses any declared partition outside `system`, `product`, `system_ext`, `vendor` and `odm`, and any duplicate declaration, so a tampered package cannot reach `boot`, `dtbo`, `vbmeta`, `persist` or `super`;
-3. verifies every image before writing anything: ZIP entry size, ext4 superblock, sparse/xz magic, and a full SHA-256 of the packaged bytes compared with `installer.conf`, so a truncated copy or hand-edited package is refused with nothing written;
-4. verifies every partition exists and is large enough;
-5. unmounts the target filesystems;
-6. streams each image straight from the ZIP into its partition (no `/tmp` staging, so a 6 GB image cannot exhaust tmpfs);
-7. reads the partition back, compares SHA-256, and names the failing partition on error.
+2. on the A52s, refuses a `ro.boot.bootloader` that does not start with `A528B` (for example a Korean `A528N` bootloader), and warns instead of aborting when the recovery does not expose the property;
+3. refuses any declared partition outside `system`, `product`, `system_ext`, `vendor` and `odm`, and any duplicate declaration, so a tampered package cannot reach `boot`, `dtbo`, `vbmeta`, `persist` or `super`;
+4. verifies every image before writing anything: ZIP entry size, ext4 superblock, sparse/xz magic, and a full SHA-256 of the packaged bytes compared with `installer.conf`, so a truncated copy or hand-edited package is refused with nothing written;
+5. verifies every partition exists and is large enough;
+6. unmounts the target filesystems;
+7. streams each image straight from the ZIP into its partition (no `/tmp` staging, so a 6 GB image cannot exhaust tmpfs);
+8. reads the partition back, compares SHA-256, and names the failing partition on error.
 
 Progress lines are printed to the recovery UI and written to
 `/tmp/zinerom-install.log`; the same log is mirrored to the first writable
@@ -286,7 +287,8 @@ It only writes the explicitly configured installer partitions; the current targe
 
 `tests/test_installer_safety.sh`
 runs the unmodified installer against simulated partitions and proves the happy
-path, the capacity guard, the checksum read-back and the sparse-image rejection.
+path, the capacity guard, the checksum read-back, the sparse-image rejection,
+and the A52s bootloader gate (foreign prefix refused, missing property warned).
 
 > ⚠️ The installer logic is regression-tested, but no build is described as
 > boot-verified until it has actually been flashed and booted on hardware.

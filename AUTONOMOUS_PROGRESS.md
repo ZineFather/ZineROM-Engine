@@ -339,7 +339,11 @@ the honest state of the repository, not a UI bug.
 
 1. **Installer hardening (remaining)**: recovery-compatibility checks, richer
    on-device log, image-size sanity vs. partition capacity message quality.
-   Partially done; extend `test_installer_partition_policy.sh`.
+   Partially done; extend `test_installer_partition_policy.sh`. **This cycle**:
+   the A52s bootloader-prefix gate (`ro.boot.bootloader` must start with
+   `A528B`; a missing property warns instead of aborting) is implemented with
+   `tests/test_a52s_bootloader_gate.sh` and the runtime cases in
+   `tests/test_installer_safety.sh`. Still open: a bootloader *version* floor.
 2. **Firmware discovery/report**: generate a machine-readable
    `firmware-metadata.json` (model, CSC, One UI, Android, PDA/CSC/MODEM, SHA-256)
    during the build and attach it to the artifact. **Done this cycle** (see §3);
@@ -361,7 +365,9 @@ the honest state of the repository, not a UI bug.
    **Blocked on authentic firmware metadata**: no trustworthy tuple could be
    obtained from this machine (samfw returns 403, Samsung's FOTA host refuses
    non-samloader clients, and no `python3` exists locally). Do not invent a row;
-   capture it with `samloader check-update -m SM-A528B -r <CSC>` in Actions.
+   capture it with `samloader check-update -m SM-A528B -r <CSC>` in Actions,
+   then record it with `ZineROM/engine/record-samloader-pin.sh` (validated,
+   idempotent, refuses conflicts without `--replace`).
 
 ## 5. Blocker
 
@@ -390,9 +396,11 @@ workflow error. Push runs 46218165822 / 46218165795 failed the same way.
 
 Capture one authentic A52s firmware pin in Actions with
 `samloader check-update -m SM-A528B -r <CSC>` (the billing blocker in §5 must be
-cleared first), add the resulting
-`SM-A528B|<CSC>|6.1|<PDA>/<CSC>/<MODEM>|<samfw url>` row to
-`ZineROM/configs/samloader-version-pins.conf`, then dispatch
+cleared first), record the resulting tuple with
+`ZineROM/engine/record-samloader-pin.sh --model SM-A528B --csc <CSC> --oneui 6.1
+--version <PDA>/<CSC>/<MODEM> --source-url <https url>` (it appends
+`SM-A528B|<CSC>|6.1|<PDA>/<CSC>/<MODEM>|<url>` to
+`ZineROM/configs/samloader-version-pins.conf`), then dispatch
 `ZineROM Engine build` with:
 `STOCK_DEVICE=A52s`, `ONE_UI_GENERATION=6.1`, `OUTPUT_MODE=Full Integrated
 Installer ZIP`, `OUTPUT_FILESYSTEM=target-default`, `TARGET_DEVICE_CSC=Automatic`.
@@ -424,7 +432,11 @@ UN1CA, NERV, MintOS and the name "Kivor". Nothing was imported.
   `system_ext`; its project identity and release validation are unclear.
 * "Kivor" could not be verified as a public Samsung One UI ROM and is recorded
   as unidentified, not as a source.
-* Candidate, not implemented: an A52s bootloader-floor check modelled on
-  UN1CA's no-downgrade assertion. It needs a verified firmware range first;
-  copying UN1CA's strings would be unverified policy.
+* Implemented since this note: an A52s bootloader *prefix* gate
+  (`INSTALLER_BOOTLOADER_PREFIX=A528B`), derived from the SM-A528B family names
+  UN1CA's assertions also use. It rejects an `A528N` bootloader and warns when
+  the property is absent. Still candidate, not implemented: a bootloader
+  *version floor* modelled on UN1CA's no-downgrade assertion. It needs a
+  verified firmware range first; copying UN1CA's strings would be unverified
+  policy.
 
