@@ -3,7 +3,7 @@
 #
 #   firmware-metadata.sh --firmware-dir DIR --output FILE.json
 #                        [--model SM-XXXX] [--csc XXX] [--oneui 6.1]
-#                        [--source Samloader] [--requested-version PDA/CSC/MODEM]
+#                        [--source Samloader] [--requested-version PDA/CSC/CP[/AP]]
 #                        [--target-profile A52s] [--output-mode "..." ]
 #                        [--archive-dir DIR] [--archive-manifest FILE]
 #                        [--run-url URL]
@@ -33,7 +33,7 @@ Usage: firmware-metadata.sh --firmware-dir DIR --output FILE.json [options]
   --csc CSC                requested/declared CSC
   --oneui GENERATION       requested One UI generation, e.g. 6.1
   --source SOURCE          download source, e.g. Samloader
-  --requested-version TUPLE exact PDA/CSC/MODEM that was requested
+  --requested-version TUPLE exact PDA/CSC/CP[/AP] that was requested
   --target-profile NAME    target profile, e.g. A52s
   --output-mode MODE       selected output mode for this package
   --archive-dir DIR        directory holding the downloaded firmware archive(s)

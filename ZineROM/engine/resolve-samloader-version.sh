@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Resolve an exact Samsung PDA/CSC/MODEM tuple. Never fall back to latest.
+# Resolve an exact Samsung PDA/CSC/CP[/AP] tuple. Never fall back to latest.
 set -Eeuo pipefail
 usage() {
-  echo "Usage: $0 <model> <CSC> <One-UI-generation> [exact-PDA/CSC/MODEM]" >&2
+  echo "Usage: $0 <model> <CSC> <One-UI-generation> [exact-PDA/CSC/CP[/AP]]" >&2
   exit 2
 }
 [[ $# -ge 3 && $# -le 4 ]] || usage
@@ -21,15 +21,18 @@ if [[ -z "$requested" ]]; then
     echo "ERROR: duplicate firmware pin for $model/$csc/One UI $generation." >&2; exit 1;
   }
   if [[ -z "$requested" ]]; then
-    echo "ERROR: no verified Samloader pin for $model / $csc / One UI $generation. Supply an exact PDA/CSC/MODEM tuple explicitly; latest is never selected implicitly." >&2
+    echo "ERROR: no verified Samloader pin for $model / $csc / One UI $generation. Supply an exact PDA/CSC/CP[/AP] tuple explicitly; latest is never selected implicitly." >&2
     exit 1
   fi
 fi
-# samloader-rs documents --version as PDA/CSC/MODEM. Require all 3 parts
-# and ensure each firmware component is for the requested exact model.
+# samloader-rs returns PDA/CSC/CP[/AP]: the fourth (AP) component is the PDA
+# repeated and is part of the FUS BINARY_SW_VERSION that `download --version`
+# expects, so accept 3 or 4 components. Every component must belong to the
+# requested exact model.
 firmware_prefix="${model#SM-}"
-if [[ ! "$requested" =~ ^(${firmware_prefix}[A-Z0-9]*)/(${firmware_prefix}[A-Z0-9]*)/(${firmware_prefix}[A-Z0-9]*)$ ]]; then
-  echo "ERROR: firmware version must be exactly PDA/CSC/MODEM, with all three components belonging to $model." >&2
+component="${firmware_prefix}[A-Z0-9]*"
+if [[ ! "$requested" =~ ^$component/$component/$component(/$component)?$ ]]; then
+  echo "ERROR: firmware version must be PDA/CSC/CP or PDA/CSC/CP/AP, with every component belonging to $model." >&2
   exit 2
 fi
 printf '%s\n' "$requested"

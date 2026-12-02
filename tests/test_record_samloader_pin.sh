@@ -30,6 +30,14 @@ grep -qxF "$A52S" "$PINS"
 grep -qxF "$S911" "$PINS"
 [[ "$(grep -c '^SM-A528B|INS|6.1|' "$PINS")" -eq 1 ]]
 
+# samloader-rs returns a 4-part PDA/CSC/CP/AP tuple; it must be recorded as-is.
+A52S_FOUR='SM-A528B|NPB|6.1|A528BXXSBGYI3/A528BODMBGYC1/A528BXXSBGYI5/A528BXXSBGYI3|https://samfw.com/firmware/SM-A528B/NPB/A528BXXSBGYI3'
+bash "$TOOL" --model SM-A528B --csc NPB --oneui 6.1 \
+    --version 'A528BXXSBGYI3/A528BODMBGYC1/A528BXXSBGYI5/A528BXXSBGYI3' \
+    --source-url 'https://samfw.com/firmware/SM-A528B/NPB/A528BXXSBGYI3' \
+    --pins "$PINS" > "$TMP/four-part.log" 2>&1
+grep -qxF "$A52S_FOUR" "$PINS"
+
 # CSC is normalised to upper case, the stored row is exact.
 bash "$TOOL" --model SM-A528B --csc ins --oneui 6.1 \
     --version 'A528BXXS9GXF1/A528BOXM9GXF1/A528BXXS9GXF1' \
@@ -124,4 +132,4 @@ fi
 grep -q 'malformed' "$TMP/malformed.log"
 cmp -s "$TMP/malformed.conf" "$PINS"
 
-echo "PASS: pin recorder appends only an explicit valid tuple, is idempotent, requires --replace for a conflict, and leaves the catalog untouched on invalid or ambiguous input."
+echo "PASS: pin recorder appends only an explicit valid tuple (3- or 4-part), is idempotent, requires --replace for a conflict, and leaves the catalog untouched on invalid or ambiguous input."

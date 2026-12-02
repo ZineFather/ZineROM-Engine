@@ -2,19 +2,19 @@
 # Record one exact Samsung firmware tuple in the Samloader pin catalog.
 #
 # This tool never downloads anything and never selects "latest". It only writes
-# an already-known PDA/CSC/MODEM tuple, so the catalog stays a list of explicit
+# an already-known PDA/CSC/CP[/AP] tuple, so the catalog stays a list of explicit
 # requests rather than a guess. Recording a pin is not download or boot evidence.
 set -Eeuo pipefail
 
 usage() {
     cat >&2 <<'EOF'
 Usage: record-samloader-pin.sh --model SM-A528B --csc INS --oneui 6.1 \
-         --version PDA/CSC/MODEM --source-url https://... [--pins FILE] [--replace]
+         --version PDA/CSC/CP[/AP] --source-url https://... [--pins FILE] [--replace]
 
   --model MODEL       exact Samsung model, e.g. SM-A528B
   --csc CSC           three-character sales code, e.g. INS
   --oneui GENERATION  6.1 | 7.0 | 8.0 | 8.5 | 9.0
-  --version TUPLE     exact PDA/CSC/MODEM, all three for MODEL
+  --version TUPLE     exact PDA/CSC/CP or PDA/CSC/CP/AP, all components for MODEL
   --source-url URL    https reference for the tuple (for example a samfw page)
   --pins FILE         catalog to edit (default: ZineROM/configs/samloader-version-pins.conf)
   --replace           replace a different existing tuple for the same model/CSC/generation
@@ -60,8 +60,9 @@ case "$generation" in
 esac
 
 firmware_prefix="${model#SM-}"
-[[ "$version" =~ ^(${firmware_prefix}[A-Z0-9]*)/(${firmware_prefix}[A-Z0-9]*)/(${firmware_prefix}[A-Z0-9]*)$ ]] \
-    || { echo "ERROR: version must be PDA/CSC/MODEM, with all three components belonging to $model." >&2; exit 1; }
+component="${firmware_prefix}[A-Z0-9]*"
+[[ "$version" =~ ^$component/$component/$component(/$component)?$ ]] \
+    || { echo "ERROR: version must be PDA/CSC/CP or PDA/CSC/CP/AP, with every component belonging to $model." >&2; exit 1; }
 [[ "$source_url" =~ ^https://[^[:space:]]+$ ]] \
     || { echo "ERROR: --source-url must be an https URL without spaces." >&2; exit 1; }
 [[ -f "$pins" ]] || { echo "ERROR: pin catalog not found: $pins" >&2; exit 1; }

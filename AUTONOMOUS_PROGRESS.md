@@ -318,6 +318,25 @@ the honest state of the repository, not a UI bug.
   before the download so the identity survives a download failure.
   `tests/test_firmware_base_catalog.sh` asserts both.
 
+### Authentic A52s pin + 4-part samloader tuple (2026-12-02)
+
+* The first successful cloud `warm-firmware-cache` resolve returned
+  `SM-A528B|INS|A528BXXSBGYI3/A528BODMBGYC1/A528BXXSBGYI5/A528BXXSBGYI3`.
+  That is **four** components, because the bundled `samloader-rs` normalises the
+  FUS `BINARY_SW_VERSION` to `PDA/CSC/CP/AP` (the AP component repeats the PDA;
+  see its own test data). The engine only accepted three, so the authentic tuple
+  could never have been used.
+* `resolve-samloader-version.sh` and `record-samloader-pin.sh` now accept
+  `PDA/CSC/CP` **or** `PDA/CSC/CP/AP`, and still require every component to
+  belong to the exact model. `tests/test_samloader_version_resolver.sh` and
+  `tests/test_record_samloader_pin.sh` cover the 4-part accept and reject cases.
+* Recorded `SM-A528B|INS|6.1|A528BXXSBGYI3/A528BODMBGYC1/A528BXXSBGYI5/A528BXXSBGYI3`
+  with `record-samloader-pin.sh`; `resolve-csc.sh ... Automatic` now returns
+  `INS`. Firmware identity (One UI 6.1, Android 14, 2025-09-01 patch) is
+  confirmed by SamFrew and SamMobile; recording a pin is not boot evidence.
+* The cloud `warm-firmware-cache` run then downloaded and cached the ~7.7 GB
+  archive successfully.
+
 ### Patch plan in the preflight report (this cycle)
 
 * `validate_compatibility.sh` now records the resolved patch selection as a
@@ -407,18 +426,17 @@ runners. The owner's laptop only receives small status/metadata responses.
 
 ## 6. Next actionable task
 
-1. Re-run `Warm Samsung firmware cache` for `SM-A528B`, `CSC=INS`, Samloader,
-   empty version. Read the resolved tuple from the `firmware-identity-<run_id>`
-   artifact (tiny) or the job summary.
-2. Record it with
-   `ZineROM/engine/record-samloader-pin.sh --model SM-A528B --csc INS --oneui 6.1
-   --version <PDA>/<CSC>/<MODEM> --source-url <https url>` and commit.
+1. ~~Re-run `Warm Samsung firmware cache` and read the tuple.~~ **Done**: run
+   `46880591283` succeeded and cached the archive; tuple recorded.
+2. ~~Record the authentic pin.~~ **Done**: `SM-A528B|INS|6.1|` now resolves.
 3. Dispatch `ZineROM Engine build` with `STOCK_DEVICE=A52s`,
-   `ONE_UI_GENERATION=6.1`, `TARGET_DEVICE=SM-A528B`, `OUTPUT_MODE=Full
-   Integrated Installer ZIP`, `OUTPUT_FILESYSTEM=target-default` and the exact
-   tuple (or `TARGET_DEVICE_CSC=Automatic` once the pin exists). Download the
-   produced ZIP only if the owner chooses; otherwise hand over the release link.
-4. Compare against the non-booting erofs package
+   `ONE_UI_GENERATION=6.1`, `TARGET_DEVICE=SM-A528B`,
+   `TARGET_DEVICE_CSC=INS`, `OUTPUT_MODE=Full Integrated Installer ZIP`,
+   `OUTPUT_FILESYSTEM=target-default`, `TARGET_FW_VERSION` empty (the pin
+   resolves to the exact 4-part tuple). The firmware cache is warm.
+4. Download the produced ZIP only if the owner chooses; otherwise hand over the
+   release/artifact link. Do not transfer the archive to the laptop.
+5. Compare against the non-booting erofs package
    `ZineROM_A52s_V3.3.6.zip`
    (SHA-256 `9cc331990709ea5f5a66d03fa4c3d0c475dc2f09ecb5f174b424818eef6db7d7`).
 
