@@ -337,6 +337,23 @@ the honest state of the repository, not a UI bug.
 * The cloud `warm-firmware-cache` run then downloaded and cached the ~7.7 GB
   archive successfully.
 
+### Build self-check: preflight test env leak (2026-12-02)
+
+* Build run `46883154528` reached `Engine self-checks` and failed in
+  `tests/test_compatibility_preflight.sh`. The build job exports the patch
+  switches (`PATCH_FLAG_SECURE`, `PATCH_SECURE_FOLDER`,
+  `PATCH_BLUETOOTH_LIBRARY`, `ADD_CUSTOM_FEATURES`, `PATCH_SELINUX_COMPAT`,
+  `DISABLE_SECURITY_FEATURES`) into the environment, and
+  `validate_compatibility.sh` reads them via `printenv`. Two cases leaked:
+  the SELinux opt-in case selected extra patches, and the One UI 9 case
+  inherited `ADD_CUSTOM_FEATURES=true` and rejected the 9.0 generation.
+* The test now `unset`s all six switches at the top and sets only what each
+  case needs, so the build environment cannot change a case's selection.
+  Verified under the exact build env: the test exits 0 (147 s locally);
+  `test_firmware_base_catalog` and `test_a73_dual_ui_bases_and_loop` also
+  pass. `test_image_bundle` needs `zip`, which the CI dependency step installs
+  (it is absent on the laptop only).
+
 ### Patch plan in the preflight report (this cycle)
 
 * `validate_compatibility.sh` now records the resolved patch selection as a

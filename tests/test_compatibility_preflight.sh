@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+# The CI build exports the patch switches into the job environment. Every case
+# below sets the switches it needs explicitly, so clear any inherited values
+# first. Otherwise an exported ADD_CUSTOM_FEATURES/PATCH_* silently changes
+# which patches a case selects (the validator reads them via printenv).
+unset PATCH_FLAG_SECURE PATCH_SECURE_FOLDER PATCH_BLUETOOTH_LIBRARY \
+      ADD_CUSTOM_FEATURES PATCH_SELINUX_COMPAT DISABLE_SECURITY_FEATURES
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT="$ROOT/ZineROM/engine/validate_compatibility.sh"
 TMP="$(mktemp -d)"
