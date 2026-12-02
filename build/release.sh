@@ -22,7 +22,7 @@ if [ ! -s "$ZIP_PATH" ]; then
 fi
 
 BUILD_TIME="${BUILD_TIME:-Unknown}"
-CUSTOM_BUILD_ID="${CUSTOM_BUILD_ID:-${ROM_NAME} V${ROM_VERSION} [${PORTED_DEVICE_MODEL}]}"
+CUSTOM_BUILD_ID="${CUSTOM_BUILD_ID:-Unknown}"
 BASE_FIRMWARE_VERSION="${VERSION:-Unknown}"
 ANDROID_VERSION="${ANDROID_VERSION:-Unknown}"
 ONE_UI_VERSION="${ONE_UI_VERSION:-Unknown}"
@@ -92,6 +92,7 @@ ${GOFILE_LINK:-The selected output is attached to this release when its size all
 - ROM name: $ROM_NAME
 - ROM version: $ROM_VERSION
 - On-device build ID: $CUSTOM_BUILD_ID
+- Custom build number shown: ${SHOW_CUSTOM_BUILD_NUMBER:-Unknown}
 - Ported device model: $PORTED_DEVICE_MODEL
 - Target profile: $STOCK_DEVICE
 - Base device: $TARGET_DEVICE
