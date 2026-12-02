@@ -32,4 +32,11 @@ grep -qi 'official supported-device list' "$tmp/a52s.out" || fail "official-list
 mkdir -p "$tmp/with-pdi/system_ext/priv-app/PersonalDataIntelligence"
 "$checker" "$tmp/with-pdi" 8.0 SM-A536B >"$tmp/pdi.out"
 grep -qi 'PASS: Now Brief-related firmware path evidence found' "$tmp/pdi.out" || fail "PersonalDataIntelligence path not accepted"
+
+# When GitHub Actions provides a job-summary file the verdict must still reach
+# stdout (this exact case failed only in CI, where GITHUB_STEP_SUMMARY is set).
+GITHUB_STEP_SUMMARY="$tmp/summary.md" "$checker" "$tmp/with-smart-suggestions" 7.0 SM-A536B >"$tmp/summary-run.out"
+grep -qi 'PASS: Now Brief-related firmware path evidence found' "$tmp/summary-run.out" || fail "stdout verdict missing when GITHUB_STEP_SUMMARY is set"
+grep -qi 'Optional Now Brief firmware check' "$tmp/summary.md" || fail "job summary block missing when GITHUB_STEP_SUMMARY is set"
+
 echo "PASS: Now Brief gate tests"

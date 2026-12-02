@@ -70,11 +70,14 @@ if [[ "$target_model" == "SM-A528B" || "$target_model" == "A52s" || "$target_mod
   notes+=("WARNING: Now Brief support for $target_model is unproven/not established in the official supported-device list; no support is being asserted.")
 fi
 
+# Always print to stdout so callers, logs and tests can inspect the verdict, and
+# additionally append a Markdown block to the job summary when running in CI.
+# Writing only to GITHUB_STEP_SUMMARY hid the PASS line from stdout and broke the
+# regression test on GitHub-hosted runners.
+printf '%s\n' "${notes[@]}"
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   {
     echo '### Optional Now Brief firmware check'
     for note in "${notes[@]}"; do echo "- $note"; done
   } >> "$GITHUB_STEP_SUMMARY"
-else
-  printf '%s\n' "${notes[@]}"
 fi
