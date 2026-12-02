@@ -66,6 +66,22 @@ Only change `TARGET_DEVICE` to the model in the tables. For a pinned release, fi
 5. **`TARGET_FW_VERSION`**:
    - **For One UI 6.1 or 7.0:** Paste the exact `PDA/CSC/PHONE` tuple from the table below.
    - **For Latest (One UI 9.0):** **LEAVE BLANK** to auto-fetch the newest build.
+
+To add an exact pin for `Automatic` CSC or for an empty version field, record a
+tuple you have actually obtained instead of editing by hand:
+
+```bash
+bash ZineROM/engine/record-samloader-pin.sh \
+  --model SM-A528B --csc INS --oneui 6.1 \
+  --version A528BXXS9GXF1/A528BOXM9GXF1/A528BXXS9GXF1 \
+  --source-url https://samfw.com/firmware/SM-A528B/INS/A528BXXS9GXF1
+```
+
+The recorder validates the model, CSC, generation, tuple components and HTTPS
+reference; it appends one row, is idempotent, refuses a second tuple for the
+same model/CSC/generation unless `--replace` is explicit, and never changes the
+catalog on invalid input. Recording a pin is a request record, not download,
+package, or boot evidence.
 ---
 
 ## ZineROM Engine - Base Firmware Tuples (Call Recording Enabled CSCs)

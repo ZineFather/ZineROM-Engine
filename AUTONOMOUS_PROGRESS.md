@@ -18,6 +18,7 @@ item is only "verified" when a command actually produced that result.
 | Filesystem contract (per target) | **implemented + unit-tested locally** | `tests/test_filesystem_policy.sh` (64 configs) |
 | Installer partition allowlist | **implemented, mocked-recovery test written** | `tests/test_installer_partition_policy.sh` (needs zip/mkfs; CI only) |
 | File-based CSC resolver | **implemented + unit-tested locally** | `tests/test_csc_policy.sh` |
+| Pin catalog writer | **implemented + unit-tested locally** | `ZineROM/engine/record-samloader-pin.sh`, `tests/test_record_samloader_pin.sh` |
 | One UI 6.1/7/8/8.5/9 matrix | **implemented**, 7/8/8.5/9 `experimental` | `ZineROM/configs/compatibility.conf` |
 | Per-generation component profile | **implemented + unit-tested locally** | `ZineROM/configs/generation-profiles.conf`, `tests/test_generation_profiles.sh`, `tests/test_compatibility_preflight.sh` |
 | Firmware provenance report | **implemented + unit-tested locally** (digest via local stub) | `ZineROM/engine/firmware-metadata.sh`, `tests/test_firmware_metadata.sh` |
@@ -58,19 +59,20 @@ tests that read camera profiles or APK payloads remain CI-only.
 
 ### Local sweep — 2026-11-30
 
-Run: `Temp\opencode\sweep.sh` (30 tool-independent tests; includes the renamed
+Run: `Temp\opencode\sweep.sh` (31 tool-independent tests; includes the renamed
 `test_a52s_kernel_config` / `test_a52s_kernel_source_pin`).
 
-Passing locally (21): `test_target_registry` (after the restore above),
+Passing locally (22): `test_target_registry` (after the restore above),
 `test_build_workflow_feature_options`, `test_filesystem_policy`,
 `test_csc_policy`, `test_donor_selection`, `test_build_profile_guard`,
 `test_compatibility_preflight`, `test_generation_profiles`,
 `test_firmware_metadata`, `test_firmware_base_catalog`,
 `test_firmware_chipset_resolver`, `test_samloader_version_resolver`,
-`test_security_patch_policy`, `test_android17_flag_secure`,
-`test_now_brief_gate`, `test_mtk_bluetooth`, `test_secure_folder_patch`,
-`test_shared_user_bypass`, `test_a52s_kernel_source_pin`,
-`test_a73_dual_ui_bases_and_loop`, `test_a73_a52s_port_guide`.
+`test_record_samloader_pin`, `test_security_patch_policy`,
+`test_android17_flag_secure`, `test_now_brief_gate`, `test_mtk_bluetooth`,
+`test_secure_folder_patch`, `test_shared_user_bypass`,
+`test_a52s_kernel_source_pin`, `test_a73_dual_ui_bases_and_loop`,
+`test_a73_a52s_port_guide`.
 
 Blocked by the local environment (not by the code): `test_boot_animations`
 (needs `zip`), `test_firmware_source`
@@ -259,6 +261,21 @@ the honest state of the repository, not a UI bug.
   status, an unknown generation and a `boot-verified` row with no evidence, and
   asserts each fails closed. The empty shipped registry still reports
   `Boot evidence: none`.
+
+### Pin catalog recorder (this cycle)
+
+* `ZineROM/engine/record-samloader-pin.sh` writes one explicit
+  `MODEL|CSC|GEN|PDA/CSC/MODEM|SOURCE_URL` row. It validates the model, CSC,
+  generation, all three tuple components (each must belong to the model), and an
+  HTTPS source reference. It is idempotent, refuses a second tuple for an
+  occupied model/CSC/generation unless `--replace` is explicit, and refuses a
+  malformed or ambiguous catalog instead of appending to it.
+* `tests/test_record_samloader_pin.sh` passes locally: append, CSC
+  normalisation, idempotency, conflict refusal with an unchanged file, explicit
+  replacement, six invalid inputs, and duplicate/malformed catalogs.
+* Both test workflows now run it. This unblocks recording the authentic A52s
+  tuple as soon as `samloader check-update` can run in Actions; the tool itself
+  never downloads or invents a tuple.
 
 ### Patch plan in the preflight report (this cycle)
 

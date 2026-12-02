@@ -76,7 +76,8 @@ jobs:
             test_firmware_chipset_resolver.sh \
             test_fix_camera_cross_soc.sh \
             test_now_brief_gate.sh \
-            test_samloader_version_resolver.sh; do
+            test_samloader_version_resolver.sh \
+            test_record_samloader_pin.sh; do
             echo "::group::$test"
             bash "tests/$test"
             echo "::endgroup::"
