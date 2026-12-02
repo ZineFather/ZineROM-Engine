@@ -1,6 +1,6 @@
 # ZineROM Engine — autonomous engineering progress
 
-Last updated: 2026-11-30
+Last updated: 2026-12-02
 Branch: `main` — the only branch. All prior topic branches were archived as
 `archive/<name>` tags and deleted (§7).
 Checkpoint tag: `checkpoint/pre-fs-policy-71d021d`
@@ -24,8 +24,8 @@ item is only "verified" when a command actually produced that result.
 | Per-generation component profile | **implemented + unit-tested locally** | `ZineROM/configs/generation-profiles.conf`, `tests/test_generation_profiles.sh`, `tests/test_compatibility_preflight.sh` |
 | Firmware provenance report | **implemented + unit-tested locally** (digest via local stub) | `ZineROM/engine/firmware-metadata.sh`, `tests/test_firmware_metadata.sh` |
 | Boot-evidence gate | **implemented + unit-tested locally** | `tests/test_build_profile_guard.sh` |
-| GitHub Actions pipeline | **configured, not executing** | every job dies in 3–4 s: account billing |
-| Remote build/artifact | **blocked** | see §5 |
+| GitHub Actions pipeline | **executing again (2026-12-02)** | `Validate` and `Engine tests` both green on `main`; billing blocker cleared |
+| Remote build/artifact | **running; A52s firmware download hit a runner disk limit, fixed in `warm-firmware-cache`** | see §5 |
 | A52s boot on hardware | **not verified, no evidence** | `ZineROM/configs/boot-evidence.conf` is empty by design |
 
 No A52s cross-generation build has ever been booted on hardware. Nothing in this
@@ -301,6 +301,23 @@ the honest state of the repository, not a UI bug.
 * Not enforced: a bootloader *version floor* (UN1CA uses one). That needs a
   verified A52s firmware range, which is still blocked on authentic metadata.
 
+### CI Now Brief fix + warm-cache disk fix (2026-12-02)
+
+* `verify_now_brief.sh` wrote its notes only to `$GITHUB_STEP_SUMMARY` when that
+  variable was set, so stdout was empty on GitHub-hosted runners and
+  `test_now_brief_gate.sh` failed with "successful check not reported" (it passed
+  locally, where the variable is unset). The script now always prints to stdout
+  and additionally appends the job summary; the test runs the checker with
+  `GITHUB_STEP_SUMMARY` set and requires both outputs. `ZineROM Engine tests` is
+  green on `main` (`53604b9`).
+* `warm-firmware-cache.yml` downloaded the ~5.5 GB A52s archive on a runner that
+  never freed space. `DOWNLOAD_FIRMWARE` keeps a working copy *and* a cache copy,
+  so the runner filled its disk (`No space left on device`) and even the job log
+  was lost. The workflow now runs the same `slimhub_actions` cleanup the build
+  uses, and records the resolved tuple in a tiny `firmware-identity.txt` artifact
+  before the download so the identity survives a download failure.
+  `tests/test_firmware_base_catalog.sh` asserts both.
+
 ### Patch plan in the preflight report (this cycle)
 
 * `validate_compatibility.sh` now records the resolved patch selection as a
@@ -372,42 +389,38 @@ the honest state of the repository, not a UI bug.
 
 ## 5. Blocker
 
-All GitHub Actions jobs fail in 3–4 s with:
+**Billing is resolved (2026-12-02).** `Validate ZineROM Engine (main)` and
+`ZineROM Engine tests` now execute and pass on `main`.
 
-> The job was not started because recent account payments have failed or your
-> spending limit needs to be increased. Please check the 'Billing & plans'
-> section in your settings.
+**Current blocker: GitHub-hosted runner disk.** The first
+`warm-firmware-cache` run for `SM-A528B` / `INS` resolved the tuple and started
+downloading, then died with
+`System.IO.IOException: No space left on device` after ~3.5 minutes; the job log
+was lost with the disk. Cause: `DOWNLOAD_FIRMWARE` writes the archive to `FW/`
+and then copies it into `.zinerom-firmware-cache/` (~2× the archive size), and
+that workflow had no cleanup step. Fixed by running `slimhub_actions` before the
+download and recording the resolved tuple first (see §3). The build workflow
+already had the same cleanup, so the build itself has ~50 GB free.
 
-Scope: account-wide (every workflow, since 2026-11-28T12:06Z).
-`actions/permissions.allowed_actions` is `all`, so this is billing only. No
-remote test or build can run until it is resolved.
-
-Evidence that the pipeline is otherwise wired correctly: run
-[46218225263](https://github.com/ZineFather/ZineROM-Engine/actions/runs/46218225263)
-was dispatched on 2026-11-29 with
-`STOCK_DEVICE=A52s`, `TARGET_DEVICE=SM-A528B`, `ONE_UI_GENERATION=6.1`,
-`OUTPUT_MODE=Full Integrated Installer ZIP`, `OUTPUT_FILESYSTEM=target-default`,
-`TARGET_DEVICE_CSC=INS`,
-`TARGET_FW_VERSION=A528BXXSAGXK2/A528BOJMAGXK2/A528BXXSAGXK2`. GitHub accepted
-every input and rendered the run name `ZineROM V3.3.6 · A52s · SM-A528B`; the job
-then failed in 2 s with zero steps executed — the billing message above, not a
-workflow error. Push runs 46218165822 / 46218165795 failed the same way.
+No A52s firmware was downloaded to the laptop; all downloads run on GitHub's
+runners. The owner's laptop only receives small status/metadata responses.
 
 ## 6. Next actionable task
 
-Capture one authentic A52s firmware pin in Actions with
-`samloader check-update -m SM-A528B -r <CSC>` (the billing blocker in §5 must be
-cleared first), record the resulting tuple with
-`ZineROM/engine/record-samloader-pin.sh --model SM-A528B --csc <CSC> --oneui 6.1
---version <PDA>/<CSC>/<MODEM> --source-url <https url>` (it appends
-`SM-A528B|<CSC>|6.1|<PDA>/<CSC>/<MODEM>|<url>` to
-`ZineROM/configs/samloader-version-pins.conf`), then dispatch
-`ZineROM Engine build` with:
-`STOCK_DEVICE=A52s`, `ONE_UI_GENERATION=6.1`, `OUTPUT_MODE=Full Integrated
-Installer ZIP`, `OUTPUT_FILESYSTEM=target-default`, `TARGET_DEVICE_CSC=Automatic`.
-Compare against the non-booting erofs package
-`ZineROM_A52s_V3.3.6.zip`
-(SHA-256 `9cc331990709ea5f5a66d03fa4c3d0c475dc2f09ecb5f174b424818eef6db7d7`).
+1. Re-run `Warm Samsung firmware cache` for `SM-A528B`, `CSC=INS`, Samloader,
+   empty version. Read the resolved tuple from the `firmware-identity-<run_id>`
+   artifact (tiny) or the job summary.
+2. Record it with
+   `ZineROM/engine/record-samloader-pin.sh --model SM-A528B --csc INS --oneui 6.1
+   --version <PDA>/<CSC>/<MODEM> --source-url <https url>` and commit.
+3. Dispatch `ZineROM Engine build` with `STOCK_DEVICE=A52s`,
+   `ONE_UI_GENERATION=6.1`, `TARGET_DEVICE=SM-A528B`, `OUTPUT_MODE=Full
+   Integrated Installer ZIP`, `OUTPUT_FILESYSTEM=target-default` and the exact
+   tuple (or `TARGET_DEVICE_CSC=Automatic` once the pin exists). Download the
+   produced ZIP only if the owner chooses; otherwise hand over the release link.
+4. Compare against the non-booting erofs package
+   `ZineROM_A52s_V3.3.6.zip`
+   (SHA-256 `9cc331990709ea5f5a66d03fa4c3d0c475dc2f09ecb5f174b424818eef6db7d7`).
 
 ## 7. Branch consolidation (2026-11-29, per owner request)
 

@@ -81,6 +81,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Check disk space
+        id: disk
+        shell: bash
+        run: |
+          set -euo pipefail
+          FREE_GB=$(df -BG "$GITHUB_WORKSPACE" | awk 'NR==2 {gsub("G","",$4); print $4}')
+          echo "Free space before cleanup: ${FREE_GB} GB"
+          echo "enough=$([ "$FREE_GB" -ge 50 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Remove unnecessary files
+        if: steps.disk.outputs.enough == 'false'
+        uses: rokibhasansagar/slimhub_actions@v25.42.5
+
       - name: Resolve exact firmware identity
         id: firmware
         env:
@@ -153,6 +166,32 @@ jobs:
             echo "key=zinerom-fw-v1-$KEY_HASH"
           } >> "$GITHUB_OUTPUT"
           echo "Resolved model: $MODEL; source: $SOURCE; version: $VERSION"
+
+      - name: Record resolved firmware identity
+        env:
+          MODEL: ${{ steps.firmware.outputs.model }}
+          VERSION: ${{ steps.firmware.outputs.version }}
+          CSC: ${{ inputs.CSC }}
+          SOURCE: ${{ inputs.FIRMWARE_SOURCE }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "### Resolved firmware identity"
+            echo ""
+            echo "- Model: \`$MODEL\`"
+            echo "- Source: \`$SOURCE\`"
+            echo "- CSC: \`$CSC\`"
+            echo "- Version: \`$VERSION\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          printf '%s|%s|%s\n' "$MODEL" "$CSC" "$VERSION" > firmware-identity.txt
+
+      - name: Upload resolved firmware identity
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-identity-${{ github.run_id }}
+          path: firmware-identity.txt
+          retention-days: 3
 
       - name: Restore firmware archive
         id: firmware-cache

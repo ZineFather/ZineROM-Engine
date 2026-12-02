@@ -27,6 +27,8 @@ grep -Fq -- "- Custom model" "$WARM"
 grep -Fq -- "- SamFW Direct Link" "$WARM"
 grep -Fq 'actions/cache/restore@v4' "$WARM"
 grep -Fq 'actions/cache/save@v4' "$WARM"
+grep -Fq 'slimhub_actions' "$WARM" || { echo "FAIL: cache workflow does not free runner disk before the large firmware download." >&2; exit 1; }
+grep -Fq 'firmware-identity.txt' "$WARM" || { echo "FAIL: cache workflow does not record the resolved firmware identity." >&2; exit 1; }
 grep -Fq 'zinerom-fw-v1-' "$BUILD"
 grep -Fq 'actions/cache/restore@v4' "$PREFLIGHT"
 grep -Fq 'actions/cache/save@v4' "$PREFLIGHT"
