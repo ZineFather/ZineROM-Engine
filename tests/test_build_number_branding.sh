@@ -32,7 +32,7 @@ ro.build.version.incremental=S711BXXU6CXH7
 ro.build.version.security_patch=2025-09-01
 ro.build.fingerprint=samsung/dm3qxx/dm3q:14/UP1A.231005.007/S711BXXU6CXH7:user/release-keys
 ro.build.PDA=S711BXXU6CXH7
-ro.build.version.oneui=60110
+ro.build.version.oneui=60101
 ro.system.build.version.release=14
 EOF
     cat > "$TMP/fw/product/etc/build.prop" <<'EOF'
@@ -53,7 +53,7 @@ assert_provenance() {
     [[ "$(read_prop "$system" ro.build.version.security_patch)" == "2025-09-01" ]] || fail "security patch changed."
     [[ "$(read_prop "$system" ro.build.fingerprint)" == "samsung/dm3qxx/dm3q:14/UP1A.231005.007/S711BXXU6CXH7:user/release-keys" ]] || fail "fingerprint changed."
     [[ "$(read_prop "$system" ro.build.PDA)" == "S711BXXU6CXH7" ]] || fail "PDA changed."
-    [[ "$(read_prop "$system" ro.build.version.oneui)" == "60110" ]] || fail "One UI property changed."
+    [[ "$(read_prop "$system" ro.build.version.oneui)" == "60101" ]] || fail "One UI property changed."
 }
 
 export ROM_NAME=ZineROM

@@ -13,7 +13,7 @@
 # Why a reader instead of a case statement in every script: the engine used to
 # hardcode `6.1 -> 60100` in the compatibility preflight, the A52s preflight,
 # the build-profile guard, the pin recorder, the CSC resolver and the donor
-# resolver. One UI 6.1.1 (60110) was therefore either rejected or compared as a
+# resolver. One UI 6.1.1 (60101) was therefore either rejected or compared as a
 # string ("6.1" != "60100"), which produced a false warning on a perfectly valid
 # 6.1 build. This file makes the map editable once and keeps every consumer in
 # agreement.

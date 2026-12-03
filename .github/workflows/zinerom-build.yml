@@ -35,7 +35,7 @@ on:
         default: "A52s"
 
       ONE_UI_GENERATION:
-        description: "Must match the extracted donor firmware properties; a mismatch stops the build. One UI 6.1 reports 60100 and One UI 6.1.1 reports 60110."
+        description: "Must match the extracted donor firmware properties; a mismatch stops the build. One UI 6.1 reports 60100 and One UI 6.1.1 reports 60101."
         required: true
         type: choice
         options:
