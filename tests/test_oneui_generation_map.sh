@@ -2,7 +2,7 @@
 # Regression tests for the One UI generation map and the One UI 6.1/6.1.1 bug.
 #
 # The engine used to hardcode `6.1 -> 60100` in several scripts. One UI 6.1.1
-# reports 60110, so selecting it was impossible, and firmware-metadata compared
+# reports 60101, so selecting it was impossible, and firmware-metadata compared
 # the label "6.1" against the code "60100" and warned on every correct build.
 # These tests pin the single source of truth and every consumer that matters.
 set -Eeuo pipefail
@@ -25,11 +25,16 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 # --------------------------------------------------------------- central map
 bash "$HELPER" validate >/dev/null
 [[ "$(bash "$HELPER" code 6.1)" == "60100" ]] || fail "6.1 must map to 60100."
-[[ "$(bash "$HELPER" code 6.1.1)" == "60110" ]] || fail "6.1.1 must map to 60110."
+[[ "$(bash "$HELPER" code 6.1.1)" == "60101" ]] || fail "6.1.1 must map to 60101."
 [[ "$(bash "$HELPER" android 6.1.1)" == "14" ]] || fail "6.1.1 must be Android 14."
 [[ "$(bash "$HELPER" sdk 6.1.1)" == "34" ]] || fail "6.1.1 must be SDK 34."
 [[ "$(bash "$HELPER" generation 60100)" == "6.1" ]] || fail "60100 must resolve to 6.1."
-[[ "$(bash "$HELPER" generation 60110)" == "6.1.1" ]] || fail "60110 must resolve to 6.1.1."
+[[ "$(bash "$HELPER" generation 60101)" == "6.1.1" ]] || fail "60101 must resolve to 6.1.1."
+# 60110 is not a Samsung One UI 6.1.1 value (a real 6.1.1 firmware reports
+# 60101); it must never be accepted as 6.1.1 again.
+if bash "$HELPER" generation 60110 >/dev/null 2>&1; then
+    fail "60110 must not resolve to any generation."
+fi
 bash "$HELPER" known 6.1.1 >/dev/null || fail "6.1.1 must be known."
 if bash "$HELPER" known 6.5 >/dev/null 2>&1; then fail "6.5 must not be known."; fi
 bash "$HELPER" list | grep -qx '6.1.1' || fail "the generation list omits 6.1.1."
@@ -80,20 +85,20 @@ grep -q 'Requested / detected One UI: 6.1 / 60100' "$TMP/out/61.md"
 grep -q 'One UI 6.1.1' "$TMP/out/61.md" || fail "the report matrix omits One UI 6.1.1."
 ! grep -q 'unsupported One UI generation' "$TMP/out/61.log" || fail "6.1 was rejected."
 
-# 6.1.1 / 60110 is a distinct generation and must be accepted.
+# 6.1.1 / 60101 is a distinct generation and must be accepted.
 cat > "$FW/system/system/build.prop" <<'EOF'
-ro.build.version.oneui=60110
+ro.build.version.oneui=60101
 ro.system.build.version.release=14
 ro.vndk.version=30
 EOF
 ADD_CUSTOM_FEATURES=true bash "$PREFLIGHT" "$TARGET" "$FW" 6.1.1 full-installer ext4 "$TMP/out/611.md" > "$TMP/out/611.log" 2>&1
-grep -q 'Requested / detected One UI: 6.1.1 / 60110' "$TMP/out/611.md"
+grep -q 'Requested / detected One UI: 6.1.1 / 60101' "$TMP/out/611.md"
 grep -q '| 5 | APPLY_CUSTOM_FEATURES |' "$TMP/out/611.md" \
     || fail "the patch catalog did not accept One UI 6.1.1."
 
-# Selecting 6.1 against a 60110 package must name 6.1.1, not just print numbers.
+# Selecting 6.1 against a 60101 package must name 6.1.1, not just print numbers.
 if bash "$PREFLIGHT" "$TARGET" "$FW" 6.1 full-installer ext4 "$TMP/out/wrong.md" > "$TMP/out/wrong.log" 2>&1; then
-    fail "a 6.1 request against 60110 firmware was accepted."
+    fail "a 6.1 request against 60101 firmware was accepted."
 fi
 grep -q "(One UI 6.1.1)" "$TMP/out/wrong.log" || fail "the mismatch message does not name One UI 6.1.1."
 grep -q 'select that generation instead' "$TMP/out/wrong.log" || fail "the mismatch message is not actionable."

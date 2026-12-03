@@ -25,7 +25,7 @@ fi
 [[ -n "$TARGET_MODEL" ]] || { echo "ERROR: target has no exact model identity." >&2; exit 1; }
 case "$TARGET_NAME" in A52s|A15|A16|A24) ;; *) echo "ERROR: unsupported output target '$TARGET_NAME'." >&2; exit 1 ;; esac
 # The generation<->code<->Android mapping lives in one table so a new generation
-# (notably One UI 6.1.1 / 60110) is added once and every consumer agrees.
+# (notably One UI 6.1.1 / 60101) is added once and every consumer agrees.
 COMPAT_ROOT="${ZINEROM_REPO_ROOT:-$(cd "$TARGET_DIR/../.." && pwd)}"
 ONEUI_HELPER="$COMPAT_ROOT/ZineROM/engine/oneui-generation.sh"
 if ! bash "$ONEUI_HELPER" known "$REQUESTED_UI" >/dev/null 2>&1; then
@@ -59,7 +59,7 @@ ACTUAL_UI="$(prop ro.build.version.oneui)"
 ACTUAL_ANDROID="$(prop ro.system.build.version.release)"
 [[ -n "$ACTUAL_ANDROID" ]] || ACTUAL_ANDROID="$(prop ro.build.version.release)"
 # Name the generation the firmware actually reports, so a 6.1 request against a
-# 6.1.1 (60110) package says exactly what to select instead of only printing two
+# 6.1.1 (60101) package says exactly what to select instead of only printing two
 # numbers.
 ACTUAL_GENERATION=""
 if [[ -n "$ACTUAL_UI" ]]; then

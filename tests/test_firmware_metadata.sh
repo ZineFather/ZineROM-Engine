@@ -148,7 +148,7 @@ grep -q '"declared_model": "SM-S911B"' "$TMP/out/mismatch.json"
 
 # ------------------------------------------ One UI 6.1 / 6.1.1 normalization
 # The label "6.1" must be compared as its numeric code (60100), not as a
-# string, and 6.1.1 (60110) must be its own generation. A correct request is
+# string, and 6.1.1 (60101) must be its own generation. A correct request is
 # silent; a mismatched request names the generation the firmware actually is.
 PATH="$TMP/bin:$PATH" bash "$SCRIPT" \
     --firmware-dir "$TMP/fw" --output "$TMP/out/same-61.json" \
@@ -159,7 +159,7 @@ if grep -q 'WARNING: requested One UI' "$TMP/out/same-61.log"; then
 fi
 mkdir -p "$TMP/fw611/system/system"
 cp "$TMP/fw/system/system/build.prop" "$TMP/fw611/system/system/build.prop"
-sed -i 's/^ro.build.version.oneui=60100/ro.build.version.oneui=60110/' "$TMP/fw611/system/system/build.prop"
+sed -i 's/^ro.build.version.oneui=60100/ro.build.version.oneui=60101/' "$TMP/fw611/system/system/build.prop"
 PATH="$TMP/bin:$PATH" bash "$SCRIPT" \
     --firmware-dir "$TMP/fw611" --output "$TMP/out/same-611.json" \
     --oneui 6.1.1 --archive-dir "$TMP/empty-archive" \
@@ -171,7 +171,7 @@ PATH="$TMP/bin:$PATH" bash "$SCRIPT" \
     --firmware-dir "$TMP/fw611" --output "$TMP/out/mismatch-611.json" \
     --oneui 6.1 --archive-dir "$TMP/empty-archive" \
     > "$TMP/out/mismatch-611.log" 2>&1
-grep -q 'WARNING: requested One UI 6.1 but the extracted firmware reports 60110' "$TMP/out/mismatch-611.log"
+grep -q 'WARNING: requested One UI 6.1 but the extracted firmware reports 60101' "$TMP/out/mismatch-611.log"
 grep -q 'The firmware reports One UI 6.1.1' "$TMP/out/mismatch-611.log"
 
 # ------------------------------------------------------- fail-closed behaviour

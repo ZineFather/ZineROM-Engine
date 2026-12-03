@@ -395,7 +395,7 @@ the honest state of the repository, not a UI bug.
 
 * **Generation map**: `ZineROM/configs/oneui-generations.conf` is now the only
   generation→code→Android→SDK table; `ZineROM/engine/oneui-generation.sh` reads
-  it and validates it. One UI 6.1.1 → `60110`, Android 14, SDK 34 is declared
+  it and validates it. One UI 6.1.1 → `60101`, Android 14, SDK 34 is declared
   alongside 6.1 → `60100`. Every script that carried a duplicated `case` table
   (`validate_compatibility.sh`, `validate-build-profile.sh`,
   `firmware-metadata.sh`, `generation-profile.sh`, `resolve-donor.sh`,

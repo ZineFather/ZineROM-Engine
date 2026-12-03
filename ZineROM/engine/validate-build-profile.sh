@@ -96,7 +96,7 @@ if [[ "$folder" == "A52s" && "$oneui" != "6.1" && "$oneui" != "6.1.1" ]]; then
     fi
   done
 fi
-# One UI 6.1.1 is a different framework generation (60110) on the same Android
+# One UI 6.1.1 is a different framework generation (60101) on the same Android
 # 14 base as the A52s' stock 6.1, so the stock 6.1 kernel/vendor remains the
 # declared base. It is still an experimental port: compatibility.conf requires
 # explicit acknowledgement and no boot evidence exists.

@@ -2,7 +2,7 @@
 
 ZineROM Engine must know which Samsung One UI generation a firmware tree is,
 because the number in `ro.build.version.oneui` is **not** the same as the
-marketing label. One UI 6.1 is `60100`; One UI 6.1.1 is `60110`. They are
+marketing label. One UI 6.1 is `60100`; One UI 6.1.1 is `60101`. They are
 different framework generations built on the same Android 14 base.
 
 Historically every engine script hardcoded its own `case` table:
@@ -17,7 +17,7 @@ esac
 That duplication caused two real bugs:
 
 1. **One UI 6.1.1 could not be selected.** There was no `6.1.1` arm, so a
-   60110 firmware was rejected as an unknown generation.
+   60101 firmware was rejected as an unknown generation.
 2. **Correct One UI 6.1 builds warned.** `firmware-metadata.sh` compared the
    label `6.1` against the code `60100` and printed a false mismatch warning on
    every correct build.
@@ -35,7 +35,7 @@ Shipped rows:
 | One UI | `ro.build.version.oneui` | Android | SDK |
 | --- | --- | --- | --- |
 | 6.1 | 60100 | 14 | 34 |
-| 6.1.1 | 60110 | 14 | 34 |
+| 6.1.1 | 60101 | 14 | 34 |
 | 7.0 | 70000 | 15 | 35 |
 | 8.0 | 80000 | 16 | 36 |
 | 8.5 | 80500 | 16 | 36 |
@@ -47,10 +47,10 @@ Shipped rows:
 bash ZineROM/engine/oneui-generation.sh validate      # fail closed on bad rows
 bash ZineROM/engine/oneui-generation.sh list          # 6.1, 6.1.1, 7.0, ...
 bash ZineROM/engine/oneui-generation.sh known 6.1.1   # exit 0 / 1
-bash ZineROM/engine/oneui-generation.sh code 6.1.1    # 60110
+bash ZineROM/engine/oneui-generation.sh code 6.1.1    # 60101
 bash ZineROM/engine/oneui-generation.sh android 6.1.1 # 14
 bash ZineROM/engine/oneui-generation.sh sdk 6.1.1     # 34
-bash ZineROM/engine/oneui-generation.sh generation 60110 # 6.1.1
+bash ZineROM/engine/oneui-generation.sh generation 60101 # 6.1.1
 bash ZineROM/engine/oneui-generation.sh regex         # ^(6[.]1|6[.]1[.]1|...)$
 ```
 
@@ -83,7 +83,7 @@ report.
 
 ## One UI 6.1.1 on the A52s
 
-The A52s shipped One UI 6.1 (`60100`). One UI 6.1.1 (`60110`) is a different
+The A52s shipped One UI 6.1 (`60100`). One UI 6.1.1 (`60101`) is a different
 framework generation on the same Android 14 base, so the A52s retains its own
 Android 14 vendor, kernel and HAL.
 
