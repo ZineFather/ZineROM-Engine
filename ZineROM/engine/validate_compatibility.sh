@@ -24,7 +24,6 @@ if [[ "$OUTPUT_MODE" == recovery-images && ${#PARTITION_LIST[@]} -ne 3 ]]; then
 fi
 [[ -n "$TARGET_MODEL" ]] || { echo "ERROR: target has no exact model identity." >&2; exit 1; }
 case "$TARGET_NAME" in A52s|A15|A16|A24) ;; *) echo "ERROR: unsupported output target '$TARGET_NAME'." >&2; exit 1 ;; esac
-case "$REQUESTED_UI" in 6.1|7.0|8.0|8.5|9.0) ;; *) echo "ERROR: unsupported One UI generation '$REQUESTED_UI'." >&2; exit 1 ;; esac
 case "$OUTPUT_MODE" in dsu|recovery-images|full-installer) ;; *) echo "ERROR: unsupported output mode '$OUTPUT_MODE'." >&2; exit 1 ;; esac
 case "$FILESYSTEM" in erofs|ext4|f2fs) ;; *) echo "ERROR: unsupported filesystem '$FILESYSTEM'." >&2; exit 1 ;; esac
 if [[ "$OUTPUT_MODE" == dsu && "$FILESYSTEM" != ext4 ]]; then
@@ -34,13 +33,17 @@ fi
 # default) must never reach image generation or packaging.
 COMPAT_ROOT="${ZINEROM_REPO_ROOT:-$(cd "$TARGET_DIR/../.." && pwd)}"
 bash "$COMPAT_ROOT/ZineROM/engine/resolve-filesystem.sh" "$TARGET_DIR" "$FILESYSTEM" >/dev/null
-case "$REQUESTED_UI" in
- 6.1) EXPECTED_UI=60100; EXPECTED_ANDROID=14 ;;
- 7.0) EXPECTED_UI=70000; EXPECTED_ANDROID=15 ;;
- 8.0) EXPECTED_UI=80000; EXPECTED_ANDROID=16 ;;
- 8.5) EXPECTED_UI=80500; EXPECTED_ANDROID=16 ;;
- 9.0) EXPECTED_UI=90000; EXPECTED_ANDROID=17 ;;
-esac
+# One UI identity is decoded in exactly one place. One UI 6.1 reports
+# ro.build.version.oneui=60100 and One UI 6.1.1 reports 60101; treating them
+# as one generation is what made a 6.1.1 source fail late in the build.
+ONEUI_TOOL="$COMPAT_ROOT/ZineROM/engine/oneui-version.sh"
+[[ -f "$ONEUI_TOOL" ]] || { echo "ERROR: One UI version decoder is missing: $ONEUI_TOOL" >&2; exit 1; }
+if ! bash "$ONEUI_TOOL" check "$REQUESTED_UI" >/dev/null 2>&1; then
+ echo "ERROR: unsupported One UI generation '$REQUESTED_UI' (allowed: $(bash "$ONEUI_TOOL" list | tr '\n' ' '))." >&2
+ exit 1
+fi
+EXPECTED_UI="$(bash "$ONEUI_TOOL" code "$REQUESTED_UI")"
+EXPECTED_ANDROID="$(bash "$ONEUI_TOOL" android "$REQUESTED_UI")"
 prop() {
  local key="$1" value=""
  for file in "$FIRMWARE_DIR"/system/system/build.prop "$FIRMWARE_DIR"/system/build.prop "$FIRMWARE_DIR"/product/build.prop "$FIRMWARE_DIR"/vendor/build.prop; do
@@ -53,7 +56,20 @@ prop() {
 ACTUAL_UI="$(prop ro.build.version.oneui)"
 ACTUAL_ANDROID="$(prop ro.system.build.version.release)"
 [[ -n "$ACTUAL_ANDROID" ]] || ACTUAL_ANDROID="$(prop ro.build.version.release)"
-[[ "$ACTUAL_UI" == "$EXPECTED_UI" ]] || { echo "ERROR: requested One UI $REQUESTED_UI requires ro.build.version.oneui=$EXPECTED_UI; extracted firmware reports '$ACTUAL_UI'." >&2; exit 1; }
+# The source generation is decoded, not rounded: 60101 is One UI 6.1.1, never
+# 6.1. A mismatch names both generations and the exact raw value before any
+# partition, patch or image work starts.
+DETECTED_UI="$(bash "$ONEUI_TOOL" decode "$ACTUAL_UI" 2>/dev/null || true)"
+[[ -n "$DETECTED_UI" ]] || { echo "ERROR: extracted firmware reports an unparseable One UI value '${ACTUAL_UI:-missing}' (ro.build.version.oneui); refusing to guess the generation." >&2; exit 1; }
+if [[ "$DETECTED_UI" != "$REQUESTED_UI" ]]; then
+ if bash "$ONEUI_TOOL" check "$DETECTED_UI" >/dev/null 2>&1; then
+  HINT=" Select One UI $DETECTED_UI (ro.build.version.oneui=$ACTUAL_UI) instead; the source is not One UI $REQUESTED_UI ($EXPECTED_UI)."
+ else
+  HINT=" This firmware generation is not selectable by the engine."
+ fi
+ echo "ERROR: requested One UI $REQUESTED_UI requires ro.build.version.oneui=$EXPECTED_UI; the extracted firmware reports One UI $DETECTED_UI (ro.build.version.oneui=$ACTUAL_UI).$HINT" >&2
+ exit 1
+fi
 [[ "$ACTUAL_ANDROID" == "$EXPECTED_ANDROID" ]] || { echo "ERROR: requested One UI $REQUESTED_UI expects Android $EXPECTED_ANDROID; extracted firmware reports '$ACTUAL_ANDROID'." >&2; exit 1; }
 if [[ "$TARGET_NAME" == A52s && "$CHIPSET" != Qualcomm ]]; then
  echo "ERROR: A52s target must identify the Snapdragon platform as Qualcomm; got '$CHIPSET'." >&2; exit 1
@@ -277,14 +293,17 @@ mkdir -p "$(dirname "$REPORT")"
  printf -- '- Result: source generation and target layout checks passed\n'
  printf -- '- Target: %s (%s), chipset %s\n' "$TARGET_NAME" "$TARGET_MODEL" "$CHIPSET"
  printf -- '- Requested / detected One UI: %s / %s (ro.build.version.oneui=%s)\n' "$REQUESTED_UI" "$ACTUAL_UI" "$ACTUAL_UI"
+ if [[ "$DETECTED_UI" != "$ACTUAL_UI" ]]; then
+  printf -- '- Detected firmware generation: One UI %s (patch digits are not rounded away)\n' "$DETECTED_UI"
+ fi
  printf -- '- Android: %s; source firmware: %s\n' "$ACTUAL_ANDROID" "$SOURCE_FIRMWARE"
  printf -- '- Output mode: %s; filesystem: %s\n\n' "$OUTPUT_MODE" "$FILESYSTEM"
- printf '## Compatibility matrix\n\n| Component | One UI 6.1 | One UI 7 | One UI 8 | One UI 8.5 | One UI 9 |\n|---|---|---|---|---|---|\n'
+ printf '## Compatibility matrix\n\n| Component | One UI 6.1 | One UI 6.1.1 | One UI 7 | One UI 8 | One UI 8.5 | One UI 9 |\n|---|---|---|---|---|---|---|\n'
  printf '| Framework generation |'
- for generation in 6.1 7.0 8.0 8.5 9.0; do if [[ "$REQUESTED_UI" == "$generation" ]]; then printf ' source property matched; port unverified |'; else printf ' not selected in this run |'; fi; done
+ for generation in 6.1 6.1.1 7.0 8.0 8.5 9.0; do if [[ "$REQUESTED_UI" == "$generation" ]]; then printf ' source property matched; port unverified |'; else printf ' not selected in this run |'; fi; done
  printf '\n| Kernel, firmware, HAL, VINTF, SELinux |'
- for generation in 6.1 7.0 8.0 8.5 9.0; do printf ' %s |' "$(profile_matrix_cell "$generation")"; done
- printf '\n| Patch support | declared metadata; runtime unverified | declared metadata; runtime unverified | declared metadata; runtime unverified | declared metadata; runtime unverified | declared metadata; runtime unverified |\n\n'
+ for generation in 6.1 6.1.1 7.0 8.0 8.5 9.0; do printf ' %s |' "$(profile_matrix_cell "$generation")"; done
+ printf '\n| Patch support | declared metadata; runtime unverified | declared metadata; runtime unverified | declared metadata; runtime unverified | declared metadata; runtime unverified | declared metadata; runtime unverified | declared metadata; runtime unverified |\n\n'
  printf '| Component | Status | Evidence |\n|---|---|---|\n'
  printf '| Framework source | SOURCE MATCH | Selected generation equals extracted build properties; target port remains unverified. Profile declares framework: %s. |\n' "$(profile_state framework)"
  printf '| Kernel/config | UNVERIFIED | %s; profile declares kernel: %s - %s |\n' "$KERNEL" "$(profile_state kernel)" "$(profile_detail kernel)"

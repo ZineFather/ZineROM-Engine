@@ -92,7 +92,7 @@ while IFS= read -r line; do
     generation="$(printf '%s' "$line" | awk -F'|' '{ print $3 }')"
     [[ "$model" =~ ^SM-[A-Z0-9]{5,8}$ ]] || { echo "FAIL: pin model '$model' is not a Samsung model id." >&2; exit 1; }
     [[ "$csc" =~ ^[A-Z0-9]{3}$ ]] || { echo "FAIL: pin CSC '$csc' is not three characters." >&2; exit 1; }
-    case "$generation" in 6.1|7.0|8.0|8.5|9.0) ;; *) echo "FAIL: pin generation '$generation' is unsupported." >&2; exit 1 ;; esac
+    case "$generation" in 6.1|6.1.1|7.0|8.0|8.5|9.0) ;; *) echo "FAIL: pin generation '$generation' is unsupported." >&2; exit 1 ;; esac
 done < "$PINS"
 
 # The policy file must stay parseable and must not claim more than it can show.

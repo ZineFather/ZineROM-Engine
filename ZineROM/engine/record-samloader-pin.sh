@@ -55,7 +55,7 @@ csc="${csc^^}"
 [[ "$model" =~ ^SM-[A-Z0-9]{5,8}$ ]] || { echo "ERROR: invalid Samsung model '$model'." >&2; exit 1; }
 [[ "$csc" =~ ^[A-Z0-9]{3}$ ]] || { echo "ERROR: CSC must be exactly three alphanumeric characters." >&2; exit 1; }
 case "$generation" in
-    6.1|7.0|8.0|8.5|9.0) ;;
+    6.1|6.1.1|7.0|8.0|8.5|9.0) ;;
     *) echo "ERROR: unsupported One UI generation '$generation'." >&2; exit 1 ;;
 esac
 

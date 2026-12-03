@@ -30,7 +30,7 @@
 set -Eeuo pipefail
 
 usage() {
-    echo "Usage: $0 <target-folder|profile-id> <oneui: 6.1|7.0|8.0|8.5|9.0> [model|Automatic]" >&2
+    echo "Usage: $0 <target-folder|profile-id> <oneui: 6.1|6.1.1|7.0|8.0|8.5|9.0> [model|Automatic]" >&2
     exit 2
 }
 
@@ -40,7 +40,7 @@ generation="$2"
 requested="${3:-Automatic}"
 
 case "$generation" in
-    6.1|7.0|8.0|8.5|9.0) ;;
+    6.1|6.1.1|7.0|8.0|8.5|9.0) ;;
     *) echo "ERROR: unsupported One UI generation '$generation'." >&2; exit 2 ;;
 esac
 
@@ -71,7 +71,7 @@ if [[ -f "$TABLE" ]]; then
         /^[[:space:]]*(#|$)/ { next }
         NF != 5 { print "field count " NF " in: " $0; next }
         $1 !~ /^SM-[A-Z0-9]{5,8}$/ { print "invalid model in: " $0; next }
-        $2 != "6.1" && $2 != "7.0" && $2 != "8.0" && $2 != "8.5" && $2 != "9.0" { print "invalid generation in: " $0; next }
+        $2 != "6.1" && $2 != "6.1.1" && $2 != "7.0" && $2 != "8.0" && $2 != "8.5" && $2 != "9.0" { print "invalid generation in: " $0; next }
         $3 != "Qualcomm" && $3 != "Exynos" && $3 != "MediaTek" && $3 != "Unknown" { print "invalid chipset in: " $0; next }
         $4 != "documented" { print "invalid status in: " $0; next }
         { key = $1 "|" $2; if (seen[key]++) print "duplicate row for " $1 " / " $2 }

@@ -108,6 +108,14 @@ fw_device="$(prop ro.product.system.device)"
 [[ -n "$fw_device" ]] || fw_device="$(prop ro.product.device)"
 [[ -n "$fw_device" ]] || fw_device="$(prop ro.product.vendor.device)"
 fw_oneui="$(prop ro.build.version.oneui)"
+# Decode the raw value instead of comparing digits: One UI 6.1 is 60100 and
+# One UI 6.1.1 is 60101, so a raw string comparison reports a false mismatch
+# for 6.1.1 and a false match for 60101 against a 6.1 request.
+ONEUI_TOOL="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/oneui-version.sh"
+fw_oneui_decoded=""
+if [[ -n "$fw_oneui" && -f "$ONEUI_TOOL" ]]; then
+    fw_oneui_decoded="$(bash "$ONEUI_TOOL" decode "$fw_oneui" 2>/dev/null || true)"
+fi
 fw_android="$(prop ro.system.build.version.release)"
 [[ -n "$fw_android" ]] || fw_android="$(prop ro.build.version.release)"
 fw_pda="$(prop ro.build.PDA)"
@@ -133,8 +141,8 @@ json_or_null() {
     if [[ -n "$1" ]]; then json_string "$1"; else printf 'null'; fi
 }
 
-if [[ -n "$declared_oneui" && -n "$fw_oneui" && "$declared_oneui" != "$fw_oneui" ]]; then
-    echo "WARNING: requested One UI $declared_oneui but the extracted firmware reports $fw_oneui." >&2
+if [[ -n "$declared_oneui" && -n "$fw_oneui_decoded" && "$declared_oneui" != "$fw_oneui_decoded" ]]; then
+    echo "WARNING: requested One UI $declared_oneui but the extracted firmware reports One UI $fw_oneui_decoded (ro.build.version.oneui=$fw_oneui)." >&2
 fi
 if [[ -n "$declared_model" && -n "$fw_model" && "$declared_model" != "$fw_model" ]]; then
     echo "WARNING: declared model $declared_model but the extracted firmware reports $fw_model." >&2
@@ -198,6 +206,7 @@ mkdir -p "$(dirname "$output")"
     printf '    "model": %s,\n' "$(json_or_null "$fw_model")"
     printf '    "codename": %s,\n' "$(json_or_null "$fw_device")"
     printf '    "one_ui": %s,\n' "$(json_or_null "$fw_oneui")"
+    printf '    "one_ui_decoded": %s,\n' "$(json_or_null "$fw_oneui_decoded")"
     printf '    "android": %s,\n' "$(json_or_null "$fw_android")"
     printf '    "pda": %s,\n' "$(json_or_null "$fw_pda")"
     printf '    "csc": %s,\n' "$(json_or_null "$fw_csc")"
@@ -243,4 +252,4 @@ closes="$(tr -cd '}' < "$output" | wc -c | tr -d ' ')"
 [[ "$opens" -eq "$closes" ]] || fail "generated report has unbalanced braces ($opens '{' vs $closes '}')."
 
 printf 'Firmware metadata written to %s (model %s, One UI %s, Android %s, %s archive(s)).\n' \
-    "$output" "${fw_model:-unknown}" "${fw_oneui:-unknown}" "${fw_android:-unknown}" "$archive_count"
+    "$output" "${fw_model:-unknown}" "${fw_oneui_decoded:-unknown}" "${fw_android:-unknown}" "$archive_count"

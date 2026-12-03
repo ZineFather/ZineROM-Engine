@@ -22,7 +22,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 REGISTRY="${ZINEROM_TARGET_REGISTRY:-$ROOT/ZineROM/configs/targets.conf}"
 BASE="${DEVICES_DIR:-$ROOT/target}"
 MATRIX="${ZINEROM_CAMERA_MATRIX:-$ROOT/ZineROM/configs/camera-compatibility.conf}"
-SUPPORTED_ONEUI="6.1 7.0 8.0 8.5 9.0"
+SUPPORTED_ONEUI="6.1 6.1.1 7.0 8.0 8.5 9.0"
 STATES="integrated config-only unsupported"
 DEP_TOKENS="camera-hal camera-provider isp-vendor-libs exynos-isp-libs vintf-declarations camera-xml selinux-rules"
 

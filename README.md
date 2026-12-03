@@ -118,16 +118,18 @@ package, or boot evidence.
 
 The current remote build workflow exposes these donor generations:
 
-* **One UI 6.1** — Android 14
+* **One UI 6.1** — Android 14 (`ro.build.version.oneui=60100`)
+* **One UI 6.1.1** — Android 14 (`ro.build.version.oneui=60101`)
 * **One UI 7.0** — Android 15
 * **One UI 8.0** — Android 16
 * **One UI 8.5** — Android 16
 
-The workflow checks the extracted donor's `ro.build.version.oneui` and Android release before applying patch modules. One UI 9.x is not selectable in this build pipeline yet; it must not be treated as supported merely because another source branch contains related work.
+The workflow checks the extracted donor's `ro.build.version.oneui` and Android release before applying patch modules. `ZineROM/engine/oneui-version.sh` is the only decoder of that property: One UI 6.1 and One UI 6.1.1 are separate generations, so a 6.1.1 source selected as 6.1 stops with `reports One UI 6.1.1 (ro.build.version.oneui=60101)` and the generation to select instead, rather than failing later in the pipeline. An unknown revision (for example `70001`) is named as `7.0.1` and refused instead of being rounded to a selectable generation. One UI 9.x is not selectable in this build pipeline yet; it must not be treated as supported merely because another source branch contains related work.
 
 Compatibility states are deliberately separate from boot testing:
 
 * **A52s / One UI 6.1:** native-generation source path is configured.
+* **A52s / One UI 6.1.1:** experimental; the A52s never shipped it, so `generation-profiles.conf` records its framework, vendor, kernel, HAL and SELinux components as `missing` and a build names them instead of pretending a 6.1 configuration fits.
 * **A52s / One UI 7.0, 8.0, 8.5:** blocked until explicit A52s kernel and vendor profile evidence is supplied. Acknowledging an experimental port does not bypass missing evidence.
 * **A15, A16, A24:** candidate build paths are configured, but generation-specific device compatibility remains unverified.
 
@@ -395,7 +397,7 @@ bash ZineROM/engine/ota-package.sh verify --target SM-A528B \
 ```
 
 Manifests are device-gated (model, installer id, verified filesystem, firmware
-build, One UI generation from `6.1 7.0 8.0 8.5 9.0`, and the device's own
+build, One UI generation from `6.1 6.1.1 7.0 8.0 8.5 9.0`, and the device's own
 `OTA=full`/`OTA=full incremental` declaration — a missing declaration or an
 undeclared mode exits `3`), carry the real SHA-256 and size, record the declared
 `ota_modes`, and state `boot_verified: false` and

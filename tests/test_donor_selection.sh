@@ -121,7 +121,7 @@ grep -q 'field count 4' "$TMP/err"
 while IFS='|' read -r model generation chipset status notes; do
     case "$model" in ''|'#'*) continue ;; esac
     [[ "$model" =~ ^SM-[A-Z0-9]{5,8}$ ]] || { echo "FAIL: bad model '$model'." >&2; exit 1; }
-    case "$generation" in 6.1|7.0|8.0|8.5|9.0) ;; *) echo "FAIL: bad generation '$generation'." >&2; exit 1 ;; esac
+    case "$generation" in 6.1|6.1.1|7.0|8.0|8.5|9.0) ;; *) echo "FAIL: bad generation '$generation'." >&2; exit 1 ;; esac
     [ "$status" = documented ] || { echo "FAIL: bad status '$status'." >&2; exit 1; }
     [ -n "$notes" ] || { echo "FAIL: row without notes: $model / $generation" >&2; exit 1; }
 done < "$TABLE"

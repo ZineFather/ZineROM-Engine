@@ -34,7 +34,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 REGISTRY="${ZINEROM_TARGET_REGISTRY:-$ROOT/ZineROM/configs/targets.conf}"
 BASE="${DEVICES_DIR:-$ROOT/target}"
 GENERATIONS="${ZINEROM_GENERATION_PROFILES:-$ROOT/ZineROM/configs/generation-profiles.conf}"
-SUPPORTED_ONEUI="6.1 7.0 8.0 8.5 9.0"
+SUPPORTED_ONEUI="6.1 6.1.1 7.0 8.0 8.5 9.0"
 STATES="native declared missing unknown"
 VENDOR_PARTITIONS="vendor odm vendor_dlkm odm_dlkm system_dlkm optics"
 
@@ -151,6 +151,7 @@ in_list() {
 expected_ui_digits() {
     case "$1" in
         6.1) printf '60100' ;;
+        6.1.1) printf '60101' ;;
         7.0) printf '70000' ;;
         8.0) printf '80000' ;;
         8.5) printf '80500' ;;

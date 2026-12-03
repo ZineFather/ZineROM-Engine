@@ -1,6 +1,6 @@
 # ZineROM Engine — autonomous engineering progress
 
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 Branch: `main` — the only branch. All prior topic branches were archived as
 `archive/<name>` tags and deleted (§7).
 Checkpoint tag: `checkpoint/pre-fs-policy-71d021d`
@@ -20,7 +20,8 @@ item is only "verified" when a command actually produced that result.
 | A52s bootloader-prefix gate | **implemented, wiring test passes locally; runtime test CI-only** | `tests/test_a52s_bootloader_gate.sh`, `tests/test_installer_safety.sh` |
 | File-based CSC resolver | **implemented + unit-tested locally** | `tests/test_csc_policy.sh` |
 | Pin catalog writer | **implemented + unit-tested locally** | `ZineROM/engine/record-samloader-pin.sh`, `tests/test_record_samloader_pin.sh` |
-| One UI 6.1/7/8/8.5/9 matrix | **implemented**, 7/8/8.5/9 `experimental` | `ZineROM/configs/compatibility.conf` |
+| One UI 6.1/6.1.1/7/8/8.5/9 matrix | **implemented**, 6.1.1/7/8/8.5 `experimental`, 9 `blocked` | `ZineROM/configs/compatibility.conf` |
+| One UI version decoding (6.1 vs 6.1.1) | **implemented + unit-tested locally** | `ZineROM/engine/oneui-version.sh`, `tests/test_oneui_version.sh` |
 | Per-generation component profile | **implemented + unit-tested locally** | `ZineROM/configs/generation-profiles.conf`, `tests/test_generation_profiles.sh`, `tests/test_compatibility_preflight.sh` |
 | Firmware provenance report | **implemented + unit-tested locally** (digest via local stub) | `ZineROM/engine/firmware-metadata.sh`, `tests/test_firmware_metadata.sh` |
 | Boot-evidence gate | **implemented + unit-tested locally** | `tests/test_build_profile_guard.sh` |
@@ -668,3 +669,51 @@ Honest limits: the A52s newer generations have no `native` vendor row, so
 One UI 6.1 vendor can be packaged. Nothing here proves boot, recovery
 acceptance, flashing, or a working vendor partition on the phone, and the A52s
 installer contract still does not declare `vendor` (reported as a warning).
+
+## One UI version identity: 6.1 vs 6.1.1 (Engine X)
+
+Problem: a One UI 6.1.1 source (`ro.build.version.oneui=60101`) was identified
+as One UI 6.1, the workflow choice offered only 6.1, the user selected 6.1, and
+the build failed late in the pipeline with an opaque mismatch.
+
+Root cause: every gate kept its own private `6.1|7.0|8.0|8.5|9.0` list and
+compared the raw property to a hard-coded `60100` expectation, so the patch
+digit was dropped and a real 6.1.1 source could never be selected correctly.
+
+* `ZineROM/engine/oneui-version.sh` (new): the single decoder/table. Samsung
+  encodes `major*10000 + minor*100 + patch`, so 6.1 = `60100`, 6.1.1 = `60101`.
+  `decode` keeps every digit, `normalize` accepts a generation or a raw code,
+  `from-prop` reads the extracted build.prop, and an unknown revision
+  (e.g. `70001` -> `7.0.1`) is named and refused, never rounded.
+* `validate_compatibility.sh`: decodes the extracted generation, requires it to
+  equal the requested generation, and prints both the detected generation and
+  the raw value plus the generation to select instead. An Android 14
+  maintenance release still maps to Android 14.
+* `firmware-metadata.sh`: records `one_ui` (raw) and `one_ui_decoded`, and
+  warns on a request/firmware disagreement in generations, not raw digits.
+* `generation-profile.sh`, `vendor-inclusion.sh`, `camera-compatibility.sh`,
+  `ota-package.sh`, `validate-build-profile.sh`, `resolve-donor.sh`,
+  `resolve-csc.sh`, `resolve-samloader-version.sh`, `record-samloader-pin.sh`,
+  `a52s-dual-firmware-preflight.sh`: all accept 6.1.1.
+* `generation-profiles.conf`: 8 A52s/6.1.1 rows (android + partitions
+  declared; framework, vendor, kernel, HAL, SELinux and patches `missing`,
+  because the A52s never shipped 6.1.1). `compatibility.conf` marks A52s/6.1.1
+  `experimental`; `camera-compatibility.conf` marks it `unsupported`.
+* `.github/workflows/zinerom-build.yml` and
+  `.github/workflows/a52s-dual-firmware-preflight.yml`: the selectors now
+  offer both 6.1 and 6.1.1; the Now Brief gate treats both as older than 7.0.
+* `tests/test_oneui_version.sh` (new): decoding, round-trip, non-collapse,
+  unknown-revision refusals, `from-prop`, the end-to-end refusal message, the
+  corrected 6.1.1 report with its missing components, the unchanged 6.1 path
+  and the wiring of every script/workflow/config. Wired into
+  `zinerom-validate.yml`; `test_csc_policy.sh`, `test_donor_selection.sh`,
+  `test_generation_profiles.sh` and `test_firmware_metadata.sh` updated.
+* Full local suite: every `tests/test_*.sh` passes except
+  `test_a52s_installer.sh` (needs `img2simg`, CI-only).
+
+Honest limits: the A52s never shipped One UI 6.1.1, so a 6.1.1 build is an
+acknowledged experimental port and is refused until `A52S_KERNEL_PROFILE` and
+`A52S_VENDOR_PROFILE` evidence and a `boot-verified` row exist. No 6.1.1
+firmware was downloaded in this environment: the raw `60101` mapping is proven
+by unit tests and by the reported device's own encoding, not by a full build
+run here.

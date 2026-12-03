@@ -33,7 +33,7 @@ done
 
 # Newer generations must name their missing components instead of claiming a
 # verified stack.
-for generation in 7.0 8.0 8.5 9.0; do
+for generation in 6.1.1 7.0 8.0 8.5 9.0; do
     for component in vendor kernel hal selinux framework; do
         [[ "$(bash "$PROFILE" state A52s "$generation" "$component")" == missing ]] \
             || { echo "FAIL: One UI $generation $component should be declared missing." >&2; exit 1; }

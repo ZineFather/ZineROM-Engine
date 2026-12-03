@@ -142,7 +142,8 @@ PATH="$TMP/bin:$PATH" bash "$SCRIPT" \
     --firmware-dir "$TMP/fw" --output "$TMP/out/mismatch.json" \
     --model SM-S911B --oneui 8.5 --archive-dir "$TMP/archive" \
     > "$TMP/out/mismatch.log" 2>&1
-grep -q 'WARNING: requested One UI 8.5 but the extracted firmware reports 60100' "$TMP/out/mismatch.log"
+grep -q 'WARNING: requested One UI 8.5 but the extracted firmware reports One UI 6.1 (ro.build.version.oneui=60100)' "$TMP/out/mismatch.log"
+grep -q '"one_ui_decoded": "6.1"' "$TMP/out/mismatch.json"
 grep -q 'WARNING: declared model SM-S911B but the extracted firmware reports SM-A528B' "$TMP/out/mismatch.log"
 grep -q '"declared_model": "SM-S911B"' "$TMP/out/mismatch.json"
 

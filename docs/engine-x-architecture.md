@@ -87,7 +87,7 @@ bash ZineROM/engine/ota-package.sh verify \
 
 The manifest is refused unless the target declares a model, an installer id, a
 verified filesystem contract, a firmware build identity and a One UI generation
-inside the selectable matrix (`6.1 7.0 8.0 8.5 9.0`). When the target config has
+inside the selectable matrix (`6.1 6.1.1 7.0 8.0 8.5 9.0`). When the target config has
 no `SOURCE`, the build is read from the exact matching row of
 `samloader-version-pins.conf`; zero or several matching rows fail closed. The A52s
 full-OTA path therefore uses its recorded pin
@@ -223,3 +223,36 @@ hardware.
   vendor, HAL and camera evidence is recorded per generation. The vendor gate
   therefore refuses `VENDOR=include` for those generations even though the
   declaration is accepted for the stock One UI 6.1.
+
+## 7. One UI version identity (`oneui-version.sh`)
+
+Samsung encodes the generation in `ro.build.version.oneui` as
+`major * 10000 + minor * 100 + patch`, so One UI 6.1 is `60100` and One UI
+6.1.1 is `60101`. Reading only the major digit collapsed a 6.1.1 source into
+"6.1": it was offered as 6.1 in the workflow choice, selected as 6.1, and the
+build then failed late with an opaque mismatch.
+
+`ZineROM/engine/oneui-version.sh` is now the single decoder and the single
+selectable list (`list`, `check`, `code`, `android`, `sdk`, `label`, `decode`,
+`normalize`, `from-prop`). Every gate, resolver and workflow reads it instead
+of keeping a private table:
+
+* `validate_compatibility.sh` decodes the extracted `ro.build.version.oneui`,
+  refuses a request that names a different generation, and prints both the
+  detected generation and the raw value ("reports One UI 6.1.1
+  (ro.build.version.oneui=60101)") plus the generation to select instead;
+* an unknown revision such as `70001` decodes to `7.0.1` and is refused, never
+  rounded to a selectable generation;
+* `firmware-metadata.sh` records `one_ui` (raw) and `one_ui_decoded` and warns
+  on a request/firmware disagreement;
+* the build choice, the A52s dual-firmware preflight, the donor, CSC, Samloader
+  and pin resolvers, OTA packaging, the generation profile reader, the camera and
+  vendor matrices all accept `6.1.1`;
+* `generation-profiles.conf`, `compatibility.conf` and
+  `camera-compatibility.conf` declare A52s One UI 6.1.1 as an experimental
+  cross-generation port whose framework, vendor, kernel, HAL and SELinux
+  components are `missing`, because the A52s never shipped it.
+
+`tests/test_oneui_version.sh` proves the decoding, the refusal, the report and
+that the 6.1 path still accepts a `60100` source. Nothing here claims that a
+One UI 6.1.1 build boots.

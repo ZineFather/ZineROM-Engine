@@ -44,11 +44,12 @@ on:
         default: "A52s"
 
       ONE_UI_GENERATION:
-        description: "Must match the extracted donor firmware properties; a mismatch stops the build."
+        description: "Must match the extracted donor firmware properties; a mismatch stops the build. One UI 6.1 reports ro.build.version.oneui=60100 and One UI 6.1.1 reports 60101, so they are separate choices."
         required: true
         type: choice
         options:
           - "6.1"
+          - "6.1.1"
           - "7.0"
           - "8.0"
           - "8.5"
@@ -445,7 +446,7 @@ jobs:
             "Full Integrated Installer ZIP") COMPAT_MODE=full-installer ;;
             *) echo "::error::Unknown output mode: $OUTPUT_MODE"; exit 1 ;;
           esac
-          if [[ "$ENABLE_NOW_BRIEF_CHECK" == "true" && "$ONE_UI_GENERATION" == "6.1" ]]; then
+          if [[ "$ENABLE_NOW_BRIEF_CHECK" == "true" && ( "$ONE_UI_GENERATION" == "6.1" || "$ONE_UI_GENERATION" == "6.1.1" ) ]]; then
             echo "::error::Now Brief requires One UI 7.0 or newer; disable the check or select a verified One UI 7+ base. No APK or device-property spoofing will be attempted."
             exit 1
           fi

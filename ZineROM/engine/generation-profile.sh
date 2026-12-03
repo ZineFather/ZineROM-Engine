@@ -22,7 +22,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PROFILES="${ZINEROM_GENERATION_PROFILES:-$ROOT/ZineROM/configs/generation-profiles.conf}"
 
 COMPONENTS="android framework vendor kernel hal selinux partitions patches"
-GENERATIONS="6.1 7.0 8.0 8.5 9.0"
+GENERATIONS="6.1 6.1.1 7.0 8.0 8.5 9.0"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 

@@ -26,7 +26,7 @@
 set -Eeuo pipefail
 
 usage() {
-    echo "Usage: $0 <model> <oneui: 6.1|7.0|8.0|8.5|9.0> [CSC]" >&2
+    echo "Usage: $0 <model> <oneui: 6.1|6.1.1|7.0|8.0|8.5|9.0> [CSC]" >&2
     exit 2
 }
 
@@ -40,7 +40,7 @@ if [[ ! "$model" =~ ^SM-[A-Z0-9]{5,8}$ ]]; then
     exit 2
 fi
 case "$generation" in
-    6.1|7.0|8.0|8.5|9.0) ;;
+    6.1|6.1.1|7.0|8.0|8.5|9.0) ;;
     *) echo "ERROR: unsupported One UI generation '$generation'." >&2; exit 2 ;;
 esac
 # `Automatic` (any casing) is a request to derive the CSC from the pins, which

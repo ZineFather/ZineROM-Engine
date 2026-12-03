@@ -7,13 +7,13 @@ COMPAT="${ZINEROM_COMPAT_REGISTRY:-$ROOT/ZineROM/configs/compatibility.conf}"
 EVIDENCE="${ZINEROM_BOOT_EVIDENCE:-$ROOT/ZineROM/configs/boot-evidence.conf}"
 
 usage() {
-  echo "Usage: $0 <target> <oneui: 6.1|7.0|8.0|8.5|9.0> <output: dsu|recovery-images|full-installer> [allow-experimental]" >&2
+  echo "Usage: $0 <target> <oneui: 6.1|6.1.1|7.0|8.0|8.5|9.0> <output: dsu|recovery-images|full-installer> [allow-experimental]" >&2
   exit 2
 }
 [[ $# -ge 3 && $# -le 4 ]] || usage
 target="$1"; oneui="$2"; output="$3"; acknowledge="${4:-false}"
 [[ -f "$REGISTRY" && -f "$COMPAT" ]] || { echo "ERROR: build registries are missing." >&2; exit 1; }
-case "$oneui" in 6.1|7.0|8.0|8.5|9.0) ;; *) echo "ERROR: unsupported One UI generation '$oneui'." >&2; exit 1;; esac
+case "$oneui" in 6.1|6.1.1|7.0|8.0|8.5|9.0) ;; *) echo "ERROR: unsupported One UI generation '$oneui'." >&2; exit 1;; esac
 case "$output" in dsu|recovery-images|full-installer) ;; *) echo "ERROR: unknown output mode '$output'." >&2; exit 1;; esac
 folder="$(awk -F'|' -v k="$target" '$1==k || $2==k || $3==k {print $1; exit}' "$REGISTRY")"
 [[ -n "$folder" && -d "$ROOT/target/$folder" ]] || { echo "ERROR: unknown or unavailable target '$target'." >&2; exit 1; }
@@ -58,7 +58,7 @@ if [[ -f "$EVIDENCE" ]]; then
     {
       if (NF != 4) { bad = 1; next }
       if ($1 !~ /^[A-Za-z0-9_]+$/) { bad = 1; next }
-      if ($2 !~ /^(6\.1|7\.0|8\.0|8\.5|9\.0)$/) { bad = 1; next }
+      if ($2 !~ /^(6\.1|6\.1\.1|7\.0|8\.0|8\.5|9\.0)$/) { bad = 1; next }
       if ($3 != "boot-verified" && $3 != "none") { bad = 1; next }
       if ($3 == "boot-verified" && $4 == "") { bad = 1; next }
     }
