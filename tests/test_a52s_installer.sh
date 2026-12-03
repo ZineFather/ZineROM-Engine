@@ -46,7 +46,7 @@ grep -q 'not an ext4 filesystem image' "$TEST_DIR/non-ext4.log"
 # The generic packager must accept a profile id as well as a target folder.
 bash "$GENERIC" A52s5G "$TEST_DIR/images" "$TEST_DIR/out/generic.zip" >/dev/null
 ( cd "$TEST_DIR/out" && sha256sum -c generic.zip.sha256 >/dev/null )
-unzip -p "$TEST_DIR/out/generic.zip" installer.conf | grep -q '^ZINEROM_TARGET=A52s$'
+grep -q '^ZINEROM_TARGET=A52s$' <<< "$(unzip -p "$TEST_DIR/out/generic.zip" installer.conf)"
 
 # Android sparse images must be expanded to raw bytes for recovery dd.
 img2simg "$TEST_DIR/images/system.img" "$TEST_DIR/images/system.sparse"

@@ -70,11 +70,15 @@ grep -q 'SM-S911B' "$TMP/err"
 grep -q 'Download catalog: SM-S911B is listed' "$TMP/err"
 
 # ------------------------------------------- generations with no donor at all
-for generation in 8.0 8.5; do
+for generation in 8.0; do
     expect_fail "A52s One UI $generation without a documented donor" bash "$RESOLVER" A52s "$generation"
     grep -q "no donor model is documented for One UI $generation" "$TMP/err"
     grep -q 'Enter an exact donor model' "$TMP/err"
 done
+
+# One UI 8.5 has a documented donor, recorded together with the A52s port profile.
+expect_value SM-S711B "A52s One UI 8.5" bash "$RESOLVER" A52s 8.5
+grep -q 'same chipset family as the target' "$TMP/err"
 
 # ------------------------------------------------------------- explicit donor
 expect_value SM-S921B "explicit custom donor" bash "$RESOLVER" A52s 8.5 SM-S921B

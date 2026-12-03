@@ -68,6 +68,7 @@ jobs:
             test_image_bundle.sh \
             test_a52s_dual_firmware_preflight.sh \
             test_a73_a52s_port_guide.sh \
+            test_a52s_oneui85_port.sh \
             test_build_workflow_feature_options.sh \
             test_camera_ui_flags.sh \
             test_camera_ui_all_profiles.sh \
@@ -78,6 +79,9 @@ jobs:
             test_now_brief_gate.sh \
             test_samloader_version_resolver.sh \
             test_record_samloader_pin.sh \
+            test_build_identity.sh \
+            test_device_profile.sh \
+            test_ota_package.sh \
             test_a52s_bootloader_gate.sh; do
             echo "::group::$test"
             bash "tests/$test"
