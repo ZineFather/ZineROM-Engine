@@ -15,7 +15,7 @@ Those values are recorded as **declared provenance**, not as A52s hardware suppo
 ## The three real blockers
 
 1. **schedtune cgroups.** The donor One UI 8.5 userspace expects the `schedtune` controller. The A52s stock `5.4.254` kernel does not provide it, so `SetupCgroups` failed and init rebooted with `bootstrap-apexd-failed`. The referenced port fixes this by making `schedtune` optional, redirecting `JoinCgroup` to `cpu`, and replacing `STunePreferIdle` with `UClampLatencySensitive` where available. `REQUIRED_CHECKS` keeps `SCHEDTUNE_CGROUPS_COMPAT`.
-2. **4 GiB lpmake overflow.** The bundled Android 11 `libsparse` stores `backed_block.len` as `unsigned int`, so coalescing blocks of a `system` image larger than 4 GiB overflows and `sparse_file_write` returns `EINVAL (-22)`. The fix widens that length to 64-bit; `REQUIRED_CHECKS` keeps `LPM_64BIT_BACKED_BLOCK_LEN`.
+2. **4 GiB lpmake overflow.** The bundled Android 11 `libsparse` stores `backed_block.len` as `unsigned int`, so coalescing blocks of a `system` image larger than 4 GiB overflows and `sparse_file_write` returns `EINVAL (-22)`. The fix widens that length to 64-bit; `REQUIRED_CHECKS` keeps `LPM_64BIT_BACKED_BLOCK_LEN`. `BUILD_SUPER_IMG` in `ZineROM/engine/ZineROM.sh` now refuses a 4 GiB+ input unless `ZINEROM_LPM_64BIT_BACKED_BLOCK_LEN=true` is set, so an unpatched `lpmake` fails before a broken `super.img` is published.
 3. **Filesystem.** ext4 only. `OUTPUT_FILESYSTEM=ext4` and `EXT4_OUTPUT` remain required checks.
 
 ## What is deliberately not claimed

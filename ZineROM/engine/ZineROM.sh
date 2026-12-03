@@ -3030,6 +3030,19 @@ BUILD_SUPER_IMG() {
             continue
         }
 
+        # The bundled lpmake is the upstream Android 11 build (see
+        # tools/lp/README.md), whose backed_block.len is a 32-bit field: a
+        # partition image of 4 GiB or more overflows it, and
+        # sparse_file_write fails with EINVAL (-22) only after the whole ROM
+        # has been built. Name the requirement here instead of publishing a
+        # super.img that lpmake could not pack.
+        if [ "$size" -ge 4294967296 ] && [ "${ZINEROM_LPM_64BIT_BACKED_BLOCK_LEN:-false}" != "true" ]; then
+            echo "- $name is $size bytes (4 GiB or more), which the bundled lpmake cannot pack." >&2
+            echo "  A 4 GiB+ input needs an lpmake with a 64-bit backed_block.len; the upstream Android 11 build fails sparse_file_write with EINVAL (-22)." >&2
+            echo "  Install a patched lpmake and set ZINEROM_LPM_64BIT_BACKED_BLOCK_LEN=true only then." >&2
+            return 1
+        fi
+
         echo "Adding: $part_name ($size bytes)"
 
         PARTITIONS+=" --partition ${part_name}:readonly:${size}:main"
