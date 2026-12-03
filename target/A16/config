@@ -15,5 +15,7 @@ TARGET_SOC=MT6789
 # ZineROM Engine target identity
 TARGET_NAME=A16
 TARGET_PROFILE=SM-A165F
+# Compact label appended to ro.build.display.id when SHOW_CUSTOM_BUILD_NUMBER=true.
+TARGET_BUILD_LABEL=A16
 TARGET_MODEL=SM-A165F
 INSTALLER_PARTITIONS=system product system_ext

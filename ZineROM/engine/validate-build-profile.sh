@@ -7,13 +7,17 @@ COMPAT="${ZINEROM_COMPAT_REGISTRY:-$ROOT/ZineROM/configs/compatibility.conf}"
 EVIDENCE="${ZINEROM_BOOT_EVIDENCE:-$ROOT/ZineROM/configs/boot-evidence.conf}"
 
 usage() {
-  echo "Usage: $0 <target> <oneui: 6.1|7.0|8.0|8.5|9.0> <output: dsu|recovery-images|full-installer> [allow-experimental]" >&2
+  echo "Usage: $0 <target> <oneui: 6.1|6.1.1|7.0|8.0|8.5|9.0> <output: dsu|recovery-images|full-installer> [allow-experimental]" >&2
   exit 2
 }
 [[ $# -ge 3 && $# -le 4 ]] || usage
 target="$1"; oneui="$2"; output="$3"; acknowledge="${4:-false}"
 [[ -f "$REGISTRY" && -f "$COMPAT" ]] || { echo "ERROR: build registries are missing." >&2; exit 1; }
-case "$oneui" in 6.1|7.0|8.0|8.5|9.0) ;; *) echo "ERROR: unsupported One UI generation '$oneui'." >&2; exit 1;; esac
+ONEUI_HELPER="$ROOT/ZineROM/engine/oneui-generation.sh"
+if ! bash "$ONEUI_HELPER" known "$oneui" >/dev/null 2>&1; then
+  echo "ERROR: unsupported One UI generation '$oneui' (known: $(bash "$ONEUI_HELPER" list | tr '\n' ' '))." >&2; exit 1
+fi
+GEN_REGEX="$(bash "$ONEUI_HELPER" regex)"
 case "$output" in dsu|recovery-images|full-installer) ;; *) echo "ERROR: unknown output mode '$output'." >&2; exit 1;; esac
 folder="$(awk -F'|' -v k="$target" '$1==k || $2==k || $3==k {print $1; exit}' "$REGISTRY")"
 [[ -n "$folder" && -d "$ROOT/target/$folder" ]] || { echo "ERROR: unknown or unavailable target '$target'." >&2; exit 1; }
@@ -53,12 +57,12 @@ fi
 STOCK_ONEUI="$(sed -n 's/^TARGET_STOCK_ONEUI=//p' "$ROOT/target/$folder/config" | head -n 1 | tr -d '\r')"
 boot_evidence="none"
 if [[ -f "$EVIDENCE" ]]; then
-  malformed="$(awk -F'|' '
+  malformed="$(awk -F'|' -v gen_re="$GEN_REGEX" '
     /^[[:space:]]*(#|$)/ { next }
     {
       if (NF != 4) { bad = 1; next }
       if ($1 !~ /^[A-Za-z0-9_]+$/) { bad = 1; next }
-      if ($2 !~ /^(6\.1|7\.0|8\.0|8\.5|9\.0)$/) { bad = 1; next }
+      if ($2 !~ gen_re) { bad = 1; next }
       if ($3 != "boot-verified" && $3 != "none") { bad = 1; next }
       if ($3 == "boot-verified" && $4 == "") { bad = 1; next }
     }
@@ -82,7 +86,7 @@ if [[ "$status" == "supported" && -n "$STOCK_ONEUI" && "$oneui" != "$STOCK_ONEUI
   exit 1
 fi
 
-if [[ "$folder" == "A52s" && "$oneui" != "6.1" ]]; then
+if [[ "$folder" == "A52s" && "$oneui" != "6.1" && "$oneui" != "6.1.1" ]]; then
   config="$ROOT/target/A52s/config"
   for key in A52S_KERNEL_PROFILE A52S_VENDOR_PROFILE; do
     value="$(sed -n "s/^$key=//p" "$config" | head -n1 | tr -d '\r')"
@@ -92,6 +96,10 @@ if [[ "$folder" == "A52s" && "$oneui" != "6.1" ]]; then
     fi
   done
 fi
+# One UI 6.1.1 is a different framework generation (60110) on the same Android
+# 14 base as the A52s' stock 6.1, so the stock 6.1 kernel/vendor remains the
+# declared base. It is still an experimental port: compatibility.conf requires
+# explicit acknowledgement and no boot evidence exists.
 case "$output" in
   dsu) echo "Selected output: DSU system image. DSU compatibility must be validated against the target's DSU requirements." ;;
   recovery-images) echo "Selected output: recovery image ZIP. Only configured partitions will be packaged." ;;

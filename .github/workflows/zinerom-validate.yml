@@ -120,6 +120,12 @@ jobs:
       - name: Compatibility preflight
         run: bash tests/test_compatibility_preflight.sh
 
+      - name: One UI generation map (6.1 / 6.1.1)
+        run: bash tests/test_oneui_generation_map.sh
+
+      - name: Build number branding (true/false)
+        run: bash tests/test_build_number_branding.sh
+
       - name: Three-image bundle packaging
         run: bash tests/test_image_bundle.sh
 

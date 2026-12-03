@@ -133,8 +133,32 @@ json_or_null() {
     if [[ -n "$1" ]]; then json_string "$1"; else printf 'null'; fi
 }
 
-if [[ -n "$declared_oneui" && -n "$fw_oneui" && "$declared_oneui" != "$fw_oneui" ]]; then
-    echo "WARNING: requested One UI $declared_oneui but the extracted firmware reports $fw_oneui." >&2
+if [[ -n "$declared_oneui" && -n "$fw_oneui" ]]; then
+    # Compare the numeric code, not the human label. The old code compared "6.1"
+    # against "60100" and therefore warned on every correct One UI 6.1 build.
+    # An unknown generation falls back to the literal comparison so a caller
+    # cannot silently bypass the warning.
+    oneui_helper="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/oneui-generation.sh"
+    declared_code=""
+    if [[ -f "$oneui_helper" ]]; then
+        declared_code="$(bash "$oneui_helper" code "$declared_oneui" 2>/dev/null || true)"
+    fi
+    mismatch=0
+    if [[ -n "$declared_code" ]]; then
+        [[ "$declared_code" == "$fw_oneui" ]] || mismatch=1
+    else
+        [[ "$declared_oneui" == "$fw_oneui" ]] || mismatch=1
+    fi
+    if [[ "$mismatch" -eq 1 ]]; then
+        echo "WARNING: requested One UI $declared_oneui but the extracted firmware reports $fw_oneui." >&2
+        fw_generation=""
+        if [[ -f "$oneui_helper" ]]; then
+            fw_generation="$(bash "$oneui_helper" generation "$fw_oneui" 2>/dev/null || true)"
+        fi
+        if [[ -n "$fw_generation" && "$fw_generation" != "$declared_oneui" ]]; then
+            echo "         The firmware reports One UI $fw_generation (ro.build.version.oneui=$fw_oneui); select that generation instead." >&2
+        fi
+    fi
 fi
 if [[ -n "$declared_model" && -n "$fw_model" && "$declared_model" != "$fw_model" ]]; then
     echo "WARNING: declared model $declared_model but the extracted firmware reports $fw_model." >&2

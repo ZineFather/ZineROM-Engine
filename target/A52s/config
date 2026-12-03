@@ -10,6 +10,8 @@ STOCK_DEVICE_CPU_ABILIST=arm64-v8a,armeabi-v7a,armeabi
 # ZineROM Engine target identity
 TARGET_NAME=A52s
 TARGET_PROFILE=A52s5G
+# Compact label appended to ro.build.display.id when SHOW_CUSTOM_BUILD_NUMBER=true.
+TARGET_BUILD_LABEL=A52s
 TARGET_MODEL=SM-A528B
 # The official ceiling. Any newer generation stays experimental until a real
 # boot report is recorded in ZineROM/configs/boot-evidence.conf.

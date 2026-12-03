@@ -1,8 +1,10 @@
 # ZineROM Engine — autonomous engineering progress
 
-Last updated: 2026-12-02
-Branch: `main` — the only branch. All prior topic branches were archived as
-`archive/<name>` tags and deleted (§7).
+Last updated: 2026-12-03
+Branch: `engine-x` — active development branch for the One UI generation map and
+build-number work (based on `6bcc22b`). `main` is unchanged until the pull
+request is green. All prior topic branches were archived as `archive/<name>`
+tags and deleted (§7).
 Checkpoint tag: `checkpoint/pre-fs-policy-71d021d`
 
 This file is the resume point after a session interruption. Keep it factual: an
@@ -20,7 +22,9 @@ item is only "verified" when a command actually produced that result.
 | A52s bootloader-prefix gate | **implemented, wiring test passes locally; runtime test CI-only** | `tests/test_a52s_bootloader_gate.sh`, `tests/test_installer_safety.sh` |
 | File-based CSC resolver | **implemented + unit-tested locally** | `tests/test_csc_policy.sh` |
 | Pin catalog writer | **implemented + unit-tested locally** | `ZineROM/engine/record-samloader-pin.sh`, `tests/test_record_samloader_pin.sh` |
-| One UI 6.1/7/8/8.5/9 matrix | **implemented**, 7/8/8.5/9 `experimental` | `ZineROM/configs/compatibility.conf` |
+| One UI 6.1/6.1.1/7/8/8.5/9 matrix | **implemented**, 6.1.1/7/8/8.5/9 `experimental` | `ZineROM/configs/compatibility.conf`, `docs/ONEUI-GENERATIONS.md` |
+| One UI generation map (single source of truth) | **implemented + unit-tested locally** | `ZineROM/configs/oneui-generations.conf`, `ZineROM/engine/oneui-generation.sh`, `tests/test_oneui_generation_map.sh` |
+| Build number / firmware identity | **implemented + unit-tested locally** | `ZineROM/engine/ZineROM.sh` (`SET_ROM_BUILD_ID`), `tests/test_build_number_branding.sh`, `docs/BUILD-NUMBER.md` |
 | Per-generation component profile | **implemented + unit-tested locally** | `ZineROM/configs/generation-profiles.conf`, `tests/test_generation_profiles.sh`, `tests/test_compatibility_preflight.sh` |
 | Firmware provenance report | **implemented + unit-tested locally** (digest via local stub) | `ZineROM/engine/firmware-metadata.sh`, `tests/test_firmware_metadata.sh` |
 | Boot-evidence gate | **implemented + unit-tested locally** | `tests/test_build_profile_guard.sh` |
@@ -387,6 +391,46 @@ the honest state of the repository, not a UI bug.
   claim). `test_firmware_base_catalog.sh` and
   `test_firmware_chipset_resolver.sh` pass locally.
 
+### One UI 6.1 / 6.1.1 + independent build number (2026-12-03, branch `engine-x`)
+
+* **Generation map**: `ZineROM/configs/oneui-generations.conf` is now the only
+  generation→code→Android→SDK table; `ZineROM/engine/oneui-generation.sh` reads
+  it and validates it. One UI 6.1.1 → `60110`, Android 14, SDK 34 is declared
+  alongside 6.1 → `60100`. Every script that carried a duplicated `case` table
+  (`validate_compatibility.sh`, `validate-build-profile.sh`,
+  `firmware-metadata.sh`, `generation-profile.sh`, `resolve-donor.sh`,
+  `resolve-csc.sh`, `resolve-samloader-version.sh`, `record-samloader-pin.sh`,
+  `a52s-dual-firmware-preflight.sh`) now calls the reader.
+* **Fixed false warning**: `firmware-metadata.sh` compares the numeric code, so a
+  correct One UI 6.1 request no longer warns, and a mismatch names the generation
+  the firmware actually is (e.g. `(One UI 6.1.1)` + "select that generation
+  instead").
+* **A52s / 6.1.1** is `experimental`: `compatibility.conf`,
+  `generation-profiles.conf` (all 8 components) and `patches.conf` declare it;
+  `validate-build-profile.sh` requires `ALLOW_EXPERIMENTAL_PORT=true` and keeps
+  "Boot evidence: none". No 6.1.1 donor is documented, so Automatic selection
+  fails closed; an explicit donor is accepted and labelled undocumented.
+* **Build number**: `SET_ROM_BUILD_ID` preserves `ro.build.display.id` and only
+  appends ` | <ROM_NAME> V<version> | <label>` when
+  `SHOW_CUSTOM_BUILD_NUMBER=true`. `false`/unset preserves the original exactly.
+  Provenance (`ro.build.id`, incremental, fingerprint, security patch, PDA,
+  One UI) is captured and re-verified; the ROM version lives in
+  `ro.zinerom.version` and the original display ID in
+  `ro.zinerom.firmware.display.id`. `BUILD_PROP` now uses `awk` + environment so
+  `|`, `&` and CRLF are literal. Docs: `docs/BUILD-NUMBER.md`.
+* **Workflow**: `SHOW_CUSTOM_BUILD_NUMBER` replaces the manual
+  `USE_UI_8_TETHERING_APEX` input (derived as true for 8.0/8.5), so the dispatch
+  count stays at 25; `6.1.1` is a `ONE_UI_GENERATION` choice.
+* **Local tests (pass)**: `test_oneui_generation_map.sh`,
+  `test_build_number_branding.sh`, `test_firmware_metadata.sh`,
+  `test_compatibility_preflight.sh`, `test_generation_profiles.sh` (84 s),
+  `test_build_workflow_feature_options.sh`, `test_build_profile_guard.sh`,
+  `test_donor_selection.sh`, `test_csc_policy.sh`,
+  `test_record_samloader_pin.sh`, `test_samloader_version_resolver.sh`.
+  `test_a52s_dual_firmware_preflight.sh` is blocked locally only by the missing
+  `dd`; its generation mapping was checked directly (6.1.1 accepted, 6.5
+  rejected).
+
 ---
 
 ## 4. Pending tasks (priority order)
@@ -471,13 +515,20 @@ responses.
 
 ## 6. Next actionable task
 
-1. **Flash-test the V3.3.7 ext4 installer on a real SM-A528B** (owner action;
+1. **Push `engine-x`, open the PR to `main`, and confirm the Actions runs.**
+   `engine-tests.yml` and `zinerom-validate.yml` must run
+   `test_oneui_generation_map.sh` and `test_build_number_branding.sh` green
+   (they pass locally). Report the run links before merging.
+2. **Flash-test the V3.3.7 ext4 installer on a real SM-A528B** (owner action;
    CI cannot flash). This is the only way to promote boot support. Until then
    the package is "built and statically validated", not "boots".
-2. If it does not boot, capture the recovery/`last_kmsg` log and compare with
-   the non-booting erofs V3.3.6 package
+3. **Record a real One UI 6.1.1 pin/donor before any 6.1.1 build.** The map and
+   guards accept 6.1.1, but no verified 6.1.1 firmware tuple exists; Automatic
+   selection fails closed by design. Do not invent one.
+4. If the A52s package does not boot, capture the recovery/`last_kmsg` log and
+   compare with the non-booting erofs V3.3.6 package
    (SHA-256 `9cc331990709ea5f5a66d03fa4c3d0c475dc2f09ecb5f174b424818eef6db7d7`).
-3. Do not download the ZIP or firmware to the laptop; use the artifact or
+5. Do not download the ZIP or firmware to the laptop; use the artifact or
    GoFile link when ready.
 
 ## 7. Branch consolidation (2026-11-29, per owner request)

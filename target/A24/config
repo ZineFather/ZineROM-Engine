@@ -15,5 +15,7 @@ TARGET_SOC=MT6789
 # ZineROM Engine target identity
 TARGET_NAME=A24
 TARGET_PROFILE=SM-A245F
+# Compact label appended to ro.build.display.id when SHOW_CUSTOM_BUILD_NUMBER=true.
+TARGET_BUILD_LABEL=A24
 TARGET_MODEL=SM-A245F
 INSTALLER_PARTITIONS=system product system_ext

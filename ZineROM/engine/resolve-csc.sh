@@ -26,7 +26,7 @@
 set -Eeuo pipefail
 
 usage() {
-    echo "Usage: $0 <model> <oneui: 6.1|7.0|8.0|8.5|9.0> [CSC]" >&2
+    echo "Usage: $0 <model> <oneui: 6.1|6.1.1|7.0|8.0|8.5|9.0> [CSC]" >&2
     exit 2
 }
 
@@ -39,10 +39,11 @@ if [[ ! "$model" =~ ^SM-[A-Z0-9]{5,8}$ ]]; then
     echo "ERROR: invalid Samsung model '$model'." >&2
     exit 2
 fi
-case "$generation" in
-    6.1|7.0|8.0|8.5|9.0) ;;
-    *) echo "ERROR: unsupported One UI generation '$generation'." >&2; exit 2 ;;
-esac
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+if ! bash "$ROOT/ZineROM/engine/oneui-generation.sh" known "$generation" >/dev/null 2>&1; then
+    echo "ERROR: unsupported One UI generation '$generation' (known: $(bash "$ROOT/ZineROM/engine/oneui-generation.sh" list | tr '\n' ' '))." >&2
+    exit 2
+fi
 # `Automatic` (any casing) is a request to derive the CSC from the pins, which
 # is what an empty argument already does. It is accepted explicitly because the
 # build workflow passes TARGET_DEVICE_CSC through verbatim, and a user typing
