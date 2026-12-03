@@ -582,3 +582,48 @@ UN1CA, NERV, MintOS and the name "Kivor". Nothing was imported.
   declaration is a packaging contract, not boot evidence, and every manifest
   still states `boot_verified: false` and
   `hardware_functionality_verified: false`.
+
+## Camera compatibility subsystem (2026-12-03)
+
+Engine X gained an explicit, device-specific camera compatibility matrix. The
+previous state was honest but coarse: `fix_camera_cross_soc.sh` printed a
+warning, and the device registry reported `camera=unverified` for every target,
+including targets that do have a declared path.
+
+* `ZineROM/configs/camera-compatibility.conf`: one row per target and One UI
+  generation, `target|oneui|donor_model|state|dependencies|notes`. States are
+  `integrated`, `config-only` and `unsupported`; every non-native row names the
+  exact missing dependency (`camera-hal`, `camera-provider`, `camera-xml`,
+  ISP blobs, VINTF declarations, SELinux rules). There is no wildcard column.
+* `ZineROM/engine/camera-compatibility.sh` is the only reader and validates the
+  whole table before resolving: six fields, registered target, registered donor
+  model, selectable generation, known state, dependency tokens from a fixed
+  vocabulary. `none` is required for `integrated` and refused elsewhere, and
+  `integrated` requires the donor to be the target's own model on the same
+  chipset family, so a cross-SoC library copy can never be described as native.
+* `target/<Short>/profile.conf` now carries an explicit `CAMERA=` declaration for
+  the nine registered matrix targets (A52s `integrated`; A15/A16/A24
+  `config-only`; A34/A53-5G/A73-5G/S22/S23 `unsupported`). The resolver fails
+  closed when that declaration disagrees with the matrix row.
+* `.github/workflows/zinerom-build.yml` runs `camera-compatibility.sh --require`
+  right after the compatibility preflight: an undeclared path stops the build
+  with the missing dependency list, and a `config-only` row prints the existing
+  "HAL and ISP are NOT converted" warning. The comment step only runs when the
+  matrix declares a path.
+* `tests/test_camera_compatibility.sh` covers the shipped matrix, the A52s native
+  path, the A15 `config-only` warning, the fail-closed `S23`/unknown-generation
+  /unknown-target/`--donor` cases, nine malformed or contradictory tables
+  (field count, state, generation, foreign donor as `integrated`, hidden
+  dependency, unknown dependency token, duplicate row, unregistered target and
+  donor), and the `profile.conf` disagreement case.
+* Wired into `zinerom-validate.yml` and the `engine-tests.yml` suite.
+
+Honest limits: a declared camera path is not a working camera. No build, package
+or manifest here can show preview, video, sensor or ISP behaviour; that needs a
+real device report per target/generation. One UI 7.0/8.0/8.5/9.0 have no camera
+row for any target, so they stay `UNSUPPORTED` until evidence is recorded.
+
+An acknowledged experimental port (`ALLOW_EXPERIMENTAL_PORT=true`) runs the same
+gate with `--report-only`: the row and its missing dependencies are still printed
+as `UNSUPPORTED`, but the build is not blocked. A production run keeps
+`--require`, so an undeclared camera path always stops the build.

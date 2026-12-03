@@ -794,6 +794,27 @@ jobs:
           bash ZineROM/engine/validate_compatibility.sh "$TARGET_DIR" "$FIRM_DIR/$TARGET_DEVICE" "$ONE_UI_GENERATION" "$COMPAT_MODE" "$OUTPUT_FILESYSTEM" "$COMPAT_REPORT_PATH"
           echo "COMPAT_REPORT_PATH=$COMPAT_REPORT_PATH" >> "$GITHUB_ENV"
 
+      - name: Camera compatibility gate
+        run: |
+          set -uo pipefail
+          status=0
+          # An acknowledged experimental port reports the camera path instead of
+          # blocking on a declaration the matrix does not have.
+          CAMERA_ARGS="--require"
+          if [ "${ALLOW_EXPERIMENTAL_PORT:-false}" = "true" ]; then
+            CAMERA_ARGS="--report-only"
+            echo "Experimental port acknowledged: camera compatibility is reported, not enforced."
+          fi
+          report="$(bash ZineROM/engine/camera-compatibility.sh "$CAMERA_ARGS" \
+            --oneui "$ONE_UI_GENERATION" "$STOCK_DEVICE" 2>&1)" || status=$?
+          printf '%s\n' "$report"
+          printf '%s\n' "$report" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Camera compatibility is not declared for $STOCK_DEVICE / One UI $ONE_UI_GENERATION; no build output is produced."
+            exit "$status"
+          fi
+          echo "Camera compatibility is declared; working camera hardware is NOT verified."
+
       - name: Record firmware metadata
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |

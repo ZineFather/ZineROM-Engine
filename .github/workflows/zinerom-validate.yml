@@ -123,6 +123,9 @@ jobs:
       - name: Three-image bundle packaging
         run: bash tests/test_image_bundle.sh
 
+      - name: Camera compatibility matrix
+        run: bash tests/test_camera_compatibility.sh
+
       - name: Branding report (non-fatal)
         continue-on-error: true
         run: |

@@ -125,7 +125,50 @@ Not implemented, deliberately: an on-device update client, non-A/B recovery
 handoff, interruption/rollback handling and unattended flashing. Those require
 verified recovery behaviour on the actual target and are not claimed here.
 
-## 4. What remains hardware-bound
+## 4. Camera compatibility (`camera-compatibility.sh`)
+
+```bash
+bash ZineROM/engine/camera-compatibility.sh --validate
+bash ZineROM/engine/camera-compatibility.sh --require --oneui 6.1 A52s
+bash ZineROM/engine/camera-compatibility.sh --oneui 6.1 --donor SM-S911B A15
+```
+
+`ZineROM/configs/camera-compatibility.conf` holds one explicit row per target
+and One UI generation: `target|oneui|donor_model|state|dependencies|notes`. A
+state is never inferred from a chipset family, an Android release or another
+device:
+
+| State | Meaning |
+| --- | --- |
+| `integrated` | the target keeps its own stock camera stack; nothing moves between chipsets |
+| `config-only` | a pinned camera *configuration* payload is applied (`fix_camera_cross_soc.sh`); the HAL and ISP are **not** converted |
+| `unsupported` | no camera integration path exists; the missing dependencies are named |
+
+Shipped declarations: A52s (One UI 6.1) is `integrated`; A15, A16 and A24
+(One UI 6.1) are `config-only` for the pinned MediaTek payload; A34, A53-5G,
+A73-5G, S22 and S23 (One UI 6.1) are `unsupported`, each naming what is
+missing (`camera-hal`, `camera-provider`, `camera-xml`, ISP blobs, VINTF
+declarations or SELinux rules). A generation with no row is `UNSUPPORTED`
+(exit `3`), never an optimistic fallback.
+
+The resolver validates the whole table first: a row must have six fields, a
+registered target, a registered donor model, a selectable generation, a known
+state, and dependency tokens from the fixed vocabulary. `none` is required for
+`integrated` and refused for every other state, so a missing cross-SoC dependency
+cannot be hidden. `integrated` additionally requires the donor to be the target's
+own model on the same chipset family, so a copied library set can never be
+described as native. A target's `profile.conf` `CAMERA=` declaration must agree
+with its row, otherwise the resolver fails closed.
+
+`--require` gates the production build: an underspecified target/generation stops
+the workflow with the exact missing dependency list, and a `config-only` row emits
+`WARNING: ... the HAL and ISP are NOT converted`. An explicitly acknowledged
+experimental port (`ALLOW_EXPERIMENTAL_PORT`) switches the gate to `--report-only`,
+which reports the same `UNSUPPORTED` declaration without blocking. Nothing here
+verifies that a camera previews or records; `fix_camera_cross_soc.sh` already says
+the same.
+
+## 5. What remains hardware-bound
 
 * Boot, camera and hardware capability per donor/target pair are still governed
   by `validate-build-profile.sh`, `boot-evidence.conf`, `generation-profiles.conf`

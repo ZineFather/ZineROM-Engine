@@ -18,16 +18,17 @@ for target in A52s A52s5G SM-A528B; do
   grep -qx 'chipset=Qualcomm' <<< "$out"
   grep -qx 'filesystem=ext4' <<< "$out"
   grep -qx 'partitions=system product' <<< "$out"
-  grep -qx 'camera=unverified' <<< "$out"
+  grep -qx 'camera=integrated' <<< "$out"
   grep -qx 'ota=full incremental' <<< "$out"
 done
 
 # --field, --declared and --validate
 [ "$(bash "$PROFILE" --field model A52s)" = "SM-A528B" ]
-[ "$(bash "$PROFILE" --field camera A52s)" = "unverified" ]
+[ "$(bash "$PROFILE" --field camera A52s)" = "integrated" ]
 declared_a52s="$(bash "$PROFILE" --declared A52s)"
 grep -qx 'model=SM-A528B' <<< "$declared_a52s"
-if grep -q 'camera=' <<< "$declared_a52s"; then
+grep -qx 'camera=integrated' <<< "$declared_a52s"
+if grep -q 'kernel_abi=' <<< "$declared_a52s"; then
   echo "FAIL: --declared printed an undeclared hardware field." >&2
   exit 1
 fi
