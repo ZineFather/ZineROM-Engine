@@ -322,7 +322,8 @@ mkdir -p "$(dirname "$REPORT")"
    printf 'Missing declarations for this generation: %s.\n\n' "$MISSING_COMPONENTS"
    printf 'A build of this generation can only proceed as an experimental port, and it cannot be reported as bootable: no real-device evidence exists until a row is added to ZineROM/configs/boot-evidence.conf.\n\n'
   else
-   printf 'Every profiled component for this generation is declared.\n\n'
+   printf 'Every profiled component for this generation is declared from the sources recorded in the table.\n\n'
+   printf 'A declared component is not a compatibility or boot verification: this build cannot be reported as bootable until a real-device report is added to ZineROM/configs/boot-evidence.conf.\n\n'
   fi
  else
   printf 'No component-level declaration exists for this target and generation; the matrix above therefore reports the source generation only.\n\n'

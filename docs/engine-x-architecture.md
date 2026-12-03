@@ -132,5 +132,8 @@ verified recovery behaviour on the actual target and are not claimed here.
   and `fix_camera_cross_soc.sh`; a manifest cannot promote them.
 * Flashing and recovery-handoff behaviour remain unverified until a real device
   report exists; the OTA tooling deliberately provides no unattended flashing.
-* One UI 7/8/8.5/9 remain `experimental`/`blocked` for the A52s until kernel,
-  vendor, HAL and camera evidence is recorded per generation.
+* One UI 7/8 and 9 remain `experimental`/`blocked` for the A52s until a device
+  port profile with kernel, vendor, HAL and camera evidence exists per
+  generation. One UI 8.5 has such a profile (`s711b-oneui85-port.conf`, Galaxy
+  S23 FE donor); it enables an acknowledged experimental build, not a boot or
+  hardware claim.

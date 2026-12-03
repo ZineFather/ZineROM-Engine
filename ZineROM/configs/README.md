@@ -97,9 +97,12 @@ SM-A528B|6.1|Qualcomm|documented|A52s 5G itself; safest One UI 6.1 base
 * A generation with no row fails closed and asks for an explicit model instead
   of downloading an unrelated device.
 
-One UI 8.0 and 8.5 currently have **no** documented donor, so
-`TARGET_DEVICE=Automatic` refuses those on purpose until a real base is added to
-the table. `tests/test_donor_selection.sh` covers the ranking, the fail-closed
+One UI 8.0 currently has **no** documented donor, so `TARGET_DEVICE=Automatic`
+refuses it on purpose until a real base is added to the table. One UI 8.5 has one
+(`SM-S711B`, Galaxy S23 FE), recorded together with the A52s port profile
+`target/A52s/ports/s711b-oneui85-port.conf`; that row is still a download
+filter, not a compatibility claim, and the profile stays experimental and not
+boot-verified. `tests/test_donor_selection.sh` covers the ranking, the fail-closed
 generations, explicit donors and table integrity.
 
 `tests/test_target_registry.sh` enforces that this file, the target folders and

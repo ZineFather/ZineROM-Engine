@@ -21,12 +21,23 @@ for target in A15 A16 A24; do
   bash "$GUARD" "$target" 6.1 recovery-images >/dev/null
 done
 
-# Newer A52s generations must not silently inherit 6.1 kernel/vendor.
-if bash "$GUARD" A52s 8.5 full-installer true >"$tmp/out" 2>&1; then
-  echo "FAIL: A52s 8.5 passed without explicit kernel/vendor profiles." >&2
+# One UI 8.5 has a declared donor port profile, so it builds only when the
+# experimental port is acknowledged, and the log names that profile.
+if bash "$GUARD" A52s 8.5 full-installer >"$tmp/out" 2>&1; then
+  echo "FAIL: A52s 8.5 passed without acknowledging the experimental port." >&2
   exit 1
 fi
-grep -q 'A52S_KERNEL_PROFILE' "$tmp/out"
+bash "$GUARD" A52s 8.5 full-installer true >"$tmp/out" 2>&1
+grep -q 'uses the declared port profile s711b-oneui85-a52s' "$tmp/out"
+
+# A newer A52s generation whose only port profile still declares
+# UNVERIFIED kernel/vendor evidence must not inherit 6.1.
+if bash "$GUARD" A52s 8.0 full-installer true >"$tmp/out" 2>&1; then
+  echo "FAIL: A52s 8.0 passed without kernel/vendor evidence." >&2
+  exit 1
+fi
+grep -q 'declares A52S_KERNEL_PROFILE without evidence' "$tmp/out"
+grep -q 'a73-oneui8-port.conf' "$tmp/out"
 
 # One UI 9 is a recognized selection but blocked until a real A52s port profile exists.
 if bash "$GUARD" A52s 9.0 dsu >"$tmp/out" 2>&1; then
@@ -68,7 +79,7 @@ if ZINEROM_COMPAT_REGISTRY="$tmp/compat-promoted.conf" ZINEROM_BOOT_EVIDENCE="$t
   echo "FAIL: A52s 7.0 passed without kernel/vendor evidence." >&2
   exit 1
 fi
-grep -q 'A52S_KERNEL_PROFILE' "$tmp/out"
+grep -q 'no device port profile' "$tmp/out"
 if grep -q 'no boot evidence is recorded' "$tmp/out"; then
   echo "FAIL: recorded boot evidence was ignored." >&2
   exit 1

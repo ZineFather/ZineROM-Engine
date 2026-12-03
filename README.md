@@ -128,7 +128,8 @@ The workflow checks the extracted donor's `ro.build.version.oneui` and Android r
 Compatibility states are deliberately separate from boot testing:
 
 * **A52s / One UI 6.1:** native-generation source path is configured.
-* **A52s / One UI 7.0, 8.0, 8.5:** blocked until explicit A52s kernel and vendor profile evidence is supplied. Acknowledging an experimental port does not bypass missing evidence.
+* **A52s / One UI 8.5:** has a documented donor port profile (`target/A52s/ports/s711b-oneui85-port.conf`: S23 FE `SM-S711B`, One UI 8.5 / Android 16), so an experimental build can be produced after acknowledging it. It is not boot-verified, and no package is claimed to flash or boot.
+* **A52s / One UI 7.0, 8.0:** blocked until a device port profile with explicit A52s kernel and vendor evidence is supplied. Acknowledging an experimental port does not bypass a missing profile.
 * **A15, A16, A24:** candidate build paths are configured, but generation-specific device compatibility remains unverified.
 
 A successful source check or package build is not proof of a successful device boot or working hardware.

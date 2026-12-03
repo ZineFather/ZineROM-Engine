@@ -83,14 +83,44 @@ if [[ "$status" == "supported" && -n "$STOCK_ONEUI" && "$oneui" != "$STOCK_ONEUI
 fi
 
 if [[ "$folder" == "A52s" && "$oneui" != "6.1" ]]; then
-  config="$ROOT/target/A52s/config"
-  for key in A52S_KERNEL_PROFILE A52S_VENDOR_PROFILE; do
-    value="$(sed -n "s/^$key=//p" "$config" | head -n1 | tr -d '\r')"
+  # The A52s stock stack is only proven for One UI 6.1. Every newer generation
+  # must name its own donor and kernel/vendor provenance in a port profile:
+  # sharing a chipset family, an Android release or a Samsung model is not
+  # evidence, and one generation never borrows another generation's donor.
+  ports_dir="${ZINEROM_A52S_PORTS_DIR:-$ROOT/target/A52s/ports}"
+  port_profile=""
+  if [[ -d "$ports_dir" ]]; then
+    for candidate in "$ports_dir"/*.conf; do
+      [[ -f "$candidate" ]] || continue
+      donor_ui="$(sed -n 's/^DONOR_ONE_UI=//p' "$candidate" | head -n1 | tr -d '\r')"
+      [[ "$donor_ui" == "$oneui" ]] || continue
+      port_profile="$candidate"
+      break
+    done
+  fi
+  if [[ -z "$port_profile" ]]; then
+    echo "ERROR: A52s One UI $oneui has no device port profile in target/A52s/ports. Refusing to guess kernel/vendor compatibility." >&2
+    exit 1
+  fi
+  for key in PORT_ID PORT_STATUS DONOR_MODEL DONOR_ONE_UI A52S_KERNEL_PROFILE A52S_VENDOR_PROFILE REQUIRED_CHECKS BOOT_VERIFIED; do
+    value="$(sed -n "s/^$key=//p" "$port_profile" | head -n1 | tr -d '\r')"
     if [[ -z "$value" || "$value" == "UNVERIFIED" ]]; then
-      echo "ERROR: A52s One UI $oneui requires explicit $key evidence in target/A52s/config. Refusing to guess kernel/vendor compatibility." >&2
+      echo "ERROR: ${port_profile#"$ROOT"/} declares $key without evidence ('${value:-empty}'). Refusing to guess kernel/vendor compatibility." >&2
       exit 1
     fi
   done
+  port_status="$(sed -n 's/^PORT_STATUS=//p' "$port_profile" | head -n1 | tr -d '\r')"
+  case "$port_status" in
+    EXPERIMENTAL|EXPERIMENTAL_NOT_FLASHABLE) ;;
+    *) echo "ERROR: ${port_profile#"$ROOT"/} has an unsupported PORT_STATUS '$port_status' (allowed: EXPERIMENTAL, EXPERIMENTAL_NOT_FLASHABLE)." >&2; exit 1 ;;
+  esac
+  # A port profile may not claim a boot that the evidence registry does not
+  # contain: that would turn a declaration into a hardware claim.
+  if [[ "$(sed -n 's/^BOOT_VERIFIED=//p' "$port_profile" | head -n1 | tr -d '\r')" == "true" && "$boot_evidence" == "none" ]]; then
+    echo "ERROR: ${port_profile#"$ROOT"/} claims BOOT_VERIFIED=true but no boot evidence is recorded in $EVIDENCE." >&2
+    exit 1
+  fi
+  echo "WARNING: A52s One UI $oneui uses the declared port profile $(sed -n 's/^PORT_ID=//p' "$port_profile" | head -n1 | tr -d '\r'); build output is not boot evidence."
 fi
 case "$output" in
   dsu) echo "Selected output: DSU system image. DSU compatibility must be validated against the target's DSU requirements." ;;
