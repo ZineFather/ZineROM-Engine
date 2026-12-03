@@ -158,15 +158,16 @@ grep -q 'not SM-A528B' "$TMP/out/foreign-vendor.md"
 grep -q 'reports One UI 80500, not 60100' "$TMP/out/foreign-vendor.md"
 grep -q '| Firmware | UNVERIFIED |' "$TMP/out/foreign-vendor.md"
 
-# One UI 8.5 on the A52s: the profile must name the missing components.
+# One UI 8.5 on the A52s: the shipped profile declares a donor-based port, and
+# the report must still refuse to call it bootable.
 cat > "$FW/system/system/build.prop" <<'EOF'
 ro.build.version.oneui=80500
 ro.system.build.version.release=16
 ro.vndk.version=34
 EOF
 bash "$SCRIPT" "$TARGET" "$FW" 8.5 full-installer ext4 "$TMP/out/profile-85.md" >/dev/null
-grep -q 'Missing declarations for this generation: framework, vendor, kernel, hal, selinux.' "$TMP/out/profile-85.md"
-grep -q '| kernel | missing |' "$TMP/out/profile-85.md"
+grep -q 'Every profiled component for this generation is declared' "$TMP/out/profile-85.md"
+grep -q '| kernel | declared |' "$TMP/out/profile-85.md"
 grep -q 'cannot be reported as bootable' "$TMP/out/profile-85.md"
 
 echo "PASS: compatibility preflight, patch ordering, dependencies, generation and partition guards."

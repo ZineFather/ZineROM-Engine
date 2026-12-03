@@ -33,7 +33,7 @@ done
 
 # Newer generations must name their missing components instead of claiming a
 # verified stack.
-for generation in 6.1.1 7.0 8.0 8.5 9.0; do
+for generation in 7.0 8.0 9.0; do
     for component in vendor kernel hal selinux framework; do
         [[ "$(bash "$PROFILE" state A52s "$generation" "$component")" == missing ]] \
             || { echo "FAIL: One UI $generation $component should be declared missing." >&2; exit 1; }
@@ -47,6 +47,21 @@ for generation in 6.1.1 7.0 8.0 8.5 9.0; do
     grep -q "One UI $generation requires Android" <<< "$rows" \
         || { echo "FAIL: One UI $generation does not declare its Android release." >&2; exit 1; }
 done
+
+# One UI 8.5 has a documented donor port profile, so its components are
+# declared from that donor - still not a boot or hardware verification.
+for component in vendor kernel hal selinux framework; do
+    [[ "$(bash "$PROFILE" state A52s 8.5 "$component")" == declared ]] \
+        || { echo "FAIL: One UI 8.5 $component should be declared from the donor port." >&2; exit 1; }
+done
+rows="$(bash "$PROFILE" rows A52s 8.5)"
+[[ "$(wc -l <<< "$rows" | tr -d ' ')" -eq 8 ]] \
+    || { echo "FAIL: One UI 8.5 must declare all 8 components." >&2; exit 1; }
+grep -q 'SM-S711B' <<< "$rows"
+grep -q 'schedtune' <<< "$rows"
+grep -q 'One UI 8.5 requires Android' <<< "$rows"
+[[ "$(bash "$PROFILE" state A52s 8.5 partitions)" == declared ]] \
+    || { echo "FAIL: One UI 8.5 partitions should be declared." >&2; exit 1; }
 
 # A target with no profile is a distinct outcome, not an empty success.
 set +e

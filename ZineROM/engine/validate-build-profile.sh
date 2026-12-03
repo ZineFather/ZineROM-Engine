@@ -7,13 +7,13 @@ COMPAT="${ZINEROM_COMPAT_REGISTRY:-$ROOT/ZineROM/configs/compatibility.conf}"
 EVIDENCE="${ZINEROM_BOOT_EVIDENCE:-$ROOT/ZineROM/configs/boot-evidence.conf}"
 
 usage() {
-  echo "Usage: $0 <target> <oneui: 6.1|6.1.1|7.0|8.0|8.5|9.0> <output: dsu|recovery-images|full-installer> [allow-experimental]" >&2
+  echo "Usage: $0 <target> <oneui: 6.1|7.0|8.0|8.5|9.0> <output: dsu|recovery-images|full-installer> [allow-experimental]" >&2
   exit 2
 }
 [[ $# -ge 3 && $# -le 4 ]] || usage
 target="$1"; oneui="$2"; output="$3"; acknowledge="${4:-false}"
 [[ -f "$REGISTRY" && -f "$COMPAT" ]] || { echo "ERROR: build registries are missing." >&2; exit 1; }
-case "$oneui" in 6.1|6.1.1|7.0|8.0|8.5|9.0) ;; *) echo "ERROR: unsupported One UI generation '$oneui'." >&2; exit 1;; esac
+case "$oneui" in 6.1|7.0|8.0|8.5|9.0) ;; *) echo "ERROR: unsupported One UI generation '$oneui'." >&2; exit 1;; esac
 case "$output" in dsu|recovery-images|full-installer) ;; *) echo "ERROR: unknown output mode '$output'." >&2; exit 1;; esac
 folder="$(awk -F'|' -v k="$target" '$1==k || $2==k || $3==k {print $1; exit}' "$REGISTRY")"
 [[ -n "$folder" && -d "$ROOT/target/$folder" ]] || { echo "ERROR: unknown or unavailable target '$target'." >&2; exit 1; }
@@ -53,12 +53,12 @@ fi
 STOCK_ONEUI="$(sed -n 's/^TARGET_STOCK_ONEUI=//p' "$ROOT/target/$folder/config" | head -n 1 | tr -d '\r')"
 boot_evidence="none"
 if [[ -f "$EVIDENCE" ]]; then
-  malformed="$(awk -F'|' -v gen_re="$GEN_REGEX" '
+  malformed="$(awk -F'|' '
     /^[[:space:]]*(#|$)/ { next }
     {
       if (NF != 4) { bad = 1; next }
       if ($1 !~ /^[A-Za-z0-9_]+$/) { bad = 1; next }
-      if ($2 !~ /^(6\.1|6\.1\.1|7\.0|8\.0|8\.5|9\.0)$/) { bad = 1; next }
+      if ($2 !~ /^(6\.1|7\.0|8\.0|8\.5|9\.0)$/) { bad = 1; next }
       if ($3 != "boot-verified" && $3 != "none") { bad = 1; next }
       if ($3 == "boot-verified" && $4 == "") { bad = 1; next }
     }
@@ -82,20 +82,46 @@ if [[ "$status" == "supported" && -n "$STOCK_ONEUI" && "$oneui" != "$STOCK_ONEUI
   exit 1
 fi
 
-if [[ "$folder" == "A52s" && "$oneui" != "6.1" && "$oneui" != "6.1.1" ]]; then
-  config="$ROOT/target/A52s/config"
-  for key in A52S_KERNEL_PROFILE A52S_VENDOR_PROFILE; do
-    value="$(sed -n "s/^$key=//p" "$config" | head -n1 | tr -d '\r')"
+if [[ "$folder" == "A52s" && "$oneui" != "6.1" ]]; then
+  # The A52s stock stack is only proven for One UI 6.1. Every newer generation
+  # must name its own donor and kernel/vendor provenance in a port profile:
+  # sharing a chipset family, an Android release or a Samsung model is not
+  # evidence, and one generation never borrows another generation's donor.
+  ports_dir="${ZINEROM_A52S_PORTS_DIR:-$ROOT/target/A52s/ports}"
+  port_profile=""
+  if [[ -d "$ports_dir" ]]; then
+    for candidate in "$ports_dir"/*.conf; do
+      [[ -f "$candidate" ]] || continue
+      donor_ui="$(sed -n 's/^DONOR_ONE_UI=//p' "$candidate" | head -n1 | tr -d '\r')"
+      [[ "$donor_ui" == "$oneui" ]] || continue
+      port_profile="$candidate"
+      break
+    done
+  fi
+  if [[ -z "$port_profile" ]]; then
+    echo "ERROR: A52s One UI $oneui has no device port profile in target/A52s/ports. Refusing to guess kernel/vendor compatibility." >&2
+    exit 1
+  fi
+  for key in PORT_ID PORT_STATUS DONOR_MODEL DONOR_ONE_UI A52S_KERNEL_PROFILE A52S_VENDOR_PROFILE REQUIRED_CHECKS BOOT_VERIFIED; do
+    value="$(sed -n "s/^$key=//p" "$port_profile" | head -n1 | tr -d '\r')"
     if [[ -z "$value" || "$value" == "UNVERIFIED" ]]; then
-      echo "ERROR: A52s One UI $oneui requires explicit $key evidence in target/A52s/config. Refusing to guess kernel/vendor compatibility." >&2
+      echo "ERROR: ${port_profile#"$ROOT"/} declares $key without evidence ('${value:-empty}'). Refusing to guess kernel/vendor compatibility." >&2
       exit 1
     fi
   done
+  port_status="$(sed -n 's/^PORT_STATUS=//p' "$port_profile" | head -n1 | tr -d '\r')"
+  case "$port_status" in
+    EXPERIMENTAL|EXPERIMENTAL_NOT_FLASHABLE) ;;
+    *) echo "ERROR: ${port_profile#"$ROOT"/} has an unsupported PORT_STATUS '$port_status' (allowed: EXPERIMENTAL, EXPERIMENTAL_NOT_FLASHABLE)." >&2; exit 1 ;;
+  esac
+  # A port profile may not claim a boot that the evidence registry does not
+  # contain: that would turn a declaration into a hardware claim.
+  if [[ "$(sed -n 's/^BOOT_VERIFIED=//p' "$port_profile" | head -n1 | tr -d '\r')" == "true" && "$boot_evidence" == "none" ]]; then
+    echo "ERROR: ${port_profile#"$ROOT"/} claims BOOT_VERIFIED=true but no boot evidence is recorded in $EVIDENCE." >&2
+    exit 1
+  fi
+  echo "WARNING: A52s One UI $oneui uses the declared port profile $(sed -n 's/^PORT_ID=//p' "$port_profile" | head -n1 | tr -d '\r'); build output is not boot evidence."
 fi
-# One UI 6.1.1 is a different framework generation (60101) on the same Android
-# 14 base as the A52s' stock 6.1, so the stock 6.1 kernel/vendor remains the
-# declared base. It is still an experimental port: compatibility.conf requires
-# explicit acknowledgement and no boot evidence exists.
 case "$output" in
   dsu) echo "Selected output: DSU system image. DSU compatibility must be validated against the target's DSU requirements." ;;
   recovery-images) echo "Selected output: recovery image ZIP. Only configured partitions will be packaged." ;;

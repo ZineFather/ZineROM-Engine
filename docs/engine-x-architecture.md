@@ -87,7 +87,7 @@ bash ZineROM/engine/ota-package.sh verify \
 
 The manifest is refused unless the target declares a model, an installer id, a
 verified filesystem contract, a firmware build identity and a One UI generation
-inside the selectable matrix (`6.1 6.1.1 7.0 8.0 8.5 9.0`). When the target config has
+inside the selectable matrix (`6.1 7.0 8.0 8.5 9.0`). When the target config has
 no `SOURCE`, the build is read from the exact matching row of
 `samloader-version-pins.conf`; zero or several matching rows fail closed. The A52s
 full-OTA path therefore uses its recorded pin
@@ -125,134 +125,15 @@ Not implemented, deliberately: an on-device update client, non-A/B recovery
 handoff, interruption/rollback handling and unattended flashing. Those require
 verified recovery behaviour on the actual target and are not claimed here.
 
-## 4. Camera compatibility (`camera-compatibility.sh`)
-
-```bash
-bash ZineROM/engine/camera-compatibility.sh --validate
-bash ZineROM/engine/camera-compatibility.sh --require --oneui 6.1 A52s
-bash ZineROM/engine/camera-compatibility.sh --oneui 6.1 --donor SM-S911B A15
-```
-
-`ZineROM/configs/camera-compatibility.conf` holds one explicit row per target
-and One UI generation: `target|oneui|donor_model|state|dependencies|notes`. A
-state is never inferred from a chipset family, an Android release or another
-device:
-
-| State | Meaning |
-| --- | --- |
-| `integrated` | the target keeps its own stock camera stack; nothing moves between chipsets |
-| `config-only` | a pinned camera *configuration* payload is applied (`fix_camera_cross_soc.sh`); the HAL and ISP are **not** converted |
-| `unsupported` | no camera integration path exists; the missing dependencies are named |
-
-Shipped declarations: A52s (One UI 6.1) is `integrated`; A15, A16 and A24
-(One UI 6.1) are `config-only` for the pinned MediaTek payload; A34, A53-5G,
-A73-5G, S22 and S23 (One UI 6.1) are `unsupported`, each naming what is
-missing (`camera-hal`, `camera-provider`, `camera-xml`, ISP blobs, VINTF
-declarations or SELinux rules). A generation with no row is `UNSUPPORTED`
-(exit `3`), never an optimistic fallback.
-
-The resolver validates the whole table first: a row must have six fields, a
-registered target, a registered donor model, a selectable generation, a known
-state, and dependency tokens from the fixed vocabulary. `none` is required for
-`integrated` and refused for every other state, so a missing cross-SoC dependency
-cannot be hidden. `integrated` additionally requires the donor to be the target's
-own model on the same chipset family, so a copied library set can never be
-described as native. A target's `profile.conf` `CAMERA=` declaration must agree
-with its row, otherwise the resolver fails closed.
-
-`--require` gates the production build: an underspecified target/generation stops
-the workflow with the exact missing dependency list, and a `config-only` row emits
-`WARNING: ... the HAL and ISP are NOT converted`. An explicitly acknowledged
-experimental port (`ALLOW_EXPERIMENTAL_PORT`) switches the gate to `--report-only`,
-which reports the same `UNSUPPORTED` declaration without blocking. Nothing here
-verifies that a camera previews or records; `fix_camera_cross_soc.sh` already says
-the same.
-
-## 5. Vendor partition inclusion (`vendor-inclusion.sh`)
-
-The packaged output is `system` + `product` (and `system_ext` where it is
-separate) by default: the phone keeps its own `vendor` partition untouched.
-Including it is an explicit per-device declaration in
-`target/<Short>/profile.conf`, never a workflow option:
-
-```
-VENDOR=none      # default: vendor, odm, vendor_dlkm, odm_dlkm, system_dlkm and
-                 # optics stay on the device, unpackaged
-VENDOR=include   # package those images with the build
-```
-
-```bash
-bash ZineROM/engine/vendor-inclusion.sh --validate
-bash ZineROM/engine/vendor-inclusion.sh --oneui 6.1 --firmware FW/A52s --require A52s
-bash ZineROM/engine/vendor-inclusion.sh --partitions A52s   # engine keep-list
-```
-
-`include` is never accepted on a claim alone. The resolver requires all of:
-
-* a generation row with state `native` for that exact target and generation in
-  `generation-profiles.conf` (a vendor stack a device in this repository
-  actually shipped);
-* the extracted firmware's `vendor/build.prop` identifying the target's own
-  model (`ro.product.vendor.model` / `ro.product.vendor.device`) for exactly
-  that One UI generation (`ro.build.version.oneui`);
-* a vendor VINTF manifest and a vendor SELinux policy in the extracted vendor.
-
-A donor vendor stack from another model, chipset or generation is refused with
-the exact reason: packaging it would replace the phone's own vendor partition
-with another device's. Shipped declarations: A52s is `include` (its One UI 6.1
-vendor row is `native`); every other target is `none`. For the A52s the newer
-generations stay `UNSUPPORTED` (exit `3`) because `generation-profiles.conf`
-records no `native` vendor source for them — the gate names that gap instead of
-packaging a donor stack. A target whose installer contract does not list
-`vendor` gets a `WARNING:` that the packaged vendor is only consumed by an
-OTA/fastboot flow, not by the recovery installer.
-
-`--require` gates the production build; `ALLOW_EXPERIMENTAL_PORT` switches the
-gate to `--report-only`, which reports the same `UNSUPPORTED` resolution
-without blocking. Nothing here verifies boot, recovery, flashing or any working
-hardware.
-
-## 6. What remains hardware-bound
+## 4. What remains hardware-bound
 
 * Boot, camera and hardware capability per donor/target pair are still governed
   by `validate-build-profile.sh`, `boot-evidence.conf`, `generation-profiles.conf`
   and `fix_camera_cross_soc.sh`; a manifest cannot promote them.
 * Flashing and recovery-handoff behaviour remain unverified until a real device
   report exists; the OTA tooling deliberately provides no unattended flashing.
-* One UI 7/8/8.5/9 remain `experimental`/`blocked` for the A52s until kernel,
-  vendor, HAL and camera evidence is recorded per generation. The vendor gate
-  therefore refuses `VENDOR=include` for those generations even though the
-  declaration is accepted for the stock One UI 6.1.
-
-## 7. One UI version identity (`oneui-version.sh`)
-
-Samsung encodes the generation in `ro.build.version.oneui` as
-`major * 10000 + minor * 100 + patch`, so One UI 6.1 is `60100` and One UI
-6.1.1 is `60101`. Reading only the major digit collapsed a 6.1.1 source into
-"6.1": it was offered as 6.1 in the workflow choice, selected as 6.1, and the
-build then failed late with an opaque mismatch.
-
-`ZineROM/engine/oneui-version.sh` is now the single decoder and the single
-selectable list (`list`, `check`, `code`, `android`, `sdk`, `label`, `decode`,
-`normalize`, `from-prop`). Every gate, resolver and workflow reads it instead
-of keeping a private table:
-
-* `validate_compatibility.sh` decodes the extracted `ro.build.version.oneui`,
-  refuses a request that names a different generation, and prints both the
-  detected generation and the raw value ("reports One UI 6.1.1
-  (ro.build.version.oneui=60101)") plus the generation to select instead;
-* an unknown revision such as `70001` decodes to `7.0.1` and is refused, never
-  rounded to a selectable generation;
-* `firmware-metadata.sh` records `one_ui` (raw) and `one_ui_decoded` and warns
-  on a request/firmware disagreement;
-* the build choice, the A52s dual-firmware preflight, the donor, CSC, Samloader
-  and pin resolvers, OTA packaging, the generation profile reader, the camera and
-  vendor matrices all accept `6.1.1`;
-* `generation-profiles.conf`, `compatibility.conf` and
-  `camera-compatibility.conf` declare A52s One UI 6.1.1 as an experimental
-  cross-generation port whose framework, vendor, kernel, HAL and SELinux
-  components are `missing`, because the A52s never shipped it.
-
-`tests/test_oneui_version.sh` proves the decoding, the refusal, the report and
-that the 6.1 path still accepts a `60100` source. Nothing here claims that a
-One UI 6.1.1 build boots.
+* One UI 7/8 and 9 remain `experimental`/`blocked` for the A52s until a device
+  port profile with kernel, vendor, HAL and camera evidence exists per
+  generation. One UI 8.5 has such a profile (`s711b-oneui85-port.conf`, Galaxy
+  S23 FE donor); it enables an acknowledged experimental build, not a boot or
+  hardware claim.
