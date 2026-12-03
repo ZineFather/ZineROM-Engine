@@ -168,7 +168,51 @@ which reports the same `UNSUPPORTED` declaration without blocking. Nothing here
 verifies that a camera previews or records; `fix_camera_cross_soc.sh` already says
 the same.
 
-## 5. What remains hardware-bound
+## 5. Vendor partition inclusion (`vendor-inclusion.sh`)
+
+The packaged output is `system` + `product` (and `system_ext` where it is
+separate) by default: the phone keeps its own `vendor` partition untouched.
+Including it is an explicit per-device declaration in
+`target/<Short>/profile.conf`, never a workflow option:
+
+```
+VENDOR=none      # default: vendor, odm, vendor_dlkm, odm_dlkm, system_dlkm and
+                 # optics stay on the device, unpackaged
+VENDOR=include   # package those images with the build
+```
+
+```bash
+bash ZineROM/engine/vendor-inclusion.sh --validate
+bash ZineROM/engine/vendor-inclusion.sh --oneui 6.1 --firmware FW/A52s --require A52s
+bash ZineROM/engine/vendor-inclusion.sh --partitions A52s   # engine keep-list
+```
+
+`include` is never accepted on a claim alone. The resolver requires all of:
+
+* a generation row with state `native` for that exact target and generation in
+  `generation-profiles.conf` (a vendor stack a device in this repository
+  actually shipped);
+* the extracted firmware's `vendor/build.prop` identifying the target's own
+  model (`ro.product.vendor.model` / `ro.product.vendor.device`) for exactly
+  that One UI generation (`ro.build.version.oneui`);
+* a vendor VINTF manifest and a vendor SELinux policy in the extracted vendor.
+
+A donor vendor stack from another model, chipset or generation is refused with
+the exact reason: packaging it would replace the phone's own vendor partition
+with another device's. Shipped declarations: A52s is `include` (its One UI 6.1
+vendor row is `native`); every other target is `none`. For the A52s the newer
+generations stay `UNSUPPORTED` (exit `3`) because `generation-profiles.conf`
+records no `native` vendor source for them — the gate names that gap instead of
+packaging a donor stack. A target whose installer contract does not list
+`vendor` gets a `WARNING:` that the packaged vendor is only consumed by an
+OTA/fastboot flow, not by the recovery installer.
+
+`--require` gates the production build; `ALLOW_EXPERIMENTAL_PORT` switches the
+gate to `--report-only`, which reports the same `UNSUPPORTED` resolution
+without blocking. Nothing here verifies boot, recovery, flashing or any working
+hardware.
+
+## 6. What remains hardware-bound
 
 * Boot, camera and hardware capability per donor/target pair are still governed
   by `validate-build-profile.sh`, `boot-evidence.conf`, `generation-profiles.conf`
@@ -176,4 +220,6 @@ the same.
 * Flashing and recovery-handoff behaviour remain unverified until a real device
   report exists; the OTA tooling deliberately provides no unattended flashing.
 * One UI 7/8/8.5/9 remain `experimental`/`blocked` for the A52s until kernel,
-  vendor, HAL and camera evidence is recorded per generation.
+  vendor, HAL and camera evidence is recorded per generation. The vendor gate
+  therefore refuses `VENDOR=include` for those generations even though the
+  declaration is accepted for the stock One UI 6.1.

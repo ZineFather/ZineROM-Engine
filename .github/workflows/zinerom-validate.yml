@@ -126,6 +126,9 @@ jobs:
       - name: Camera compatibility matrix
         run: bash tests/test_camera_compatibility.sh
 
+      - name: Vendor inclusion declarations
+        run: bash tests/test_vendor_inclusion.sh
+
       - name: Branding report (non-fatal)
         continue-on-error: true
         run: |

@@ -24,8 +24,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 REGISTRY="${ZINEROM_TARGET_REGISTRY:-$ROOT/ZineROM/configs/targets.conf}"
 BASE="${DEVICES_DIR:-$ROOT/target}"
 
-FIELDS="codename model soc chipset cpu_abi gpu kernel_abi vendor_version hal camera partitions filesystem recovery firmware_acquisition oneui ota"
-DECLARATION_KEYS="GPU KERNEL_ABI VENDOR_VERSION HAL CAMERA FIRMWARE_ACQUISITION OTA"
+FIELDS="codename model soc chipset cpu_abi gpu kernel_abi vendor vendor_version hal camera partitions filesystem recovery firmware_acquisition oneui ota"
+DECLARATION_KEYS="GPU KERNEL_ABI VENDOR VENDOR_VERSION HAL CAMERA FIRMWARE_ACQUISITION OTA"
 
 usage() {
     cat <<'EOF'
@@ -145,6 +145,7 @@ declare -A DECLARED=(
     [GPU]=gpu
     [KERNEL_ABI]=kernel_abi
     [VENDOR_VERSION]=vendor_version
+    [VENDOR]=vendor
     [HAL]=hal
     [CAMERA]=camera
     [FIRMWARE_ACQUISITION]=firmware_acquisition

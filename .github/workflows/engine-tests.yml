@@ -82,6 +82,7 @@ jobs:
             test_device_profile.sh \
             test_ota_package.sh \
             test_camera_compatibility.sh \
+            test_vendor_inclusion.sh \
             test_a52s_bootloader_gate.sh; do
             echo "::group::$test"
             bash "tests/$test"

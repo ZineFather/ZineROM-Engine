@@ -8,8 +8,8 @@ trap 'rm -rf "$tmp"' EXIT
 # ------------------------------------------------- real registry entries
 for target in A52s A52s5G SM-A528B; do
   out="$(bash "$PROFILE" "$target")"
-  [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" -eq 16 ] || {
-    echo "FAIL: $target did not produce 16 profile fields." >&2
+  [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" -eq 17 ] || {
+    echo "FAIL: $target did not produce 17 profile fields." >&2
     exit 1
   }
   grep -qx 'model=SM-A528B' <<< "$out"
@@ -19,6 +19,7 @@ for target in A52s A52s5G SM-A528B; do
   grep -qx 'filesystem=ext4' <<< "$out"
   grep -qx 'partitions=system product' <<< "$out"
   grep -qx 'camera=integrated' <<< "$out"
+  grep -qx 'vendor=include' <<< "$out"
   grep -qx 'ota=full incremental' <<< "$out"
 done
 

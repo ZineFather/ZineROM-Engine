@@ -347,9 +347,10 @@ bash ZineROM/engine/device-profile.sh --field camera A52s
 bash ZineROM/engine/device-profile.sh --declared A73-5G
 ```
 
-Every registered target reports 16 fields (`codename`, `model`, `soc`, `chipset`,
-`cpu_abi`, `gpu`, `kernel_abi`, `vendor_version`, `hal`, `camera`, `partitions`,
-`filesystem`, `recovery`, `firmware_acquisition`, `oneui`, `ota`). Identity fields
+Every registered target reports 17 fields (`codename`, `model`, `soc`, `chipset`,
+`cpu_abi`, `gpu`, `kernel_abi`, `vendor`, `vendor_version`, `hal`, `camera`,
+`partitions`, `filesystem`, `recovery`, `firmware_acquisition`, `oneui`, `ota`).
+Identity fields
 come from `target/<Short>/config`; hardware facts come only from an explicit
 `target/<Short>/profile.conf` and are otherwise `unverified`. An unregistered
 target exits `3`, a model/registry disagreement exits `1`, and an unknown
@@ -360,6 +361,29 @@ own declaration: `A52s` declares `OTA=full incremental`; `S22`, `S23`, `A73-5G`,
 `A53-5G`, `A34`, `A15`, `A16` and `A24` declare `OTA=none`. Matrix models with
 no target folder (`S22+`, `S23 FE`, `S23 Ultra`) are reported `unsupported`
 (exit `3`) instead of being invented.
+
+### Vendor partition inclusion
+
+```bash
+bash ZineROM/engine/vendor-inclusion.sh --validate
+bash ZineROM/engine/vendor-inclusion.sh --oneui 6.1 --firmware FW/A52s --require A52s
+```
+
+The packaged output is `system` + `product` by default: the phone keeps its own
+`vendor` partition untouched. Including it is an explicit per-device declaration
+in `target/<Short>/profile.conf` (`VENDOR=none` is the default, `VENDOR=include`
+packages `vendor`, `odm`, `vendor_dlkm`, `odm_dlkm`, `system_dlkm` and `optics`).
+Only `A52s` declares `include`; every other target declares `none`.
+
+`include` requires a `native` vendor row for that exact target/generation in
+`ZineROM/configs/generation-profiles.conf` **and** the extracted firmware
+identifying itself as the target's own model for that One UI generation, with a
+vendor VINTF manifest and SELinux policy. A donor vendor stack from another
+model, chipset or generation is refused (exit `3`) with the exact reason, and
+`--require` blocks the production build. Because the A52s newer generations have
+no `native` vendor row, `VENDOR=include` is only accepted for its stock One UI
+6.1; `tests/test_vendor_inclusion.sh` covers the verified path and every refusal.
+This declares packaging, not boot, recovery or working hardware.
 
 ### OTA manifests and signature verification
 
@@ -407,9 +431,10 @@ every push to `main` and on pull requests:
 * patch-plan resolution (order, dependencies, conflicts, required source paths);
 * firmware source, MTK Bluetooth, optional apps and Android 17 app gate tests.
 
-The three Engine X subsystems above are covered by `tests/test_build_identity.sh`,
-`tests/test_device_profile.sh` and `tests/test_ota_package.sh`, which run in the
-**Engine tests** workflow.
+The Engine X subsystems above are covered by `tests/test_build_identity.sh`,
+`tests/test_device_profile.sh`, `tests/test_ota_package.sh`,
+`tests/test_camera_compatibility.sh` and `tests/test_vendor_inclusion.sh`, which
+run in the **Engine tests** workflow.
 
 Read-only background on the A52s port ecosystem (UN1CA, NERV, MintOS, and the
 unidentified name "Kivor") is in

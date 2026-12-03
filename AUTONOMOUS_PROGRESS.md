@@ -627,3 +627,44 @@ An acknowledged experimental port (`ALLOW_EXPERIMENTAL_PORT=true`) runs the same
 gate with `--report-only`: the row and its missing dependencies are still printed
 as `UNSUPPORTED`, but the build is not blocked. A production run keeps
 `--require`, so an undeclared camera path always stops the build.
+
+## Vendor partition inclusion (Engine X)
+
+Problem: the packaged output was `product,system_ext,system` only whenever a
+stock/donor device was selected, and that rule was hard-coded in
+`PREPARE_PARTITIONS`. There was no way to package the device's own vendor
+partition, and no check at all before a donor vendor could have been zipped into
+another phone.
+
+* `ZineROM/engine/vendor-inclusion.sh`: explicit per-device `VENDOR=` declaration
+  (`none` default, `include` packages `vendor, odm, vendor_dlkm, odm_dlkm,
+  system_dlkm, optics`). `include` requires a `native` vendor row for that exact
+  target/generation in `generation-profiles.conf`, the extracted firmware's own
+  `ro.product.vendor.model`/`device` identity for the matching
+  `ro.build.version.oneui`, a vendor VINTF manifest and a vendor SELinux policy.
+  `--partitions` prints the engine keep-list, `--validate` validates every
+  declaration and every vendor row, `--require`/`--report-only` mirror the camera
+  gate. Exit codes 0/1/3. An unregistered target declares nothing and keeps the
+  default output.
+* `target/A52s/profile.conf` declares `VENDOR=include`; every other matrix target
+  declares `VENDOR=none`.
+* `ZineROM/engine/device-profile.sh`: `vendor` is a profile field and a valid
+  declaration key (17 fields now).
+* `ZineROM/engine/ZineROM.sh`: `PREPARE_PARTITIONS` keeps the declared vendor
+  images instead of deleting them; the identity checks still run after extraction.
+* `build/run.sh`: runs the gate before `SET_ROM_BUILD_ID`/`BUILD_IMG`.
+* `.github/workflows/zinerom-build.yml`: "Vendor inclusion gate" after the camera
+  gate, `VENDOR_ARGS=--require` (or `--report-only` when
+  `ALLOW_EXPERIMENTAL_PORT`); a refusal produces no build output.
+* `tests/test_vendor_inclusion.sh`: verified 7.0 fixture path, shipped A52s
+  refusal without firmware, A52s 7.0 refusal naming the registry gap, foreign
+  model, mismatched One UI digits, missing `build.prop`/VINTF/SELinux/vendor,
+  `VENDOR=none`, unregistered target, `--partitions`, `--report-only`, and six
+  broken declaration/registry cases. Wired into `zinerom-validate.yml` and
+  `engine-tests.yml`; `test_device_profile.sh` updated for 17 fields.
+
+Honest limits: the A52s newer generations have no `native` vendor row, so
+`VENDOR=include` is refused for them with the recorded reason; only the stock
+One UI 6.1 vendor can be packaged. Nothing here proves boot, recovery
+acceptance, flashing, or a working vendor partition on the phone, and the A52s
+installer contract still does not declare `vendor` (reported as a warning).

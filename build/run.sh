@@ -97,6 +97,17 @@ BUILD_PROP "$FIRM_DIR/$TARGET_DEVICE" "system" "ro.boot.verifiedbootstate" "gree
 
 PORTED_DEVICE_MODEL="${PORTED_DEVICE_MODEL:-$(GET_PORTED_DEVICE_MODEL "$STOCK_DEVICE")}"
 export PORTED_DEVICE_MODEL
+
+# Vendor partition inclusion gate. VENDOR=include is a declaration, and the
+# extracted firmware must verify as this device's own vendor build before
+# anything is packaged. This never claims boot or recovery compatibility.
+VENDOR_GATE_ARGS="${VENDOR_ARGS:---require}"
+# shellcheck disable=SC2086
+bash "$(pwd)/ZineROM/engine/vendor-inclusion.sh" $VENDOR_GATE_ARGS \
+    --firmware "$FIRM_DIR/$TARGET_DEVICE" \
+    --oneui "${ONE_UI_GENERATION:-}" \
+    "$TARGET_DEVICE" || exit 1
+
 SET_ROM_BUILD_ID "$FIRM_DIR/$TARGET_DEVICE"
 
 BUILD_IMG "$FIRM_DIR/$TARGET_DEVICE" "all" "$OUTPUT_FILESYSTEM" "$OUT_DIR"
