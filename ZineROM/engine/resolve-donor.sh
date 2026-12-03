@@ -30,7 +30,7 @@
 set -Eeuo pipefail
 
 usage() {
-    echo "Usage: $0 <target-folder|profile-id> <oneui: 6.1|7.0|8.0|8.5|9.0> [model|Automatic]" >&2
+    echo "Usage: $0 <target-folder|profile-id> <oneui: 6.1|6.1.1|7.0|8.0|8.5|9.0> [model|Automatic]" >&2
     exit 2
 }
 
@@ -39,10 +39,11 @@ target_arg="$1"
 generation="$2"
 requested="${3:-Automatic}"
 
-case "$generation" in
-    6.1|7.0|8.0|8.5|9.0) ;;
-    *) echo "ERROR: unsupported One UI generation '$generation'." >&2; exit 2 ;;
-esac
+ONEUI_HELPER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/oneui-generation.sh"
+if ! bash "$ONEUI_HELPER" known "$generation" >/dev/null 2>&1; then
+    echo "ERROR: unsupported One UI generation '$generation' (known: $(bash "$ONEUI_HELPER" list | tr '\n' ' '))." >&2
+    exit 2
+fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TABLE="${ZINEROM_DONOR_TABLE:-$ROOT/ZineROM/configs/donor-compatibility.conf}"
@@ -65,13 +66,16 @@ TARGET_CHIPSET="$(config STOCK_DEVICE_CHIPSET)"
 
 # ------------------------------------------------------------- table integrity
 # A malformed row would silently remove a generation from consideration, which
-# is exactly the kind of quiet failure this script exists to prevent.
+# is exactly the kind of quiet failure this script exists to prevent. The
+# generation regex comes from the central map so One UI 6.1.1 is accepted here
+# the moment it is declared there.
+GEN_REGEX="$(bash "$ROOT/ZineROM/engine/oneui-generation.sh" regex)"
 if [[ -f "$TABLE" ]]; then
-    bad="$(awk -F'|' '
+    bad="$(awk -F'|' -v gen_re="$GEN_REGEX" '
         /^[[:space:]]*(#|$)/ { next }
         NF != 5 { print "field count " NF " in: " $0; next }
         $1 !~ /^SM-[A-Z0-9]{5,8}$/ { print "invalid model in: " $0; next }
-        $2 != "6.1" && $2 != "7.0" && $2 != "8.0" && $2 != "8.5" && $2 != "9.0" { print "invalid generation in: " $0; next }
+        $2 !~ gen_re { print "invalid generation in: " $0; next }
         $3 != "Qualcomm" && $3 != "Exynos" && $3 != "MediaTek" && $3 != "Unknown" { print "invalid chipset in: " $0; next }
         $4 != "documented" { print "invalid status in: " $0; next }
         { key = $1 "|" $2; if (seen[key]++) print "duplicate row for " $1 " / " $2 }

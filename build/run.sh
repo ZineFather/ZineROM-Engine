@@ -97,6 +97,16 @@ BUILD_PROP "$FIRM_DIR/$TARGET_DEVICE" "system" "ro.boot.verifiedbootstate" "gree
 
 PORTED_DEVICE_MODEL="${PORTED_DEVICE_MODEL:-$(GET_PORTED_DEVICE_MODEL "$STOCK_DEVICE")}"
 export PORTED_DEVICE_MODEL
+# The workflow defaults to an append-only branded display ID. Keep the local
+# runner consistent; SHOW_CUSTOM_BUILD_NUMBER=false in the environment preserves
+# the firmware value exactly.
+export SHOW_CUSTOM_BUILD_NUMBER="${SHOW_CUSTOM_BUILD_NUMBER:-true}"
+if [ -n "${RESOLVED_TARGET_DIR:-}" ]; then
+    PORTED_DEVICE_LABEL="$(sed -n 's/^TARGET_BUILD_LABEL=//p' "$RESOLVED_TARGET_DIR/config" | head -n 1 | tr -d '\r')"
+    if [ -n "$PORTED_DEVICE_LABEL" ]; then
+        export PORTED_DEVICE_LABEL
+    fi
+fi
 SET_ROM_BUILD_ID "$FIRM_DIR/$TARGET_DEVICE"
 
 BUILD_IMG "$FIRM_DIR/$TARGET_DEVICE" "all" "$OUTPUT_FILESYSTEM" "$OUT_DIR"

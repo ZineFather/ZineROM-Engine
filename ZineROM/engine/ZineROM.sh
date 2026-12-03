@@ -2018,9 +2018,11 @@ APPLY_STOCK_CONFIG() {
 	APPLY_STOCK_ROM_FLOATING_FEATURE "$STOCK_ROM_FLOATING_FEATURE" "$TARGET_ROM_FLOATING_FEATURE"
 	FIX_BLUETOOTH "$EXTRACTED_FIRM_DIR" "$STOCK_DEVICE_CHIPSET"
 
-    if [ "$USE_UI_8_TETHERING_APEX" = "True" ]; then
-        cp -rfa "$(pwd)/ZineROM/patches/mods/Tethering_Apex/UI-8/." "${EXTRACTED_FIRM_DIR}/"
-    fi
+    case "${USE_UI_8_TETHERING_APEX:-}" in
+        [Tt][Rr][Uu][Ee]|1|[Yy][Ee][Ss]|[Oo][Nn])
+            cp -rfa "$(pwd)/ZineROM/patches/mods/Tethering_Apex/UI-8/." "${EXTRACTED_FIRM_DIR}/"
+            ;;
+    esac
 
     if [ "${STOCK_DEVICE_TYPE:-}" = "jdm" ]; then
 	    APPLY_JDM_SPECIAL "$EXTRACTED_FIRM_DIR"
@@ -2092,19 +2094,40 @@ BUILD_PROP() {
         return 1
     fi
 
-    if grep -q "^${KEY}=" "$FILE"; then
-        if [ -z "$VALUE" ]; then
-            sed -i "s|^${KEY}=.*|${KEY}=|" "$FILE"
-        else
-            sed -i "s|^${KEY}=.*|${KEY}=${VALUE}|" "$FILE"
-        fi
-    else
-        if [ -z "$VALUE" ]; then
-            echo -e "${KEY}=" >> "$FILE"
-        else
-            echo -e "${KEY}=${VALUE}" >> "$FILE"
-        fi
+    # A build.prop value may legitimately contain the separator the old sed
+    # implementation used as its delimiter (ro.build.display.id branding uses
+    # " | "). sed would also expand "&" in the value. Rewrite the line with awk
+    # and pass the key/value through the environment so no character in a value
+    # can be interpreted as sed or awk syntax.
+    if [[ ! "$KEY" =~ ^[A-Za-z0-9._-]+$ ]]; then
+        echo -e "Invalid build.prop key: $KEY"
+        return 1
     fi
+    if [[ "$VALUE" == *$'\n'* || "$VALUE" == *$'\r'* ]]; then
+        echo -e "Refusing to write a line break into $KEY"
+        return 1
+    fi
+
+    local CR=""
+    if grep -q $'\r' "$FILE"; then
+        CR=$'\r'
+    fi
+    local TMP_FILE
+    TMP_FILE="$(mktemp "${FILE}.XXXXXX")" || {
+        echo -e "Cannot create a temporary file beside $FILE"
+        return 1
+    }
+    if ! KEY="$KEY" VALUE="$VALUE" CR="$CR" awk '
+        BEGIN { key = ENVIRON["KEY"]; value = ENVIRON["VALUE"]; cr = ENVIRON["CR"]; found = 0 }
+        index($0, key "=") == 1 { print key "=" value cr; found = 1; next }
+        { print }
+        END { if (!found) print key "=" value cr }
+    ' "$FILE" > "$TMP_FILE"; then
+        rm -f "$TMP_FILE"
+        echo -e "Failed to rewrite $FILE"
+        return 1
+    fi
+    mv -f "$TMP_FILE" "$FILE"
 }
 
 
@@ -2158,17 +2181,125 @@ SET_ROM_BUILD_ID() {
         return 1
     fi
 
-    CUSTOM_BUILD_ID="${ROM_NAME_VALUE} V${ROM_VERSION_VALUE} [${PORTED_DEVICE_MODEL_VALUE}]"
-    export CUSTOM_BUILD_ID
-    echo "- Setting ro.build.display.id to $CUSTOM_BUILD_ID"
-    BUILD_PROP "$EXTRACTED_FIRM_DIR" "system" "ro.build.display.id" "$CUSTOM_BUILD_ID" || return 1
+    # SHOW_CUSTOM_BUILD_NUMBER is a boolean contract, not a free string. Accept
+    # the forms GitHub and a human shell produce; reject anything else instead
+    # of guessing.
+    local SHOW_BRAND=0
+    case "${SHOW_CUSTOM_BUILD_NUMBER:-false}" in
+        [Tt][Rr][Uu][Ee]|1|[Yy][Ee][Ss]|[Oo][Nn]) SHOW_BRAND=1 ;;
+        [Ff][Aa][Ll][Ss][Ee]|0|[Nn][Oo]|[Oo][Ff][Ff]|'') SHOW_BRAND=0 ;;
+        *)
+            echo "Invalid SHOW_CUSTOM_BUILD_NUMBER: ${SHOW_CUSTOM_BUILD_NUMBER:-} (expected true or false)." >&2
+            return 1
+            ;;
+    esac
 
-    if [ -f "$EXTRACTED_FIRM_DIR/product/etc/build.prop" ]; then
-        BUILD_PROP "$EXTRACTED_FIRM_DIR" "product" "ro.build.display.id" "$CUSTOM_BUILD_ID" || return 1
+    # Optional compact label for the branding suffix. The target config owns it
+    # (TARGET_BUILD_LABEL) so a new target does not need an engine edit; a
+    # missing label falls back to the model code without the SM- prefix.
+    local DEVICE_LABEL="${PORTED_DEVICE_LABEL:-}"
+    if [[ -z "$DEVICE_LABEL" ]]; then
+        DEVICE_LABEL="${PORTED_DEVICE_MODEL_VALUE#SM-}"
+    fi
+    if [[ ! "$DEVICE_LABEL" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,23}$ ]]; then
+        echo "Invalid PORTED_DEVICE_LABEL: $DEVICE_LABEL" >&2
+        return 1
     fi
 
+    local SYSTEM_PROP="$EXTRACTED_FIRM_DIR/system/system/build.prop"
+    if [ ! -f "$SYSTEM_PROP" ]; then
+        echo "ERROR: extracted system build.prop not found: $SYSTEM_PROP" >&2
+        return 1
+    fi
+
+    local ORIGINAL_DISPLAY_ID
+    ORIGINAL_DISPLAY_ID="$(GET_PROP "$EXTRACTED_FIRM_DIR" "system" "ro.build.display.id")"
+    if [ -z "$ORIGINAL_DISPLAY_ID" ]; then
+        echo "ERROR: firmware has no ro.build.display.id; refusing to invent a firmware identifier." >&2
+        return 1
+    fi
+
+    # Strip a suffix a previous run of this engine added, so a re-run replaces
+    # the branding instead of stacking it.
+    local BASE_DISPLAY_ID="$ORIGINAL_DISPLAY_ID"
+    case "$BASE_DISPLAY_ID" in
+        *" | $ROM_NAME_VALUE V"*) BASE_DISPLAY_ID="${BASE_DISPLAY_ID%% | $ROM_NAME_VALUE V*}" ;;
+    esac
+
+    local BRAND_SUFFIX=" | ${ROM_NAME_VALUE} V${ROM_VERSION_VALUE} | ${DEVICE_LABEL}"
+    local NEW_DISPLAY_ID="$BASE_DISPLAY_ID"
+    if [ "$SHOW_BRAND" -eq 1 ]; then
+        NEW_DISPLAY_ID="${BASE_DISPLAY_ID}${BRAND_SUFFIX}"
+    fi
+
+    # Capture provenance before touching anything. These properties are
+    # read-only for this function and are verified again after the write.
+    local PROVENANCE_KEYS=(ro.build.id ro.build.version.incremental ro.build.fingerprint ro.build.version.security_patch ro.build.PDA ro.build.version.oneui)
+    declare -A PROVENANCE_BEFORE=()
+    local key
+    for key in "${PROVENANCE_KEYS[@]}"; do
+        PROVENANCE_BEFORE[$key]="$(GET_PROP "$EXTRACTED_FIRM_DIR" "system" "$key")"
+    done
+
+    local PART FILE DISPLAY_WRITTEN=0
+    for PART in system product system_ext; do
+        case "$PART" in
+            system) FILE="$EXTRACTED_FIRM_DIR/system/system/build.prop" ;;
+            product) FILE="$EXTRACTED_FIRM_DIR/product/etc/build.prop" ;;
+            system_ext) FILE="$EXTRACTED_FIRM_DIR/system_ext/etc/build.prop" ;;
+        esac
+        [ -f "$FILE" ] || continue
+        if grep -q '^ro.build.display.id=' "$FILE"; then
+            BUILD_PROP "$EXTRACTED_FIRM_DIR" "$PART" "ro.build.display.id" "$NEW_DISPLAY_ID" || return 1
+            DISPLAY_WRITTEN=1
+        fi
+        # The ROM version is independent of the firmware identity. It is written
+        # to every build.prop that exists so the value is available wherever a
+        # caller looks, and it never replaces a firmware property.
+        BUILD_PROP "$EXTRACTED_FIRM_DIR" "$PART" "ro.zinerom.version" "$ROM_VERSION_VALUE" || return 1
+        BUILD_PROP "$EXTRACTED_FIRM_DIR" "$PART" "ro.zinerom.firmware.display.id" "$BASE_DISPLAY_ID" || return 1
+    done
+
+    if [ "$DISPLAY_WRITTEN" -eq 0 ]; then
+        echo "ERROR: no ro.build.display.id was found in system, product or system_ext." >&2
+        return 1
+    fi
+
+    local ACTUAL_DISPLAY
+    ACTUAL_DISPLAY="$(GET_PROP "$EXTRACTED_FIRM_DIR" "system" "ro.build.display.id")"
+    if [ "$ACTUAL_DISPLAY" != "$NEW_DISPLAY_ID" ]; then
+        echo "ERROR: ro.build.display.id was not written as expected (got '$ACTUAL_DISPLAY')." >&2
+        return 1
+    fi
+    local after
+    for key in "${PROVENANCE_KEYS[@]}"; do
+        after="$(GET_PROP "$EXTRACTED_FIRM_DIR" "system" "$key")"
+        if [ "$after" != "${PROVENANCE_BEFORE[$key]}" ]; then
+            echo "ERROR: firmware provenance property $key changed from '${PROVENANCE_BEFORE[$key]}' to '$after'." >&2
+            return 1
+        fi
+    done
+
+    CUSTOM_BUILD_ID="$NEW_DISPLAY_ID"
+    ORIGINAL_FIRMWARE_DISPLAY_ID="$BASE_DISPLAY_ID"
+    ON_DEVICE_BUILD_ID="$NEW_DISPLAY_ID"
+    ZINEROM_ROM_VERSION="$ROM_VERSION_VALUE"
+    export CUSTOM_BUILD_ID ORIGINAL_FIRMWARE_DISPLAY_ID ON_DEVICE_BUILD_ID ZINEROM_ROM_VERSION
+
+    if [ "$SHOW_BRAND" -eq 1 ]; then
+        echo "- Appended ROM branding to the original firmware display ID (SHOW_CUSTOM_BUILD_NUMBER=true):"
+        echo "    $BASE_DISPLAY_ID -> $NEW_DISPLAY_ID"
+    else
+        echo "- Preserved the original firmware display ID (SHOW_CUSTOM_BUILD_NUMBER=false): $NEW_DISPLAY_ID"
+    fi
+    echo "- ROM version stored independently as ro.zinerom.version=$ROM_VERSION_VALUE"
+
     if [ -n "${GITHUB_ENV:-}" ]; then
-        printf 'CUSTOM_BUILD_ID=%s\n' "$CUSTOM_BUILD_ID" >> "$GITHUB_ENV"
+        {
+            printf 'CUSTOM_BUILD_ID=%s\n' "$CUSTOM_BUILD_ID"
+            printf 'ORIGINAL_FIRMWARE_DISPLAY_ID=%s\n' "$ORIGINAL_FIRMWARE_DISPLAY_ID"
+            printf 'ZINEROM_ROM_VERSION=%s\n' "$ZINEROM_ROM_VERSION"
+        } >> "$GITHUB_ENV"
     fi
 }
 

@@ -13,7 +13,7 @@ Usage: record-samloader-pin.sh --model SM-A528B --csc INS --oneui 6.1 \
 
   --model MODEL       exact Samsung model, e.g. SM-A528B
   --csc CSC           three-character sales code, e.g. INS
-  --oneui GENERATION  6.1 | 7.0 | 8.0 | 8.5 | 9.0
+  --oneui GENERATION  6.1 | 6.1.1 | 7.0 | 8.0 | 8.5 | 9.0
   --version TUPLE     exact PDA/CSC/CP or PDA/CSC/CP/AP, all components for MODEL
   --source-url URL    https reference for the tuple (for example a samfw page)
   --pins FILE         catalog to edit (default: ZineROM/configs/samloader-version-pins.conf)
@@ -54,10 +54,10 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 csc="${csc^^}"
 [[ "$model" =~ ^SM-[A-Z0-9]{5,8}$ ]] || { echo "ERROR: invalid Samsung model '$model'." >&2; exit 1; }
 [[ "$csc" =~ ^[A-Z0-9]{3}$ ]] || { echo "ERROR: CSC must be exactly three alphanumeric characters." >&2; exit 1; }
-case "$generation" in
-    6.1|7.0|8.0|8.5|9.0) ;;
-    *) echo "ERROR: unsupported One UI generation '$generation'." >&2; exit 1 ;;
-esac
+if ! bash "$root/ZineROM/engine/oneui-generation.sh" known "$generation" >/dev/null 2>&1; then
+    echo "ERROR: unsupported One UI generation '$generation' (known: $(bash "$root/ZineROM/engine/oneui-generation.sh" list | tr '\n' ' '))." >&2
+    exit 1
+fi
 
 firmware_prefix="${model#SM-}"
 component="${firmware_prefix}[A-Z0-9]*"

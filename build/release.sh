@@ -91,7 +91,9 @@ ${GOFILE_LINK:-The selected output is attached to this release when its size all
 - Engine: ZineROM Engine
 - ROM name: $ROM_NAME
 - ROM version: $ROM_VERSION
+- ROM version (independent property): ${ZINEROM_ROM_VERSION:-$ROM_VERSION}
 - On-device build ID: $CUSTOM_BUILD_ID
+- Original firmware display ID: ${ORIGINAL_FIRMWARE_DISPLAY_ID:-Unknown}
 - Ported device model: $PORTED_DEVICE_MODEL
 - Target profile: $STOCK_DEVICE
 - Base device: $TARGET_DEVICE

@@ -22,9 +22,14 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PROFILES="${ZINEROM_GENERATION_PROFILES:-$ROOT/ZineROM/configs/generation-profiles.conf}"
 
 COMPONENTS="android framework vendor kernel hal selinux partitions patches"
-GENERATIONS="6.1 7.0 8.0 8.5 9.0"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
+
+# The generation list is owned by configs/oneui-generations.conf, so adding One
+# UI 6.1.1 there makes this validator accept it without a second edit.
+ONEUI_HELPER="$ROOT/ZineROM/engine/oneui-generation.sh"
+[[ -f "$ONEUI_HELPER" ]] || die "One UI generation reader not found: $ONEUI_HELPER"
+GENERATIONS="$(bash "$ONEUI_HELPER" list | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
 
 [[ -f "$PROFILES" ]] || die "generation profile table not found: $PROFILES"
 

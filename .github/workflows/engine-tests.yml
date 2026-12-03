@@ -64,6 +64,8 @@ jobs:
             test_build_profile_guard.sh \
             test_compatibility_preflight.sh \
             test_generation_profiles.sh \
+            test_oneui_generation_map.sh \
+            test_build_number_branding.sh \
             test_firmware_metadata.sh \
             test_image_bundle.sh \
             test_a52s_dual_firmware_preflight.sh \

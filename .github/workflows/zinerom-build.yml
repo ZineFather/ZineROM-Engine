@@ -35,11 +35,12 @@ on:
         default: "A52s"
 
       ONE_UI_GENERATION:
-        description: "Must match the extracted donor firmware properties; a mismatch stops the build."
+        description: "Must match the extracted donor firmware properties; a mismatch stops the build. One UI 6.1 reports 60100 and One UI 6.1.1 reports 60110."
         required: true
         type: choice
         options:
           - "6.1"
+          - "6.1.1"
           - "7.0"
           - "8.0"
           - "8.5"
@@ -62,8 +63,8 @@ on:
           - "Full Integrated Installer ZIP"
         default: "Full Integrated Installer ZIP"
 
-      USE_UI_8_TETHERING_APEX:
-        description: "Set True if your kernel BPF version is 5.4 (lower than 5.10)"
+      SHOW_CUSTOM_BUILD_NUMBER:
+        description: "true appends the ROM branding to the original firmware display ID; false preserves ro.build.display.id exactly. Firmware provenance properties are never changed either way."
         required: true
         type: boolean
         default: true
@@ -308,7 +309,15 @@ jobs:
             echo "BUILD_DSU_SINGLE_IMG=$BUILD_DSU_SINGLE_IMG"
             echo "BUILD_RECOVERY_INSTALLER=$BUILD_RECOVERY_INSTALLER"
             echo "DEBLOAT_ROM=${{ inputs.DEBLOAT_ROM }}"
-            echo "USE_UI_8_TETHERING_APEX=${{ inputs.USE_UI_8_TETHERING_APEX }}"
+            # USE_UI_8_TETHERING_APEX used to be a manual input. It is now
+            # derived from the generation so the workflow stays within GitHub's
+            # 25-input cap while preserving the feature where it is needed.
+            case "${{ inputs.ONE_UI_GENERATION }}" in
+              8.0|8.5) USE_UI_8_TETHERING_APEX=True ;;
+              *) USE_UI_8_TETHERING_APEX=False ;;
+            esac
+            echo "USE_UI_8_TETHERING_APEX=$USE_UI_8_TETHERING_APEX"
+            echo "SHOW_CUSTOM_BUILD_NUMBER=${{ inputs.SHOW_CUSTOM_BUILD_NUMBER }}"
             echo "ADD_CHINA_SMART_MANAGER=$ADD_CHINA_SMART_MANAGER"
             echo "ADD_SAMSUNG_FLAGSHIP_APPS=$ADD_SAMSUNG_FLAGSHIP_APPS"
             echo "ADD_CUSTOM_FEATURES=${{ inputs.ADD_CUSTOM_FEATURES }}"
@@ -957,8 +966,18 @@ jobs:
           PORTED_DEVICE_MODEL="$TARGET_MODEL"
           printf 'PORTED_DEVICE_MODEL=%s\n' "$PORTED_DEVICE_MODEL" >> "$GITHUB_ENV"
 
+          # Optional compact label for the branded display ID (for example
+          # A52s). It lives in the target config so a new target does not need
+          # a workflow edit; a missing label falls back to the model code.
+          PORTED_DEVICE_LABEL="$(sed -n 's/^TARGET_BUILD_LABEL=//p' "$TARGET_DIR/config" | head -n 1 | tr -d '\r')"
+          if [ -n "$PORTED_DEVICE_LABEL" ]; then
+            export PORTED_DEVICE_LABEL
+          fi
+
           SET_ROM_BUILD_ID "$FIRM_DIR/$TARGET_DEVICE"
+          echo "Original firmware display ID: $ORIGINAL_FIRMWARE_DISPLAY_ID"
           echo "Applied on-device build ID: $CUSTOM_BUILD_ID"
+          echo "ROM version stored independently: ro.zinerom.version=$ZINEROM_ROM_VERSION"
 
           # Legacy camera compatibility overrides; these do not change actual Knox/bootloader state.
           BUILD_PROP "$FIRM_DIR/$TARGET_DEVICE" system ro.boot.flash.locked 1

@@ -45,4 +45,13 @@ need '"Three-Image Recovery ZIP"'
 need '"Full Integrated Installer ZIP"'
 need 'package_image_bundle.sh'
 need 'package_installer.sh'
+# One UI 6.1.1 must be selectable, and the build-number control replaces the old
+# manual tethering toggle so the workflow stays within GitHub's 25-input cap.
+need '      SHOW_CUSTOM_BUILD_NUMBER:'
+need '          - "6.1.1"'
+need '8.0|8.5) USE_UI_8_TETHERING_APEX=True ;;'
+need 'SHOW_CUSTOM_BUILD_NUMBER=${{ inputs.SHOW_CUSTOM_BUILD_NUMBER }}'
+if grep -Fq 'inputs.USE_UI_8_TETHERING_APEX' "$WF"; then
+  fail "USE_UI_8_TETHERING_APEX must be derived from the generation, not a dispatch input."
+fi
 echo "PASS: camera UI has explicit Yes/No choices; Now Brief remains optional; workflow_dispatch has $input_count inputs."
