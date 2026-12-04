@@ -72,12 +72,6 @@ on:
           - "Full Integrated Installer ZIP"
         default: "Full Integrated Installer ZIP"
 
-      SHOW_CUSTOM_BUILD_NUMBER:
-        description: "true appends the ROM branding to the original firmware display ID; false preserves ro.build.display.id exactly. Firmware provenance properties are never changed either way."
-        required: true
-        type: boolean
-        default: true
-
       TARGET_DEVICE:
         description: "Donor firmware model from ZineROM/configs/firmware-bases.conf, or Automatic to pick the documented donor for STOCK_DEVICE + ONE_UI_GENERATION from ZineROM/configs/donor-compatibility.conf (fails closed when none is documented). The cache is reused automatically when model, CSC, version and source match. This pipeline still requires a verified A52s kernel/vendor profile before producing flashable output."
         required: true
