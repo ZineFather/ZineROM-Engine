@@ -80,6 +80,11 @@ jobs:
             test_now_brief_gate.sh \
             test_samloader_version_resolver.sh \
             test_record_samloader_pin.sh \
+            test_build_identity.sh \
+            test_device_profile.sh \
+            test_ota_package.sh \
+            test_camera_compatibility.sh \
+            test_vendor_inclusion.sh \
             test_a52s_bootloader_gate.sh; do
             echo "::group::$test"
             bash "tests/$test"

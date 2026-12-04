@@ -15,14 +15,14 @@ CONFIG="$ROOT/target/A52s/config"
 TARGET_MODEL="$(sed -n 's/^TARGET_MODEL=//p' "$CONFIG" | head -n1 | tr -d '\r')"
 [[ "$TARGET_MODEL" == "SM-A528B" ]] || { echo "ERROR: expected A52s target model SM-A528B; got '$TARGET_MODEL'." >&2; exit 1; }
 
-ONEUI_HELPER="$ROOT/ZineROM/engine/oneui-generation.sh"
-if ! bash "$ONEUI_HELPER" known "$REQUESTED_UI" >/dev/null 2>&1; then
-  echo "ERROR: unsupported donor generation '$REQUESTED_UI' (known: $(bash "$ONEUI_HELPER" list | tr '\n' ' '))." >&2
-  exit 1
-fi
-EXPECTED_UI="$(bash "$ONEUI_HELPER" code "$REQUESTED_UI")" || { echo "ERROR: cannot map One UI '$REQUESTED_UI' to ro.build.version.oneui." >&2; exit 1; }
-EXPECTED_ANDROID="$(bash "$ONEUI_HELPER" android "$REQUESTED_UI")" || { echo "ERROR: cannot map One UI '$REQUESTED_UI' to an Android release." >&2; exit 1; }
-EXPECTED_SDK="$(bash "$ONEUI_HELPER" sdk "$REQUESTED_UI")" || { echo "ERROR: cannot map One UI '$REQUESTED_UI' to an Android SDK." >&2; exit 1; }
+case "$REQUESTED_UI" in
+  6.1) EXPECTED_UI=60100; EXPECTED_ANDROID=14; EXPECTED_SDK=34 ;;
+  6.1.1) EXPECTED_UI=60101; EXPECTED_ANDROID=14; EXPECTED_SDK=34 ;;
+  7.0) EXPECTED_UI=70000; EXPECTED_ANDROID=15; EXPECTED_SDK=35 ;;
+  8.0) EXPECTED_UI=80000; EXPECTED_ANDROID=16; EXPECTED_SDK=36 ;;
+  8.5) EXPECTED_UI=80500; EXPECTED_ANDROID=16; EXPECTED_SDK=36 ;;
+  *) echo "ERROR: unsupported donor generation '$REQUESTED_UI'." >&2; exit 1 ;;
+esac
 
 prop() {
   local dir="$1" key="$2" file value

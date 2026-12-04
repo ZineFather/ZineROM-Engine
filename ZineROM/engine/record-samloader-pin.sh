@@ -54,10 +54,10 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 csc="${csc^^}"
 [[ "$model" =~ ^SM-[A-Z0-9]{5,8}$ ]] || { echo "ERROR: invalid Samsung model '$model'." >&2; exit 1; }
 [[ "$csc" =~ ^[A-Z0-9]{3}$ ]] || { echo "ERROR: CSC must be exactly three alphanumeric characters." >&2; exit 1; }
-if ! bash "$root/ZineROM/engine/oneui-generation.sh" known "$generation" >/dev/null 2>&1; then
-    echo "ERROR: unsupported One UI generation '$generation' (known: $(bash "$root/ZineROM/engine/oneui-generation.sh" list | tr '\n' ' '))." >&2
-    exit 1
-fi
+case "$generation" in
+    6.1|6.1.1|7.0|8.0|8.5|9.0) ;;
+    *) echo "ERROR: unsupported One UI generation '$generation'." >&2; exit 1 ;;
+esac
 
 firmware_prefix="${model#SM-}"
 component="${firmware_prefix}[A-Z0-9]*"

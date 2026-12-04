@@ -39,11 +39,10 @@ target_arg="$1"
 generation="$2"
 requested="${3:-Automatic}"
 
-ONEUI_HELPER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/oneui-generation.sh"
-if ! bash "$ONEUI_HELPER" known "$generation" >/dev/null 2>&1; then
-    echo "ERROR: unsupported One UI generation '$generation' (known: $(bash "$ONEUI_HELPER" list | tr '\n' ' '))." >&2
-    exit 2
-fi
+case "$generation" in
+    6.1|6.1.1|7.0|8.0|8.5|9.0) ;;
+    *) echo "ERROR: unsupported One UI generation '$generation'." >&2; exit 2 ;;
+esac
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TABLE="${ZINEROM_DONOR_TABLE:-$ROOT/ZineROM/configs/donor-compatibility.conf}"
@@ -75,7 +74,7 @@ if [[ -f "$TABLE" ]]; then
         /^[[:space:]]*(#|$)/ { next }
         NF != 5 { print "field count " NF " in: " $0; next }
         $1 !~ /^SM-[A-Z0-9]{5,8}$/ { print "invalid model in: " $0; next }
-        $2 !~ gen_re { print "invalid generation in: " $0; next }
+        $2 != "6.1" && $2 != "6.1.1" && $2 != "7.0" && $2 != "8.0" && $2 != "8.5" && $2 != "9.0" { print "invalid generation in: " $0; next }
         $3 != "Qualcomm" && $3 != "Exynos" && $3 != "MediaTek" && $3 != "Unknown" { print "invalid chipset in: " $0; next }
         $4 != "documented" { print "invalid status in: " $0; next }
         { key = $1 "|" $2; if (seen[key]++) print "duplicate row for " $1 " / " $2 }

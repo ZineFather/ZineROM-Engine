@@ -117,6 +117,9 @@ jobs:
       - name: A52s bootloader gate
         run: bash tests/test_a52s_bootloader_gate.sh
 
+      - name: One UI version identity (6.1 vs 6.1.1)
+        run: bash tests/test_oneui_version.sh
+
       - name: Compatibility preflight
         run: bash tests/test_compatibility_preflight.sh
 
@@ -128,6 +131,12 @@ jobs:
 
       - name: Three-image bundle packaging
         run: bash tests/test_image_bundle.sh
+
+      - name: Camera compatibility matrix
+        run: bash tests/test_camera_compatibility.sh
+
+      - name: Vendor inclusion declarations
+        run: bash tests/test_vendor_inclusion.sh
 
       - name: Branding report (non-fatal)
         continue-on-error: true

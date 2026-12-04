@@ -76,6 +76,22 @@ it and labels the result *not device-verified*: a build never proves that native
 call recording works. `tests/test_csc_policy.sh` covers resolution, ambiguity,
 explicit validation, the catalog format and the policy format.
 
+## Camera compatibility
+
+`camera-compatibility.conf` is one explicit row per target and One UI
+generation: `target|oneui|donor_model|state|dependencies|notes`. `state` is only
+`integrated` (the target's own stock stack), `config-only` (a pinned camera
+configuration payload is applied; HAL and ISP are **not** converted) or
+`unsupported`. `dependencies` names what is still missing for that row and must
+be `none` only for `integrated`.
+
+`ZineROM/engine/camera-compatibility.sh` validates the whole table and is the
+only reader. `--require` blocks a production build (exit `3`) when the selected
+target/generation has no declared camera path, and a `config-only` row prints a
+`WARNING:` instead of claiming working camera hardware. `--report-only` reports
+the same `UNSUPPORTED` declaration for an acknowledged experimental port. A
+target's own `profile.conf` `CAMERA=` declaration must agree with the row.
+
 ## Donor (source firmware) selection
 
 `TARGET_DEVICE` accepts a Samsung model id or `Automatic`.

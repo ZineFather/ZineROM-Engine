@@ -23,6 +23,15 @@ on:
         type: string
         default: "3.3.6"
 
+      SHOW_CUSTOM_BUILD_NUMBER:
+        description: "true appends the ROM branding to the original firmware display identifier; false keeps the original identifier. Firmware provenance properties are never rewritten."
+        required: true
+        type: choice
+        options:
+          - "true"
+          - "false"
+        default: "true"
+
       STOCK_DEVICE:
         description: "Target device profile; only A52s, A15, A16 and A24 have the selected output pipeline."
         required: true
@@ -35,7 +44,7 @@ on:
         default: "A52s"
 
       ONE_UI_GENERATION:
-        description: "Must match the extracted donor firmware properties; a mismatch stops the build. One UI 6.1 reports 60100 and One UI 6.1.1 reports 60101."
+        description: "Must match the extracted donor firmware properties; a mismatch stops the build. One UI 6.1 reports ro.build.version.oneui=60100 and One UI 6.1.1 reports 60101, so they are separate choices."
         required: true
         type: choice
         options:
@@ -178,17 +187,16 @@ on:
           - Unverified
         default: Auto
 
-      PATCH_FLAG_SECURE:
-        description: "SECURITY RISK: disables screenshot/screen-record protection. Off by default."
+      FRAMEWORK_PATCHES:
+        description: "Framework patch selection. Flag secure is a SECURITY RISK (disables screenshot/screen-record protection); Secure Folder is the default Knox compatibility patch. This one choice replaces the two former booleans to stay within GitHub's 25-input dispatch limit; all four combinations remain selectable."
         required: true
-        type: boolean
-        default: false
-
-      PATCH_SECURE_FOLDER:
-        description: "Secure Folder compatibility patch (QuantumROM Android 12-17 path). Enabled by default. Overrides DAR Knox root-key availability checks; other Knox-dependent features may be affected."
-        required: true
-        type: boolean
-        default: true
+        type: choice
+        options:
+          - "Secure Folder only"
+          - "Flag secure only"
+          - "Both"
+          - "None"
+        default: "Secure Folder only"
 
       ADVANCED_SECURITY_PATCHES:
         description: "Comma-separated opt-in patches: PATCH_PRIVATE_SHARE,PATCH_SHARED_USER_ID_BYPASS,LOWER_APK_SIGNATURE_SCHEME,PATCH_KNOX_GUARD,PATCH_SELINUX_COMPAT,DISABLE_SECURITY_FEATURES. Leave empty for safe defaults."
@@ -326,8 +334,15 @@ jobs:
             echo "ENABLE_EXPERIMENTAL_CAMERA_UI=$ENABLE_EXPERIMENTAL_CAMERA_UI"
             echo "ENABLE_NOW_BRIEF_CHECK=$ENABLE_NOW_BRIEF_CHECK"
             echo "FIRMWARE_CHIPSET=$FIRMWARE_CHIPSET"
-            echo "PATCH_FLAG_SECURE=${{ inputs.PATCH_FLAG_SECURE }}"
-            echo "PATCH_SECURE_FOLDER=${{ inputs.PATCH_SECURE_FOLDER }}"
+            case "${{ inputs.FRAMEWORK_PATCHES }}" in
+              "Secure Folder only") PATCH_FLAG_SECURE=false; PATCH_SECURE_FOLDER=true ;;
+              "Flag secure only") PATCH_FLAG_SECURE=true; PATCH_SECURE_FOLDER=false ;;
+              "Both") PATCH_FLAG_SECURE=true; PATCH_SECURE_FOLDER=true ;;
+              "None") PATCH_FLAG_SECURE=false; PATCH_SECURE_FOLDER=false ;;
+              *) echo "::error::Unsupported FRAMEWORK_PATCHES: ${{ inputs.FRAMEWORK_PATCHES }}"; exit 1 ;;
+            esac
+            echo "PATCH_FLAG_SECURE=$PATCH_FLAG_SECURE"
+            echo "PATCH_SECURE_FOLDER=$PATCH_SECURE_FOLDER"
             declare -A ADVANCED_PATCH_SELECTION=()
             IFS=',' read -r -a ADVANCED_PATCH_LIST <<< "$ADVANCED_SECURITY_PATCHES"
             for patch in "${ADVANCED_PATCH_LIST[@]}"; do
@@ -439,7 +454,7 @@ jobs:
             "Full Integrated Installer ZIP") COMPAT_MODE=full-installer ;;
             *) echo "::error::Unknown output mode: $OUTPUT_MODE"; exit 1 ;;
           esac
-          if [[ "$ENABLE_NOW_BRIEF_CHECK" == "true" && "$ONE_UI_GENERATION" == "6.1" ]]; then
+          if [[ "$ENABLE_NOW_BRIEF_CHECK" == "true" && ( "$ONE_UI_GENERATION" == "6.1" || "$ONE_UI_GENERATION" == "6.1.1" ) ]]; then
             echo "::error::Now Brief requires One UI 7.0 or newer; disable the check or select a verified One UI 7+ base. No APK or device-property spoofing will be attempted."
             exit 1
           fi
@@ -788,6 +803,51 @@ jobs:
           bash ZineROM/engine/validate_compatibility.sh "$TARGET_DIR" "$FIRM_DIR/$TARGET_DEVICE" "$ONE_UI_GENERATION" "$COMPAT_MODE" "$OUTPUT_FILESYSTEM" "$COMPAT_REPORT_PATH"
           echo "COMPAT_REPORT_PATH=$COMPAT_REPORT_PATH" >> "$GITHUB_ENV"
 
+      - name: Camera compatibility gate
+        run: |
+          set -uo pipefail
+          status=0
+          # An acknowledged experimental port reports the camera path instead of
+          # blocking on a declaration the matrix does not have.
+          CAMERA_ARGS="--require"
+          if [ "${ALLOW_EXPERIMENTAL_PORT:-false}" = "true" ]; then
+            CAMERA_ARGS="--report-only"
+            echo "Experimental port acknowledged: camera compatibility is reported, not enforced."
+          fi
+          report="$(bash ZineROM/engine/camera-compatibility.sh "$CAMERA_ARGS" \
+            --oneui "$ONE_UI_GENERATION" "$STOCK_DEVICE" 2>&1)" || status=$?
+          printf '%s\n' "$report"
+          printf '%s\n' "$report" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Camera compatibility is not declared for $STOCK_DEVICE / One UI $ONE_UI_GENERATION; no build output is produced."
+            exit "$status"
+          fi
+          echo "Camera compatibility is declared; working camera hardware is NOT verified."
+
+      - name: Vendor inclusion gate
+        run: |
+          set -uo pipefail
+          status=0
+          # VENDOR=include packages the device's own vendor partition. The
+          # declaration is only accepted with a native vendor source and an
+          # extracted firmware that identifies itself as this exact device.
+          VENDOR_ARGS="--require"
+          if [ "${ALLOW_EXPERIMENTAL_PORT:-false}" = "true" ]; then
+            VENDOR_ARGS="--report-only"
+            echo "Experimental port acknowledged: vendor inclusion is reported, not enforced."
+          fi
+          report="$(bash ZineROM/engine/vendor-inclusion.sh "$VENDOR_ARGS" \
+            --oneui "$ONE_UI_GENERATION" \
+            --firmware "$FIRM_DIR/$TARGET_DEVICE" \
+            "$TARGET_DEVICE" 2>&1)" || status=$?
+          printf '%s\n' "$report"
+          printf '%s\n' "$report" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Vendor partition inclusion is not verified for $TARGET_DEVICE / One UI $ONE_UI_GENERATION; no build output is produced."
+            exit "$status"
+          fi
+          echo "Vendor inclusion declaration resolved; boot and recovery are NOT verified."
+
       - name: Record firmware metadata
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
@@ -950,6 +1010,8 @@ jobs:
 
       - name: Apply ROM build ID and verify target overlay
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
+        env:
+          SHOW_CUSTOM_BUILD_NUMBER: ${{ inputs.SHOW_CUSTOM_BUILD_NUMBER }}
         run: |
           set -eo pipefail
           source "$(pwd)/ZineROM/engine/ZineROM.sh"
@@ -1044,6 +1106,7 @@ jobs:
             printf -- '- ROM: `%s`\n' "$ROM_NAME"
             printf -- '- ROM version: `%s`\n' "$ROM_VERSION"
             printf -- '- On-device build ID: `%s`\n' "$CUSTOM_BUILD_ID"
+            printf -- '- Custom build number shown: `%s`\n' "$SHOW_CUSTOM_BUILD_NUMBER"
             printf -- '- Ported device model: `%s`\n' "$PORTED_DEVICE_MODEL"
             printf -- '- Target: `%s` (`%s`)\n' "${TARGET_NAME:-Generic}" "${TARGET_DIR:-none}"
             printf -- '- Requested profile: `%s`\n' "$STOCK_DEVICE"

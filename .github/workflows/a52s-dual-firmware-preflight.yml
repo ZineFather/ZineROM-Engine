@@ -15,7 +15,7 @@ on:
         description: "One UI generation required from the A73 donor."
         required: true
         type: choice
-        options: ["6.1", "7.0", "8.0", "8.5"]
+        options: ["6.1", "6.1.1", "7.0", "8.0", "8.5"]
         default: "8.0"
       DONOR_CSC:
         description: "A73 SM-A736B firmware CSC."

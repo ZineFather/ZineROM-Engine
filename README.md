@@ -118,16 +118,18 @@ package, or boot evidence.
 
 The current remote build workflow exposes these donor generations:
 
-* **One UI 6.1** — Android 14
+* **One UI 6.1** — Android 14 (`ro.build.version.oneui=60100`)
+* **One UI 6.1.1** — Android 14 (`ro.build.version.oneui=60101`)
 * **One UI 7.0** — Android 15
 * **One UI 8.0** — Android 16
 * **One UI 8.5** — Android 16
 
-The workflow checks the extracted donor's `ro.build.version.oneui` and Android release before applying patch modules. One UI 9.x is not selectable in this build pipeline yet; it must not be treated as supported merely because another source branch contains related work.
+The workflow checks the extracted donor's `ro.build.version.oneui` and Android release before applying patch modules. `ZineROM/engine/oneui-version.sh` is the only decoder of that property: One UI 6.1 and One UI 6.1.1 are separate generations, so a 6.1.1 source selected as 6.1 stops with `reports One UI 6.1.1 (ro.build.version.oneui=60101)` and the generation to select instead, rather than failing later in the pipeline. An unknown revision (for example `70001`) is named as `7.0.1` and refused instead of being rounded to a selectable generation. One UI 9.x is not selectable in this build pipeline yet; it must not be treated as supported merely because another source branch contains related work.
 
 Compatibility states are deliberately separate from boot testing:
 
 * **A52s / One UI 6.1:** native-generation source path is configured.
+* **A52s / One UI 6.1.1:** experimental; the A52s never shipped it, so `generation-profiles.conf` records its framework, vendor, kernel, HAL and SELinux components as `missing` and a build names them instead of pretending a 6.1 configuration fits.
 * **A52s / One UI 7.0, 8.0, 8.5:** blocked until explicit A52s kernel and vendor profile evidence is supplied. Acknowledging an experimental port does not bypass missing evidence.
 * **A15, A16, A24:** candidate build paths are configured, but generation-specific device compatibility remains unverified.
 
@@ -313,6 +315,103 @@ covers the resolver, the packager and the preflight.
 
 ---
 
+## 🧬 Engine X: build identity, device profiles, OTA
+
+### Configurable on-device build number
+
+The build workflow takes **`SHOW_CUSTOM_BUILD_NUMBER`** (`true` / `false`, default
+`true`).
+
+| Value | `ro.build.display.id` |
+| --- | --- |
+| `true` | `<original> \| <ROM_NAME> V<ROM_VERSION> \| <device>` |
+| `false` | `<original>` (untouched) |
+
+Neither mode rewrites `ro.build.id`, `ro.build.version.incremental`,
+`ro.build.fingerprint` or `ro.build.version.security_patch`. The original display
+identifier is recorded in `ro.zinerom.firmware.display.id` and the custom version in
+`ro.zinerom.version`, so a package always keeps its firmware provenance.
+`tests/test_build_identity.sh` covers both modes, provenance, idempotency and invalid
+input.
+
+Because GitHub caps `workflow_dispatch` at 25 inputs, the two former framework
+booleans were consolidated into one **`FRAMEWORK_PATCHES`** choice
+(`Secure Folder only` (default), `Flag secure only`, `Both`, `None`). All four
+combinations remain selectable and still map to `PATCH_SECURE_FOLDER` and
+`PATCH_FLAG_SECURE`; `Flag secure` remains a SECURITY RISK that needs
+`ACKNOWLEDGE_SECURITY_RISKS`.
+
+### Per-device compatibility registry
+
+```bash
+bash ZineROM/engine/device-profile.sh --validate SM-A528B
+bash ZineROM/engine/device-profile.sh --field camera A52s
+bash ZineROM/engine/device-profile.sh --declared A73-5G
+```
+
+Every registered target reports 17 fields (`codename`, `model`, `soc`, `chipset`,
+`cpu_abi`, `gpu`, `kernel_abi`, `vendor`, `vendor_version`, `hal`, `camera`,
+`partitions`, `filesystem`, `recovery`, `firmware_acquisition`, `oneui`, `ota`).
+Identity fields
+come from `target/<Short>/config`; hardware facts come only from an explicit
+`target/<Short>/profile.conf` and are otherwise `unverified`. An unregistered
+target exits `3`, a model/registry disagreement exits `1`, and an unknown
+declaration key or invalid `OTA` value fails validation.
+
+Each device in the compatibility matrix that exists in the repository carries its
+own declaration: `A52s` declares `OTA=full incremental`; `S22`, `S23`, `A73-5G`,
+`A53-5G`, `A34`, `A15`, `A16` and `A24` declare `OTA=none`. Matrix models with
+no target folder (`S22+`, `S23 FE`, `S23 Ultra`) are reported `unsupported`
+(exit `3`) instead of being invented.
+
+### Vendor partition inclusion
+
+```bash
+bash ZineROM/engine/vendor-inclusion.sh --validate
+bash ZineROM/engine/vendor-inclusion.sh --oneui 6.1 --firmware FW/A52s --require A52s
+```
+
+The packaged output is `system` + `product` by default: the phone keeps its own
+`vendor` partition untouched. Including it is an explicit per-device declaration
+in `target/<Short>/profile.conf` (`VENDOR=none` is the default, `VENDOR=include`
+packages `vendor`, `odm`, `vendor_dlkm`, `odm_dlkm`, `system_dlkm` and `optics`).
+Only `A52s` declares `include`; every other target declares `none`.
+
+`include` requires a `native` vendor row for that exact target/generation in
+`ZineROM/configs/generation-profiles.conf` **and** the extracted firmware
+identifying itself as the target's own model for that One UI generation, with a
+vendor VINTF manifest and SELinux policy. A donor vendor stack from another
+model, chipset or generation is refused (exit `3`) with the exact reason, and
+`--require` blocks the production build. Because the A52s newer generations have
+no `native` vendor row, `VENDOR=include` is only accepted for its stock One UI
+6.1; `tests/test_vendor_inclusion.sh` covers the verified path and every refusal.
+This declares packaging, not boot, recovery or working hardware.
+
+### OTA manifests and signature verification
+
+```bash
+bash ZineROM/engine/ota-package.sh manifest --target SM-A528B \
+  --package out.zip --mode full --out ota-manifest.json
+bash ZineROM/engine/ota-package.sh verify --target SM-A528B \
+  --package out.zip --manifest ota-manifest.json
+```
+
+Manifests are device-gated (model, installer id, verified filesystem, firmware
+build, One UI generation from `6.1 6.1.1 7.0 8.0 8.5 9.0`, and the device's own
+`OTA=full`/`OTA=full incremental` declaration — a missing declaration or an
+undeclared mode exits `3`), carry the real SHA-256 and size, record the declared
+`ota_modes`, and state `boot_verified: false` and
+`hardware_functionality_verified: false`. Incremental manifests require a matching
+full predecessor, `--source-build` and a device that declares `incremental`, and
+they record `source_build` and `predecessor_sha256`. A detached signature is verified with
+`openssl dgst -sha256 -verify`; a signed manifest without key material, or a host
+without `openssl`, returns `UNSUPPORTED` (exit `3`), never success.
+
+Architecture and remaining hardware-bound limits:
+[`docs/engine-x-architecture.md`](docs/engine-x-architecture.md).
+
+---
+
 ## ✅ Validation
 
 Workflow: **ZineROM validation** (`.github/workflows/zinerom-validate.yml`) runs on
@@ -333,6 +432,11 @@ every push to `main` and on pull requests:
 * firmware provenance metadata (identity from `build.prop`, archive SHA-256, fail-closed on an unextracted tree);
 * patch-plan resolution (order, dependencies, conflicts, required source paths);
 * firmware source, MTK Bluetooth, optional apps and Android 17 app gate tests.
+
+The Engine X subsystems above are covered by `tests/test_build_identity.sh`,
+`tests/test_device_profile.sh`, `tests/test_ota_package.sh`,
+`tests/test_camera_compatibility.sh` and `tests/test_vendor_inclusion.sh`, which
+run in the **Engine tests** workflow.
 
 Read-only background on the A52s port ecosystem (UN1CA, NERV, MintOS, and the
 unidentified name "Kivor") is in
