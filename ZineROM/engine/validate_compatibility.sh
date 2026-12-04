@@ -12,6 +12,7 @@ CHIPSET="$(config STOCK_DEVICE_CHIPSET)"; VNDK="$(config STOCK_VNDK_VERSION)"
 SEPARATE_SYSTEM_EXT="$(config STOCK_HAS_SEPARATE_SYSTEM_EXT)"
 PARTITIONS="$(config INSTALLER_PARTITIONS)"; [[ -n "$PARTITIONS" ]] || PARTITIONS="system product"
 read -r -a PARTITION_LIST <<< "$PARTITIONS"
+COMPAT_ROOT="${ZINEROM_REPO_ROOT:-$(cd "$TARGET_DIR/../.." && pwd)}"
 declare -A PARTITION_SEEN=()
 for partition in "${PARTITION_LIST[@]}"; do
  [[ "$partition" =~ ^[a-z0-9_]+$ ]] || { echo "ERROR: invalid installer partition '$partition'." >&2; exit 1; }
@@ -62,11 +63,11 @@ DETECTED_UI="$(bash "$ONEUI_TOOL" decode "$ACTUAL_UI" 2>/dev/null || true)"
 [[ -n "$DETECTED_UI" ]] || { echo "ERROR: extracted firmware reports an unparseable One UI value '${ACTUAL_UI:-missing}' (ro.build.version.oneui); refusing to guess the generation." >&2; exit 1; }
 if [[ "$DETECTED_UI" != "$REQUESTED_UI" ]]; then
  if bash "$ONEUI_TOOL" check "$DETECTED_UI" >/dev/null 2>&1; then
-  HINT=" Select One UI $DETECTED_UI (ro.build.version.oneui=$ACTUAL_UI) instead; the source is not One UI $REQUESTED_UI ($EXPECTED_UI)."
+  HINT=" Select One UI $DETECTED_UI (ro.build.version.oneui=$ACTUAL_UI) instead; select that generation instead of One UI $REQUESTED_UI; the source is not $EXPECTED_UI."
  else
   HINT=" This firmware generation is not selectable by the engine."
  fi
- echo "ERROR: requested One UI $REQUESTED_UI requires ro.build.version.oneui=$EXPECTED_UI; the extracted firmware reports One UI $DETECTED_UI (ro.build.version.oneui=$ACTUAL_UI).$HINT" >&2
+ echo "ERROR: requested One UI $REQUESTED_UI requires ro.build.version.oneui=$EXPECTED_UI; the extracted firmware reports One UI $DETECTED_UI (ro.build.version.oneui=$ACTUAL_UI); firmware identifies as (One UI $DETECTED_UI).$HINT" >&2
  exit 1
 fi
 [[ "$ACTUAL_ANDROID" == "$EXPECTED_ANDROID" ]] || { echo "ERROR: requested One UI $REQUESTED_UI expects Android $EXPECTED_ANDROID; extracted firmware reports '$ACTUAL_ANDROID'." >&2; exit 1; }

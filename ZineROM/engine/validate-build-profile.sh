@@ -7,13 +7,13 @@ COMPAT="${ZINEROM_COMPAT_REGISTRY:-$ROOT/ZineROM/configs/compatibility.conf}"
 EVIDENCE="${ZINEROM_BOOT_EVIDENCE:-$ROOT/ZineROM/configs/boot-evidence.conf}"
 
 usage() {
-  echo "Usage: $0 <target> <oneui: 6.1|7.0|8.0|8.5|9.0> <output: dsu|recovery-images|full-installer> [allow-experimental]" >&2
+  echo "Usage: $0 <target> <oneui: 6.1|6.1.1|7.0|8.0|8.5|9.0> <output: dsu|recovery-images|full-installer> [allow-experimental]" >&2
   exit 2
 }
 [[ $# -ge 3 && $# -le 4 ]] || usage
 target="$1"; oneui="$2"; output="$3"; acknowledge="${4:-false}"
 [[ -f "$REGISTRY" && -f "$COMPAT" ]] || { echo "ERROR: build registries are missing." >&2; exit 1; }
-case "$oneui" in 6.1|7.0|8.0|8.5|9.0) ;; *) echo "ERROR: unsupported One UI generation '$oneui'." >&2; exit 1;; esac
+case "$oneui" in 6.1|6.1.1|7.0|8.0|8.5|9.0) ;; *) echo "ERROR: unsupported One UI generation '$oneui'." >&2; exit 1;; esac
 case "$output" in dsu|recovery-images|full-installer) ;; *) echo "ERROR: unknown output mode '$output'." >&2; exit 1;; esac
 folder="$(awk -F'|' -v k="$target" '$1==k || $2==k || $3==k {print $1; exit}' "$REGISTRY")"
 [[ -n "$folder" && -d "$ROOT/target/$folder" ]] || { echo "ERROR: unknown or unavailable target '$target'." >&2; exit 1; }
@@ -30,7 +30,7 @@ case "$status" in
       echo "ERROR: $folder / One UI $oneui is EXPERIMENTAL. Set ALLOW_EXPERIMENTAL_PORT=true to acknowledge an unverified cross-generation build." >&2
       exit 1
     fi
-    echo "WARNING: experimental port acknowledged; this does not establish boot or hardware compatibility."
+    echo "WARNING: EXPERIMENTAL port acknowledged; this does not establish boot or hardware compatibility."
     ;;
   unverified)
     echo "WARNING: no validated generation matrix exists for $folder. Verify source firmware and device configuration manually."
@@ -58,7 +58,7 @@ if [[ -f "$EVIDENCE" ]]; then
     {
       if (NF != 4) { bad = 1; next }
       if ($1 !~ /^[A-Za-z0-9_]+$/) { bad = 1; next }
-      if ($2 !~ /^(6\.1|7\.0|8\.0|8\.5|9\.0)$/) { bad = 1; next }
+      if ($2 !~ /^(6\.1|6\.1\.1|7\.0|8\.0|8\.5|9\.0)$/) { bad = 1; next }
       if ($3 != "boot-verified" && $3 != "none") { bad = 1; next }
       if ($3 == "boot-verified" && $4 == "") { bad = 1; next }
     }
@@ -82,7 +82,7 @@ if [[ "$status" == "supported" && -n "$STOCK_ONEUI" && "$oneui" != "$STOCK_ONEUI
   exit 1
 fi
 
-if [[ "$folder" == "A52s" && "$oneui" != "6.1" ]]; then
+if [[ "$folder" == "A52s" && "$oneui" != "6.1" && "$oneui" != "6.1.1" ]]; then
   # The A52s stock stack is only proven for One UI 6.1. Every newer generation
   # must name its own donor and kernel/vendor provenance in a port profile:
   # sharing a chipset family, an Android release or a Samsung model is not

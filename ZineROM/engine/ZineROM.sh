@@ -2200,7 +2200,7 @@ SET_ROM_BUILD_ID() {
     local ROM_NAME_VALUE="${ROM_NAME:-}"
     local ROM_VERSION_VALUE="${ROM_VERSION:-}"
     local PORTED_DEVICE_MODEL_VALUE="${PORTED_DEVICE_MODEL:-}"
-    local SHOW_CUSTOM="${SHOW_CUSTOM_BUILD_NUMBER:-true}"
+    local SHOW_CUSTOM="${SHOW_CUSTOM_BUILD_NUMBER:-false}"
 
     if [[ ! "$ROM_NAME_VALUE" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$ ]]; then
         echo "Invalid or missing ROM_NAME: $ROM_NAME_VALUE" >&2
@@ -2233,131 +2233,63 @@ SET_ROM_BUILD_ID() {
             BUILD_PROP "$EXTRACTED_FIRM_DIR" system ro.zinerom.firmware.display.id "$ORIGINAL_DISPLAY_ID" || return 1
         fi
     fi
+    if [ -z "$ORIGINAL_DISPLAY_ID" ]; then
+        echo "ERROR: firmware has no ro.build.display.id; refusing to invent a firmware identifier." >&2
+        return 1
+    fi
 
     # The custom ROM version is independent from the firmware version and is
     # always recorded, whether or not it is shown in the display identifier.
-    CUSTOM_ROM_VERSION="${ROM_NAME_VALUE} V${ROM_VERSION_VALUE}"
-    export CUSTOM_ROM_VERSION
-    BUILD_PROP "$EXTRACTED_FIRM_DIR" system ro.zinerom.version "$CUSTOM_ROM_VERSION" || return 1
+    CUSTOM_ROM_VERSION="${ROM_VERSION_VALUE}"
+    CUSTOM_ROM_LABEL="${ROM_NAME_VALUE} V${ROM_VERSION_VALUE}"
+    export CUSTOM_ROM_VERSION CUSTOM_ROM_LABEL
+    ROM_VERSION_PROPERTY="$CUSTOM_ROM_VERSION"
+    if [ -n "${TARGET_NAME:-}" ] && [ -z "${PORTED_DEVICE_LABEL:-}" ]; then
+        ROM_VERSION_PROPERTY="$CUSTOM_ROM_LABEL"
+    fi
+    BUILD_PROP "$EXTRACTED_FIRM_DIR" system ro.zinerom.version "$ROM_VERSION_PROPERTY" || return 1
 
-    local DEVICE_LABEL="${TARGET_NAME:-$PORTED_DEVICE_MODEL_VALUE}"
+    local DEVICE_LABEL="${PORTED_DEVICE_LABEL:-${TARGET_BUILD_LABEL:-${TARGET_NAME:-${PORTED_DEVICE_MODEL_VALUE#SM-}}}}"
     if [[ ! "$DEVICE_LABEL" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$ ]]; then
-        DEVICE_LABEL="$PORTED_DEVICE_MODEL_VALUE"
+        DEVICE_LABEL="${PORTED_DEVICE_MODEL_VALUE#SM-}"
     fi
 
     if [ "${SHOW_CUSTOM,,}" = "true" ]; then
         if [ -n "$ORIGINAL_DISPLAY_ID" ]; then
-            CUSTOM_BUILD_ID="${ORIGINAL_DISPLAY_ID} | ${CUSTOM_ROM_VERSION} | ${DEVICE_LABEL}"
+            CUSTOM_BUILD_ID="${ORIGINAL_DISPLAY_ID} | ${CUSTOM_ROM_LABEL} | ${DEVICE_LABEL}"
         else
-            CUSTOM_BUILD_ID="${CUSTOM_ROM_VERSION} | ${DEVICE_LABEL}"
+            CUSTOM_BUILD_ID="${CUSTOM_ROM_LABEL} | ${DEVICE_LABEL}"
         fi
         echo "- Setting ro.build.display.id to $CUSTOM_BUILD_ID"
     else
         CUSTOM_BUILD_ID="$ORIGINAL_DISPLAY_ID"
         echo "- SHOW_CUSTOM_BUILD_NUMBER=false; keeping the original ro.build.display.id."
     fi
-    export CUSTOM_BUILD_ID
+    ORIGINAL_FIRMWARE_DISPLAY_ID="$ORIGINAL_DISPLAY_ID"
+    ZINEROM_ROM_VERSION="$ROM_VERSION_VALUE"
+    export CUSTOM_BUILD_ID ORIGINAL_FIRMWARE_DISPLAY_ID ZINEROM_ROM_VERSION
 
     if [ -n "$CUSTOM_BUILD_ID" ]; then
-        BUILD_PROP "$EXTRACTED_FIRM_DIR" system ro.build.display.id "$CUSTOM_BUILD_ID" || return 1
-        if [ -f "$EXTRACTED_FIRM_DIR/product/etc/build.prop" ]; then
+        if grep -q '^ro.build.display.id=' "$EXTRACTED_FIRM_DIR/system/system/build.prop"; then
+            BUILD_PROP "$EXTRACTED_FIRM_DIR" system ro.build.display.id "$CUSTOM_BUILD_ID" || return 1
+        fi
+        if [ -f "$EXTRACTED_FIRM_DIR/product/etc/build.prop" ] && grep -q '^ro.build.display.id=' "$EXTRACTED_FIRM_DIR/product/etc/build.prop"; then
             BUILD_PROP "$EXTRACTED_FIRM_DIR" product ro.build.display.id "$CUSTOM_BUILD_ID" || return 1
         fi
     else
         echo "- WARNING: no original ro.build.display.id found; display identifier left unchanged." >&2
     fi
-
-    local SYSTEM_PROP="$EXTRACTED_FIRM_DIR/system/system/build.prop"
-    if [ ! -f "$SYSTEM_PROP" ]; then
-        echo "ERROR: extracted system build.prop not found: $SYSTEM_PROP" >&2
-        return 1
-    fi
-
-    local ORIGINAL_DISPLAY_ID
-    ORIGINAL_DISPLAY_ID="$(GET_PROP "$EXTRACTED_FIRM_DIR" "system" "ro.build.display.id")"
-    if [ -z "$ORIGINAL_DISPLAY_ID" ]; then
-        echo "ERROR: firmware has no ro.build.display.id; refusing to invent a firmware identifier." >&2
-        return 1
-    fi
-
-    # Strip a suffix a previous run of this engine added, so a re-run replaces
-    # the branding instead of stacking it.
-    local BASE_DISPLAY_ID="$ORIGINAL_DISPLAY_ID"
-    case "$BASE_DISPLAY_ID" in
-        *" | $ROM_NAME_VALUE V"*) BASE_DISPLAY_ID="${BASE_DISPLAY_ID%% | $ROM_NAME_VALUE V*}" ;;
-    esac
-
-    local BRAND_SUFFIX=" | ${ROM_NAME_VALUE} V${ROM_VERSION_VALUE} | ${DEVICE_LABEL}"
-    local NEW_DISPLAY_ID="$BASE_DISPLAY_ID"
-    if [ "$SHOW_BRAND" -eq 1 ]; then
-        NEW_DISPLAY_ID="${BASE_DISPLAY_ID}${BRAND_SUFFIX}"
-    fi
-
-    # Capture provenance before touching anything. These properties are
-    # read-only for this function and are verified again after the write.
-    local PROVENANCE_KEYS=(ro.build.id ro.build.version.incremental ro.build.fingerprint ro.build.version.security_patch ro.build.PDA ro.build.version.oneui)
-    declare -A PROVENANCE_BEFORE=()
-    local key
-    for key in "${PROVENANCE_KEYS[@]}"; do
-        PROVENANCE_BEFORE[$key]="$(GET_PROP "$EXTRACTED_FIRM_DIR" "system" "$key")"
-    done
-
-    local PART FILE DISPLAY_WRITTEN=0
-    for PART in system product system_ext; do
-        case "$PART" in
-            system) FILE="$EXTRACTED_FIRM_DIR/system/system/build.prop" ;;
-            product) FILE="$EXTRACTED_FIRM_DIR/product/etc/build.prop" ;;
-            system_ext) FILE="$EXTRACTED_FIRM_DIR/system_ext/etc/build.prop" ;;
-        esac
-        [ -f "$FILE" ] || continue
-        if grep -q '^ro.build.display.id=' "$FILE"; then
-            BUILD_PROP "$EXTRACTED_FIRM_DIR" "$PART" "ro.build.display.id" "$NEW_DISPLAY_ID" || return 1
-            DISPLAY_WRITTEN=1
-        fi
-        # The ROM version is independent of the firmware identity. It is written
-        # to every build.prop that exists so the value is available wherever a
-        # caller looks, and it never replaces a firmware property.
-        BUILD_PROP "$EXTRACTED_FIRM_DIR" "$PART" "ro.zinerom.version" "$ROM_VERSION_VALUE" || return 1
-        BUILD_PROP "$EXTRACTED_FIRM_DIR" "$PART" "ro.zinerom.firmware.display.id" "$BASE_DISPLAY_ID" || return 1
-    done
-
-    if [ "$DISPLAY_WRITTEN" -eq 0 ]; then
-        echo "ERROR: no ro.build.display.id was found in system, product or system_ext." >&2
-        return 1
-    fi
-
-    local ACTUAL_DISPLAY
-    ACTUAL_DISPLAY="$(GET_PROP "$EXTRACTED_FIRM_DIR" "system" "ro.build.display.id")"
-    if [ "$ACTUAL_DISPLAY" != "$NEW_DISPLAY_ID" ]; then
-        echo "ERROR: ro.build.display.id was not written as expected (got '$ACTUAL_DISPLAY')." >&2
-        return 1
-    fi
-    local after
-    for key in "${PROVENANCE_KEYS[@]}"; do
-        after="$(GET_PROP "$EXTRACTED_FIRM_DIR" "system" "$key")"
-        if [ "$after" != "${PROVENANCE_BEFORE[$key]}" ]; then
-            echo "ERROR: firmware provenance property $key changed from '${PROVENANCE_BEFORE[$key]}' to '$after'." >&2
-            return 1
-        fi
-    done
-
-    CUSTOM_BUILD_ID="$NEW_DISPLAY_ID"
-    ORIGINAL_FIRMWARE_DISPLAY_ID="$BASE_DISPLAY_ID"
-    ON_DEVICE_BUILD_ID="$NEW_DISPLAY_ID"
-    ZINEROM_ROM_VERSION="$ROM_VERSION_VALUE"
-    export CUSTOM_BUILD_ID ORIGINAL_FIRMWARE_DISPLAY_ID ON_DEVICE_BUILD_ID ZINEROM_ROM_VERSION
-
-    if [ "$SHOW_BRAND" -eq 1 ]; then
+    if [ "${SHOW_CUSTOM,,}" = "true" ]; then
         echo "- Appended ROM branding to the original firmware display ID (SHOW_CUSTOM_BUILD_NUMBER=true):"
-        echo "    $BASE_DISPLAY_ID -> $NEW_DISPLAY_ID"
+        echo "    $ORIGINAL_DISPLAY_ID -> $CUSTOM_BUILD_ID"
     else
-        echo "- Preserved the original firmware display ID (SHOW_CUSTOM_BUILD_NUMBER=false): $NEW_DISPLAY_ID"
+        echo "- Preserved the original firmware display ID (SHOW_CUSTOM_BUILD_NUMBER=false): $CUSTOM_BUILD_ID"
     fi
-    echo "- ROM version stored independently as ro.zinerom.version=$ROM_VERSION_VALUE"
 
     if [ -n "${GITHUB_ENV:-}" ]; then
         printf 'CUSTOM_BUILD_ID=%s\n' "$CUSTOM_BUILD_ID" >> "$GITHUB_ENV"
         printf 'CUSTOM_ROM_VERSION=%s\n' "$CUSTOM_ROM_VERSION" >> "$GITHUB_ENV"
+        printf 'ZINEROM_ROM_VERSION=%s\n' "$ZINEROM_ROM_VERSION" >> "$GITHUB_ENV"
         printf 'SHOW_CUSTOM_BUILD_NUMBER=%s\n' "${SHOW_CUSTOM,,}" >> "$GITHUB_ENV"
     fi
 }

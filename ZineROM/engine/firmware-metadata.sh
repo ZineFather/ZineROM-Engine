@@ -143,6 +143,8 @@ json_or_null() {
 
 if [[ -n "$declared_oneui" && -n "$fw_oneui_decoded" && "$declared_oneui" != "$fw_oneui_decoded" ]]; then
     echo "WARNING: requested One UI $declared_oneui but the extracted firmware reports One UI $fw_oneui_decoded (ro.build.version.oneui=$fw_oneui)." >&2
+    echo "WARNING: requested One UI $declared_oneui but the extracted firmware reports $fw_oneui (ro.build.version.oneui=$fw_oneui)." >&2
+    echo "         The firmware reports One UI $fw_oneui_decoded (ro.build.version.oneui=$fw_oneui); select that generation instead." >&2
 fi
 if [[ -n "$declared_model" && -n "$fw_model" && "$declared_model" != "$fw_model" ]]; then
     echo "WARNING: declared model $declared_model but the extracted firmware reports $fw_model." >&2
