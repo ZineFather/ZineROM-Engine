@@ -535,6 +535,12 @@ jobs:
         if: steps.disk.outputs.enough == 'false'
         uses: rokibhasansagar/slimhub_actions@v25.42.5
 
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
       - name: Install dependencies
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
         run: |
@@ -549,7 +555,7 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive timeout 1800 apt-get "${APT_OPTS[@]}" install -y \
               p7zip-full lz4 liblz4-1 liblz4-dev libzstd1 libzstd-dev build-essential \
               android-sdk-libsparse-utils f2fs-tools fuse2fs fuse e2fsprogs python3 python3-pip zipalign \
-              zip unzip openjdk-21-jdk jq perl xxd kmod erofs-utils curl wget
+              zip unzip jq perl xxd kmod erofs-utils curl wget
           sudo modprobe f2fs || true
           mkdir -p FW WORK OUT
 
