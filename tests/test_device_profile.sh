@@ -19,7 +19,7 @@ for target in A52s A52s5G SM-A528B; do
   grep -qx 'filesystem=ext4' <<< "$out"
   grep -qx 'partitions=system product' <<< "$out"
   grep -qx 'camera=integrated' <<< "$out"
-  grep -qx 'vendor=include' <<< "$out"
+  grep -qx 'vendor=none' <<< "$out"
   grep -qx 'ota=full incremental' <<< "$out"
 done
 

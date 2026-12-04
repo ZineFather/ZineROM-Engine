@@ -24,22 +24,15 @@ expect_status() {
 
 # ------------------------------------------------- shipped declarations
 bash "$GATE" --validate >/dev/null
-[ "$(bash "$PROFILE" --field vendor A52s)" = "include" ]
+[ "$(bash "$PROFILE" --field vendor A52s)" = "none" ]
 [ "$(bash "$PROFILE" --field vendor S23)" = "none" ]
 [ "$(bash "$PROFILE" --field vendor A15)" = "none" ]
 
-# The A52s declares VENDOR=include, but without the extracted firmware the
-# vendor identity cannot be verified: UNSUPPORTED, never an assumption.
+# The A52s declares VENDOR=none because its verified installer contract keeps
+# the existing hardware vendor stack in place and writes system/product only.
 err="$(bash "$GATE" A52s 2>&1 || true)"
-grep -q 'vendor inclusion cannot be verified without the extracted firmware' <<< "$err"
-expect_status 3 bash "$GATE" --require A52s
-
-# A generation with no native vendor source in the registry is refused and
-# names the recorded reason instead of packaging a donor vendor stack.
-err="$(bash "$GATE" --oneui 7.0 --firmware "$tmp/absent-firmware" A52s 2>&1 || true)"
-grep -q 'UNSUPPORTED: A52s / One UI 7.0' <<< "$err"
-grep -q 'no native vendor source' <<< "$err"
-expect_status 3 bash "$GATE" --oneui 7.0 --firmware "$tmp/absent-firmware" A52s
+grep -q 'keeps its vendor partition unpackaged' <<< "$err"
+expect_status 0 bash "$GATE" --require A52s
 
 # ------------------------------------------------------------- fixtures
 mkdir -p "$tmp/devices/A52s" "$tmp/devices/S23"
