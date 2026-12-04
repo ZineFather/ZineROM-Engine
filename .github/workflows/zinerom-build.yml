@@ -680,12 +680,15 @@ jobs:
       - name: Calculate firmware cache key
         id: firmware-cache-key
         env:
-          FW_MODEL: ${{ inputs.TARGET_DEVICE }}
           FW_SOURCE: ${{ inputs.FIRMWARE_SOURCE }}
           FW_VERSION: ${{ inputs.TARGET_FW_VERSION }}
           FW_URL: ${{ inputs.TARGET_DEVICE_FIRMWARE_URL }}
         run: |
           set -euo pipefail
+          # Resolve-donor may replace TARGET_DEVICE=Automatic earlier in the
+          # job. Use the resolved environment value, never the raw dispatch
+          # input, for catalog/cache lookup and samloader validation.
+          FW_MODEL="${TARGET_DEVICE:?TARGET_DEVICE was not resolved}"
           FW_CSC="${TARGET_DEVICE_CSC:-}"
           FW_URL_ID="${FW_URL%%\?*}"
           FW_URL_ID="${FW_URL_ID%%\#*}"
