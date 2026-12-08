@@ -16,9 +16,11 @@ need_run 'case "$ROM_NAME" in'
 for option in APP_ADDONS INFO_APPS EXPERIMENTAL_FEATURES FIRMWARE_CHIPSET; do
   need "      $option:"
 done
+need '      CAMERA_ENCHANTMENT:'
 need 'case "$APP_ADDONS_INPUT" in'
 need 'case "$INFO_APPS_INPUT" in'
 need 'case "$EXPERIMENTAL_FEATURES_INPUT" in'
+need 'case "$CAMERA_ENCHANTMENT_INPUT" in'
 need 'case "$FIRMWARE_CHIPSET_INPUT" in'
 need '"No") ENABLE_EXPERIMENTAL_CAMERA_UI=false; ENABLE_NOW_BRIEF_CHECK=false ;;'
 need '"Yes") ENABLE_EXPERIMENTAL_CAMERA_UI=true; ENABLE_NOW_BRIEF_CHECK=false ;;'
@@ -27,6 +29,12 @@ need '"Yes + Now Brief Check") ENABLE_EXPERIMENTAL_CAMERA_UI=true; ENABLE_NOW_BR
 need '          - "No"'
 need '          - "Yes"'
 need 'default: "No"'
+need '          - "Default (Enabled)"'
+need '          - "Disabled"'
+need 'default: "Default (Enabled)"'
+need 'ENABLE_CAMERA_ENCHANTMENT=true'
+need 'ENABLE_CAMERA_ENCHANTMENT=false'
+need 'if [[ "$ENABLE_CAMERA_ENCHANTMENT" == "true" || "$ENABLE_EXPERIMENTAL_CAMERA_UI" == "true" ]]; then'
 need 'bash ZineROM/engine/apply_camera_ui_flags.sh true "$BUILT_CAMERA"'
 need 'bash ZineROM/engine/verify_now_brief.sh "$FIRM_DIR/$TARGET_DEVICE" "$ONE_UI_GENERATION" "$TARGET_MODEL"'
 need 'FIRMWARE_CHIPSET=$FIRMWARE_CHIPSET'
@@ -54,4 +62,4 @@ need 'SHOW_CUSTOM_BUILD_NUMBER=${{ inputs.SHOW_CUSTOM_BUILD_NUMBER }}'
 if grep -Fq 'inputs.USE_UI_8_TETHERING_APEX' "$WF"; then
   fail "USE_UI_8_TETHERING_APEX must be derived from the generation, not a dispatch input."
 fi
-echo "PASS: camera UI has explicit Yes/No choices; Now Brief remains optional; workflow_dispatch has $input_count inputs."
+echo "PASS: Camera Enchantment defaults enabled; Now Brief remains optional; workflow_dispatch has $input_count inputs."

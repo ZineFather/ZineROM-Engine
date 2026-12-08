@@ -170,6 +170,15 @@ on:
           - "Yes + Now Brief Check"
         default: "No"
 
+      CAMERA_ENCHANTMENT:
+        description: "Apply the Camera Enchantment XML UI addon (8K/4K/1080p labels, HDR, Pro Video and wide-lens flags). Default is enabled; hardware/ISP limits still apply."
+        required: true
+        type: choice
+        options:
+          - "Default (Enabled)"
+          - "Disabled"
+        default: "Default (Enabled)"
+
       FIRMWARE_CHIPSET:
         description: "Donor firmware SoC family. Auto uses exact model/build.prop evidence; unknown variants are left unpatched unless selected explicitly."
         required: true
@@ -236,6 +245,7 @@ jobs:
           APP_ADDONS_INPUT: ${{ inputs.APP_ADDONS }}
           INFO_APPS_INPUT: ${{ inputs.INFO_APPS }}
           EXPERIMENTAL_FEATURES_INPUT: ${{ inputs.EXPERIMENTAL_FEATURES }}
+          CAMERA_ENCHANTMENT_INPUT: ${{ inputs.CAMERA_ENCHANTMENT }}
           FIRMWARE_CHIPSET_INPUT: ${{ inputs.FIRMWARE_CHIPSET }}
           ROM_NAME_INPUT: ${{ inputs.ROM_NAME }}
           ROM_VERSION_INPUT: ${{ inputs.ROM_VERSION }}
@@ -268,6 +278,11 @@ jobs:
             "No + Now Brief Check") ENABLE_EXPERIMENTAL_CAMERA_UI=false; ENABLE_NOW_BRIEF_CHECK=true ;;
             "Yes + Now Brief Check") ENABLE_EXPERIMENTAL_CAMERA_UI=true; ENABLE_NOW_BRIEF_CHECK=true ;;
             *) echo "::error::Unsupported EXPERIMENTAL_FEATURES: $EXPERIMENTAL_FEATURES_INPUT"; exit 1 ;;
+          esac
+          case "$CAMERA_ENCHANTMENT_INPUT" in
+            "Default (Enabled)") ENABLE_CAMERA_ENCHANTMENT=true ;;
+            "Disabled") ENABLE_CAMERA_ENCHANTMENT=false ;;
+            *) echo "::error::Unsupported CAMERA_ENCHANTMENT: $CAMERA_ENCHANTMENT_INPUT"; exit 1 ;;
           esac
           case "$FIRMWARE_CHIPSET_INPUT" in
             Auto|Qualcomm|Exynos|MediaTek|Unverified) FIRMWARE_CHIPSET="$FIRMWARE_CHIPSET_INPUT" ;;
@@ -327,6 +342,7 @@ jobs:
             echo "ADD_ZINEROM_INFO_APP=$ADD_ZINEROM_INFO_APP"
             echo "ADD_ZINDEX_APP=$ADD_ZINDEX_APP"
             echo "ENABLE_EXPERIMENTAL_CAMERA_UI=$ENABLE_EXPERIMENTAL_CAMERA_UI"
+            echo "ENABLE_CAMERA_ENCHANTMENT=$ENABLE_CAMERA_ENCHANTMENT"
             echo "ENABLE_NOW_BRIEF_CHECK=$ENABLE_NOW_BRIEF_CHECK"
             echo "FIRMWARE_CHIPSET=$FIRMWARE_CHIPSET"
             case "${{ inputs.FRAMEWORK_PATCHES }}" in
@@ -1095,13 +1111,13 @@ jobs:
             echo "Verified the target camera profile files are present in the image input."
           fi
 
-          if [[ "$ENABLE_EXPERIMENTAL_CAMERA_UI" == "true" ]]; then
+          if [[ "$ENABLE_CAMERA_ENCHANTMENT" == "true" || "$ENABLE_EXPERIMENTAL_CAMERA_UI" == "true" ]]; then
             BUILT_CAMERA="$FIRM_DIR/$TARGET_DEVICE/system/system/cameradata/camera-feature.xml"
             [[ -f "$BUILT_CAMERA" ]] || { echo "::error::camera-feature.xml is missing; cannot apply UI-only labels."; exit 1; }
             CAMERA_UI_BACKUP_DIR="$WORK_DIR/camera-ui-backups" bash ZineROM/engine/apply_camera_ui_flags.sh true "$BUILT_CAMERA" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
-            echo "Camera UI-only experimental flags applied. This does not add camera hardware/ISP/encoder support." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Camera Enchantment UI-only flags applied. This does not add camera hardware/ISP/encoder support." | tee -a "$GITHUB_STEP_SUMMARY"
           else
-            echo "Experimental camera UI flags disabled; target camera XML remains unchanged." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Camera Enchantment disabled; target camera XML remains unchanged." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
           {
@@ -1119,6 +1135,7 @@ jobs:
             printf -- '- Android version: `%s`\n' "${ANDROID_VERSION:-Unknown}"
             printf -- '- One UI version: `%s`\n' "${ONE_UI_VERSION:-Unknown}"
             printf -- '- Donor chipset selection: `%s`\n' "$FIRMWARE_CHIPSET"
+            printf -- '- Camera Enchantment addon: `%s`\n' "$ENABLE_CAMERA_ENCHANTMENT"
             printf -- '- Experimental camera UI flags: `%s`\n' "$ENABLE_EXPERIMENTAL_CAMERA_UI"
             printf -- '- Optional Now Brief check: `%s`\n' "$ENABLE_NOW_BRIEF_CHECK"
             printf -- '- CPU ABI list: `%s`\n' "${CPU_ABILIST:-Unknown}"

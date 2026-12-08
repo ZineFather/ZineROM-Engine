@@ -94,12 +94,26 @@ fi
 
 [ -f "$MATRIX" ] || fail "camera compatibility matrix not found: $MATRIX"
 [ -f "$REGISTRY" ] || fail "target registry not found: $REGISTRY"
+FIRMWARE_BASES="${ZINEROM_FIRMWARE_BASES:-$ROOT/ZineROM/configs/firmware-bases.conf}"
+FIRMWARE_CHIPSETS="${ZINEROM_FIRMWARE_CHIPSETS:-$ROOT/ZineROM/configs/firmware-chipsets.conf}"
 
 registry_row() {
     awk -F'|' -v k="$1" '
         /^[[:space:]]*#/ { next }
         NF >= 4 && ($1 == k || $2 == k || $3 == k) { print $1 "|" $2 "|" $3 "|" $4; exit }
     ' "$REGISTRY"
+}
+
+firmware_donor_row() {
+    local model="$1"
+    [ -f "$FIRMWARE_BASES" ] || return 0
+    awk -F'|' -v k="$model" 'NF >= 1 && $1 == k { print $1; exit }' "$FIRMWARE_BASES"
+}
+
+firmware_donor_chipset() {
+    local model="$1"
+    [ -f "$FIRMWARE_CHIPSETS" ] || return 0
+    awk -F'|' -v k="$model" 'NF >= 2 && $1 == k { print $2; exit }' "$FIRMWARE_CHIPSETS"
 }
 
 config_value() {
@@ -143,8 +157,14 @@ validate_matrix() {
         in_list "$STATES" "$row_state" || fail "camera matrix row $n declares an unknown state '$row_state' (allowed: $STATES)."
 
         donor_row="$(registry_row "$row_donor")"
-        [ -n "$donor_row" ] || fail "camera matrix row $n names an unregistered donor model '$row_donor'."
-        IFS='|' read -r _ _ donor_model donor_chipset <<< "$donor_row"
+        if [ -n "$donor_row" ]; then
+            IFS='|' read -r _ _ donor_model donor_chipset <<< "$donor_row"
+        else
+            donor_model="$(firmware_donor_row "$row_donor")"
+            [ -n "$donor_model" ] || fail "camera matrix row $n names an unknown donor model '$row_donor'."
+            donor_chipset="$(firmware_donor_chipset "$row_donor")"
+            [ -n "$donor_chipset" ] || fail "camera matrix row $n has no chipset catalog entry for donor '$row_donor'."
+        fi
 
         if [ "$row_deps" = "none" ]; then
             [ "$row_state" = "integrated" ] || fail "camera matrix row $n hides its missing dependency: '$row_state' must name dependencies instead of 'none'."
