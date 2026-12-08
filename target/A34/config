@@ -12,3 +12,10 @@ STOCK_DEVICE_CPU_ABILIST=arm64-v8a,armeabi-v7a,armeabi
 TARGET_NAME=A34
 TARGET_PROFILE=SM-A346E
 TARGET_MODEL=SM-A346E
+
+# ZineROM Engine packaging contract. One UI 8.5 donor builds remain
+# experimental; these fields describe only the target's physical output layout.
+TARGET_FS_DEFAULT=ext4
+TARGET_FS_VERIFIED=ext4
+INSTALLER_FILESYSTEM=ext4
+INSTALLER_PARTITIONS=system product system_ext

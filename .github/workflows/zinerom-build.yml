@@ -33,7 +33,7 @@ on:
         default: "true"
 
       STOCK_DEVICE:
-        description: "Target device profile; only A52s, A15, A16 and A24 have the selected output pipeline."
+        description: "Target device profile; the selected output pipeline is enabled only for A52s, A15, A16, A24 and A34."
         required: true
         type: choice
         options:
@@ -41,6 +41,7 @@ on:
           - A15
           - A16
           - A24
+          - A34
         default: "A52s"
 
       ONE_UI_GENERATION:
