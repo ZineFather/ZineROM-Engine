@@ -160,7 +160,7 @@ on:
         default: true
 
       EXPERIMENTAL_FEATURES:
-        description: "Camera UI flags are explicitly Yes/No and UI-only; unsupported modes may crash or fail recording. Now Brief checks only inspect firmware evidence."
+        description: "Camera changes are UI-only video/resolution labels, not Camera AI processing flags; unsupported modes may crash or fail recording. Now Brief check is evidence-only and does not enable Now Brief."
         required: true
         type: choice
         options:
@@ -171,7 +171,7 @@ on:
         default: "No"
 
       CAMERA_ENCHANTMENT:
-        description: "Apply the Camera Enchantment XML UI addon (8K/4K/1080p labels, HDR, Pro Video and wide-lens flags). Default is enabled; hardware/ISP limits still apply."
+        description: "Apply Camera Enchantment XML UI labels (8K/4K/1080p, HDR, Pro Video and wide-lens). This is not Camera AI support; hardware/ISP limits still apply. Default is enabled."
         required: true
         type: choice
         options:

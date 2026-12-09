@@ -16,8 +16,8 @@ if [[ ! -d "$firmware_root" ]]; then
   exit 1
 fi
 
-# Accept generation labels such as 7, 7.0, UI 7.0, or One UI 7.0; fail closed
-# when a comparable numeric version cannot be extracted.
+# A One UI generation check is a necessary prerequisite only; it does not
+# establish device eligibility or feature support.
 version=$(printf '%s' "$generation" | grep -Eo '[0-9]+([.][0-9]+)*' | head -n1 || true)
 if [[ -z "$version" ]]; then
   echo "ERROR: cannot determine One UI generation from '$generation'" >&2
@@ -30,8 +30,12 @@ if (( major < 7 )); then
 fi
 
 # Extracted images are rooted at <firmware>/system/system for system apps,
-# and may also place product/system_ext apps at partition-root paths. Match
-# paths case-insensitively because Samsung payload directory casing varies.
+# and may also place product/system_ext apps at partition-root paths. Require
+# a non-empty APK and its manifest entry, not just a matching directory name.
+command -v unzip >/dev/null 2>&1 || {
+  echo "ERROR: unzip is required to validate Now Brief APK evidence." >&2
+  exit 1
+}
 app_roots=()
 for root in \
   "$firmware_root/system/system/app" "$firmware_root/system/system/priv-app" \
@@ -46,28 +50,32 @@ matches=()
 if ((${#app_roots[@]})); then
   while IFS= read -r -d '' path; do
     lower=${path,,}
-    if [[ "$lower" == *smartsuggestions* || "$lower" == *personaldatainte* ]]; then
-      matches+=("${path#"$firmware_root"/}")
+    if [[ "$lower" != *smartsuggestions* && "$lower" != *personaldatainte* ]]; then
+      continue
     fi
-  done < <(find "${app_roots[@]}" \( -type d -o -type f \) -print0 2>/dev/null)
+    unzip -tqq "$path" >/dev/null 2>&1 || {
+      echo "ERROR: Now Brief-related APK is not a valid ZIP/APK archive: ${path#"$firmware_root"/}" >&2
+      exit 1
+    }
+    if ! unzip -Z1 "$path" 2>/dev/null | grep -Fxq 'AndroidManifest.xml'; then
+      echo "ERROR: Now Brief-related APK has no AndroidManifest.xml: ${path#"$firmware_root"/}" >&2
+      exit 1
+    fi
+    matches+=("${path#"$firmware_root"/}")
+  done < <(find "${app_roots[@]}" -type f -iname '*.apk' -size +0c -print0 2>/dev/null)
 fi
 
-has_pdi=false
-for path in "${matches[@]}"; do
-  [[ "${path,,}" == *personaldatainte* || "${path,,}" == *smartsuggestions* ]] && has_pdi=true
-done
-if [[ "$has_pdi" != true ]]; then
-  echo "ERROR: no APK/directory path containing SmartSuggestions or PersonalDataIntelligence was found under system/product/system_ext app or priv-app." >&2
+if ((${#matches[@]} == 0)); then
+  echo "ERROR: no non-empty SmartSuggestions or PersonalDataIntelligence APK with AndroidManifest.xml was found under system/product/system_ext app or priv-app." >&2
   exit 1
 fi
 
 notes=(
-  "PASS: Now Brief-related firmware path evidence found: ${matches[*]}"
-  "NOTE: AlwaysOnDisplay presence is informational only; it is not a required gate. A lockscreen bar may need it."
-  "NOTE: Component presence is not a guarantee that Now Brief appears in Settings or that the device is entitled to use it."
+  "PASS: Now Brief-related APK evidence found and archive/manifest entries validated: ${matches[*]}"
+  "NOTE: This check does not enable Now Brief or verify package identity, privileged permissions, framework integration, Settings visibility, Samsung device eligibility, or runtime behavior."
 )
 if [[ "$target_model" == "SM-A528B" || "$target_model" == "A52s" || "$target_model" == "SM-A528B/A52s" ]]; then
-  notes+=("WARNING: Now Brief support for $target_model is unproven/not established in the official supported-device list; no support is being asserted.")
+  notes+=("WARNING: Now Brief support for $target_model is unproven and is not established by Samsung's selected-device eligibility guidance.")
 fi
 
 # Always print to stdout so callers, logs and tests can inspect the verdict, and
@@ -77,7 +85,7 @@ fi
 printf '%s\n' "${notes[@]}"
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   {
-    echo '### Optional Now Brief firmware check'
+    echo '### Optional Now Brief APK evidence check'
     for note in "${notes[@]}"; do echo "- $note"; done
   } >> "$GITHUB_STEP_SUMMARY"
 fi
