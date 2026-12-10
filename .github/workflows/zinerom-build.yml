@@ -160,7 +160,7 @@ on:
         default: true
 
       EXPERIMENTAL_FEATURES:
-        description: "Camera UI flags are explicitly Yes/No and UI-only; unsupported modes may crash or fail recording. Now Brief checks only inspect firmware evidence."
+        description: "Camera UI flags are UI-only; Now Brief Preserve keeps SmartSuggestions/PersonalDataIntelligence through debloat and verifies them on One UI 7+. Hardware and entitlement limits still apply."
         required: true
         type: choice
         options:
@@ -168,7 +168,9 @@ on:
           - "Yes"
           - "No + Now Brief Check"
           - "Yes + Now Brief Check"
-        default: "No"
+          - "No + Now Brief Preserve"
+          - "Yes + Now Brief Preserve"
+        default: "No + Now Brief Preserve"
 
       CAMERA_ENCHANTMENT:
         description: "Apply the Camera Enchantment XML UI addon (8K/4K/1080p labels, HDR, Pro Video and wide-lens flags). Default is enabled; hardware/ISP limits still apply."
@@ -277,8 +279,11 @@ jobs:
             "Yes") ENABLE_EXPERIMENTAL_CAMERA_UI=true; ENABLE_NOW_BRIEF_CHECK=false ;;
             "No + Now Brief Check") ENABLE_EXPERIMENTAL_CAMERA_UI=false; ENABLE_NOW_BRIEF_CHECK=true ;;
             "Yes + Now Brief Check") ENABLE_EXPERIMENTAL_CAMERA_UI=true; ENABLE_NOW_BRIEF_CHECK=true ;;
+            "No + Now Brief Preserve") ENABLE_EXPERIMENTAL_CAMERA_UI=false; ENABLE_NOW_BRIEF_CHECK=false; ENABLE_NOW_BRIEF_PRESERVE=true ;;
+            "Yes + Now Brief Preserve") ENABLE_EXPERIMENTAL_CAMERA_UI=true; ENABLE_NOW_BRIEF_CHECK=false; ENABLE_NOW_BRIEF_PRESERVE=true ;;
             *) echo "::error::Unsupported EXPERIMENTAL_FEATURES: $EXPERIMENTAL_FEATURES_INPUT"; exit 1 ;;
           esac
+          ENABLE_NOW_BRIEF_PRESERVE="${ENABLE_NOW_BRIEF_PRESERVE:-false}"
           case "$CAMERA_ENCHANTMENT_INPUT" in
             "Default (Enabled)") ENABLE_CAMERA_ENCHANTMENT=true ;;
             "Disabled") ENABLE_CAMERA_ENCHANTMENT=false ;;
@@ -344,6 +349,7 @@ jobs:
             echo "ENABLE_EXPERIMENTAL_CAMERA_UI=$ENABLE_EXPERIMENTAL_CAMERA_UI"
             echo "ENABLE_CAMERA_ENCHANTMENT=$ENABLE_CAMERA_ENCHANTMENT"
             echo "ENABLE_NOW_BRIEF_CHECK=$ENABLE_NOW_BRIEF_CHECK"
+            echo "ENABLE_NOW_BRIEF_PRESERVE=$ENABLE_NOW_BRIEF_PRESERVE"
             echo "FIRMWARE_CHIPSET=$FIRMWARE_CHIPSET"
             case "${{ inputs.FRAMEWORK_PATCHES }}" in
               "Secure Folder only") PATCH_FLAG_SECURE=false; PATCH_SECURE_FOLDER=true ;;
@@ -810,6 +816,12 @@ jobs:
           set -euo pipefail
           bash ZineROM/engine/verify_now_brief.sh "$FIRM_DIR/$TARGET_DEVICE" "$ONE_UI_GENERATION" "$TARGET_MODEL"
 
+      - name: Preserve Now Brief components before debloat
+        if: env.ENABLE_NOW_BRIEF_PRESERVE == 'true'
+        run: |
+          set -euo pipefail
+          bash ZineROM/engine/preserve_now_brief.sh save "$FIRM_DIR/$TARGET_DEVICE" "$WORK_DIR/now-brief-backup"
+
       - name: Compatibility and patch preflight
         run: |
           set -euo pipefail
@@ -916,6 +928,15 @@ jobs:
           if [ "$DEBLOAT_ROM" = "true" ] || [ "$DEBLOAT_ROM" = "True" ]; then
               DEBLOAT "$FIRM_DIR/$TARGET_DEVICE"
           fi
+          if [ "${ENABLE_NOW_BRIEF_PRESERVE:-false}" = "true" ]; then
+              bash ZineROM/engine/preserve_now_brief.sh restore "$FIRM_DIR/$TARGET_DEVICE" "$WORK_DIR/now-brief-backup"
+          fi
+
+      - name: Verify preserved Now Brief components
+        if: env.ENABLE_NOW_BRIEF_PRESERVE == 'true'
+        run: |
+          set -euo pipefail
+          bash ZineROM/engine/preserve_now_brief.sh verify "$FIRM_DIR/$TARGET_DEVICE" "$WORK_DIR/now-brief-backup" "$ONE_UI_GENERATION" "$TARGET_MODEL" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Apply target configuration and boot animations
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
@@ -1138,6 +1159,7 @@ jobs:
             printf -- '- Camera Enchantment addon: `%s`\n' "$ENABLE_CAMERA_ENCHANTMENT"
             printf -- '- Experimental camera UI flags: `%s`\n' "$ENABLE_EXPERIMENTAL_CAMERA_UI"
             printf -- '- Optional Now Brief check: `%s`\n' "$ENABLE_NOW_BRIEF_CHECK"
+            printf -- '- Now Brief preservation: `%s`\n' "$ENABLE_NOW_BRIEF_PRESERVE"
             printf -- '- CPU ABI list: `%s`\n' "${CPU_ABILIST:-Unknown}"
           } >> "$GITHUB_STEP_SUMMARY"
 
