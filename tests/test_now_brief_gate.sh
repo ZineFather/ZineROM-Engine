@@ -5,38 +5,50 @@ checker="$repo_root/ZineROM/engine/verify_now_brief.sh"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
+make_apk() {
+  local dest="$1" work
+  work="$(mktemp -d "$tmp/apk.XXXXXX")"
+  mkdir -p "$(dirname "$dest")"
+  printf '<manifest package="test.nowbrief" />\n' > "$work/AndroidManifest.xml"
+  (cd "$work" && zip -q "$dest" AndroidManifest.xml)
+  rm -rf "$work"
+}
 
 # Older generation must be rejected even with matching app evidence.
-mkdir -p "$tmp/old/system/system/priv-app/PersonalDataIntelligence"
+make_apk "$tmp/old/system/system/priv-app/PersonalDataIntelligence/PersonalDataIntelligence.apk"
 if "$checker" "$tmp/old" 6.1 SM-A528B >"$tmp/old.out" 2>&1; then fail "generation 6.1 was accepted"; fi
 grep -qi 'requires One UI generation 7.0' "$tmp/old.out" || fail "wrong rejection for generation 6.1"
 
 # One UI 7 without either known PDI package path must fail closed.
 mkdir -p "$tmp/no-pdi/product/app/SomeUnrelatedApp"
 if "$checker" "$tmp/no-pdi" 7.0 SM-A528B >"$tmp/no-pdi.out" 2>&1; then fail "firmware without PDI evidence was accepted"; fi
-grep -qi 'no APK/directory path' "$tmp/no-pdi.out" || fail "wrong rejection for missing PDI"
+grep -qi 'no non-empty .* APK with AndroidManifest.xml' "$tmp/no-pdi.out" || fail "wrong rejection for missing PDI"
 
-# SmartSuggestions itself is sufficient evidence; AOD is informational only.
-mkdir -p "$tmp/with-smart-suggestions/system/system/priv-app/SmartSuggestions"
+# A directory alone is not evidence; require a real APK with an archive manifest.
+mkdir -p "$tmp/directory-only/system/system/priv-app/SmartSuggestions"
+if "$checker" "$tmp/directory-only" 7.0 SM-A536B >"$tmp/directory-only.out" 2>&1; then fail "empty SmartSuggestions directory was accepted"; fi
+grep -qi 'no non-empty .* APK with AndroidManifest.xml' "$tmp/directory-only.out" || fail "empty directory did not fail on missing APK"
+
+# SmartSuggestions APK evidence is necessary but explicitly not feature proof.
+make_apk "$tmp/with-smart-suggestions/system/system/priv-app/SmartSuggestions/SmartSuggestions.apk"
 "$checker" "$tmp/with-smart-suggestions" 'One UI 7.0' SM-A536B >"$tmp/pass.out"
-grep -qi 'PASS: Now Brief-related firmware path evidence found' "$tmp/pass.out" || fail "successful check not reported"
-grep -qi 'AlwaysOnDisplay presence is informational only' "$tmp/pass.out" || fail "AOD note missing"
-grep -qi 'not a guarantee' "$tmp/pass.out" || fail "presence limitation missing"
+grep -qi 'PASS: Now Brief-related APK evidence found' "$tmp/pass.out" || fail "successful check not reported"
+grep -qi 'does not enable Now Brief' "$tmp/pass.out" || fail "non-enablement caveat missing"
 
 # A52s must produce a caution rather than an unsupported compatibility claim.
 "$checker" "$tmp/with-smart-suggestions" 7.0 SM-A528B >"$tmp/a52s.out"
 grep -qi 'WARNING: Now Brief support for SM-A528B is unproven' "$tmp/a52s.out" || fail "A52s warning missing"
-grep -qi 'official supported-device list' "$tmp/a52s.out" || fail "official-list caveat missing"
+grep -qi 'selected-device eligibility guidance' "$tmp/a52s.out" || fail "official eligibility caveat missing"
 
-# PersonalDataIntelligence is also accepted when it is the extracted folder name.
-mkdir -p "$tmp/with-pdi/system_ext/priv-app/PersonalDataIntelligence"
+# PersonalDataIntelligence APKs are also accepted.
+make_apk "$tmp/with-pdi/system_ext/priv-app/PersonalDataIntelligence/PersonalDataIntelligence.apk"
 "$checker" "$tmp/with-pdi" 8.0 SM-A536B >"$tmp/pdi.out"
-grep -qi 'PASS: Now Brief-related firmware path evidence found' "$tmp/pdi.out" || fail "PersonalDataIntelligence path not accepted"
+grep -qi 'PASS: Now Brief-related APK evidence found' "$tmp/pdi.out" || fail "PersonalDataIntelligence APK not accepted"
 
 # When GitHub Actions provides a job-summary file the verdict must still reach
 # stdout (this exact case failed only in CI, where GITHUB_STEP_SUMMARY is set).
 GITHUB_STEP_SUMMARY="$tmp/summary.md" "$checker" "$tmp/with-smart-suggestions" 7.0 SM-A536B >"$tmp/summary-run.out"
-grep -qi 'PASS: Now Brief-related firmware path evidence found' "$tmp/summary-run.out" || fail "stdout verdict missing when GITHUB_STEP_SUMMARY is set"
-grep -qi 'Optional Now Brief firmware check' "$tmp/summary.md" || fail "job summary block missing when GITHUB_STEP_SUMMARY is set"
+grep -qi 'PASS: Now Brief-related APK evidence found' "$tmp/summary-run.out" || fail "stdout verdict missing when GITHUB_STEP_SUMMARY is set"
+grep -qi 'Optional Now Brief APK evidence check' "$tmp/summary.md" || fail "job summary block missing when GITHUB_STEP_SUMMARY is set"
 
 echo "PASS: Now Brief gate tests"
