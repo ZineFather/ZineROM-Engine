@@ -27,7 +27,7 @@ patterns='smartsuggestions|personaldataintelligence'
 manifest="$backup_dir/now-brief-paths.tsv"
 
 find_components() {
-  local root path base
+  local root path base lower
   for root in "${roots[@]}"; do
     [[ -d "$root" ]] || continue
     while IFS= read -r -d '' path; do
@@ -36,7 +36,32 @@ find_components() {
         printf '%s\n' "$path"
       fi
     done < <(find "$root" -mindepth 1 -maxdepth 1 -type d -print0)
+    while IFS= read -r -d '' path; do
+      lower=${path,,}
+      [[ "$lower" == *smartsuggestions* || "$lower" == *personaldatainte* ]] || continue
+      [[ "$lower" == *.apk ]] || continue
+      printf '%s\n' "$path"
+    done < <(find "$root" -mindepth 1 -maxdepth 1 -type f -iname '*.apk' -size +0c -print0)
   done
+}
+
+is_valid_apk() {
+  local apk=$1
+  [[ -s "$apk" ]] || return 1
+  unzip -tqq "$apk" >/dev/null 2>&1 || return 1
+  unzip -Z1 "$apk" 2>/dev/null | grep -qx 'AndroidManifest.xml'
+}
+
+is_valid_component_path() {
+  local path=$1 apk
+  if [[ -f "$path" ]]; then
+    is_valid_apk "$path"
+    return
+  fi
+  while IFS= read -r -d '' apk; do
+    is_valid_apk "$apk" && return 0
+  done < <(find "$path" -type f -iname '*.apk' -size +0c -print0)
+  return 1
 }
 
 case "$mode" in
@@ -47,6 +72,7 @@ case "$mode" in
     found=0
     while IFS= read -r path; do
       [[ -n "$path" ]] || continue
+      is_valid_component_path "$path" || continue
       relative=${path#"$firmware_root"/}
       printf '%s\t%s\n' "$relative" "$path" >> "$manifest"
       mkdir -p "$backup_dir/files/$(dirname "$relative")"
@@ -54,9 +80,9 @@ case "$mode" in
       found=$((found + 1))
     done < <(find_components)
     if (( found == 0 )); then
-      echo "WARNING: no Now Brief component directory was found before debloat."
+      echo "WARNING: no Now Brief component directory or APK was found before debloat."
     else
-      echo "Preserved $found Now Brief component director(y/ies) before debloat."
+      echo "Preserved $found Now Brief component path(s) before debloat."
     fi
     ;;
   restore)
@@ -66,13 +92,13 @@ case "$mode" in
       [[ -n "$relative" ]] || continue
       source_path="$backup_dir/files/$relative"
       destination="$firmware_root/$relative"
-      [[ -d "$source_path" ]] || continue
+      [[ -e "$source_path" ]] || continue
       mkdir -p "$(dirname "$destination")"
       rm -rf "$destination"
       cp -a "$source_path" "$destination"
       restored=$((restored + 1))
     done < "$manifest"
-    echo "Restored $restored Now Brief component director(y/ies) after debloat."
+    echo "Restored $restored Now Brief component path(s) after debloat."
     ;;
   verify)
     found=0
