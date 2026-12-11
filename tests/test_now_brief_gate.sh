@@ -63,6 +63,16 @@ rm -rf "$tmp/preserve-app/system/system/priv-app/SmartSuggestions"
 grep -q 'Restored 1 Now Brief component path' "$tmp/preserve-app-restore.out" || fail "app directory was not restored"
 grep -q 'PASS: Now Brief-related APK evidence found' "$tmp/preserve-app-verify.out" || fail "restored app directory did not verify"
 
+# Extracted super images may place the same app family under system/system_ext.
+mkdir -p "$tmp/preserve-nested/system/system_ext/priv-app/PersonalDataIntelligence"
+make_apk "$tmp/preserve-nested/system/system_ext/priv-app/PersonalDataIntelligence/PersonalDataIntelligence.apk"
+"$preserver" save "$tmp/preserve-nested" "$tmp/preserve-nested-backup" >"$tmp/preserve-nested-save.out"
+rm -rf "$tmp/preserve-nested/system/system_ext/priv-app/PersonalDataIntelligence"
+"$preserver" restore "$tmp/preserve-nested" "$tmp/preserve-nested-backup" >"$tmp/preserve-nested-restore.out"
+"$preserver" verify "$tmp/preserve-nested" "$tmp/preserve-nested-backup" 8.5 SM-A165F >"$tmp/preserve-nested-verify.out"
+grep -q 'Restored 1 Now Brief component path' "$tmp/preserve-nested-restore.out" || fail "nested system_ext app was not restored"
+grep -q 'PASS: Now Brief-related APK evidence found' "$tmp/preserve-nested-verify.out" || fail "restored nested system_ext app did not verify"
+
 # A donor that ships the APK directly under an app root must also survive.
 mkdir -p "$tmp/preserve-direct/system/system/priv-app"
 make_apk "$tmp/preserve-direct/system/system/priv-app/PersonalDataIntelligence.apk"

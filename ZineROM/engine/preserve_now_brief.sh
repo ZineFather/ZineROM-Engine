@@ -18,6 +18,8 @@ roots=(
   "$firmware_root/system/system/priv-app"
   "$firmware_root/system/product/app"
   "$firmware_root/system/product/priv-app"
+  "$firmware_root/system/system_ext/app"
+  "$firmware_root/system/system_ext/priv-app"
   "$firmware_root/system_ext/app"
   "$firmware_root/system_ext/priv-app"
   "$firmware_root/product/app"
