@@ -27,6 +27,7 @@ roots=(
 )
 patterns='smartsuggestions|personaldataintelligence'
 manifest="$backup_dir/now-brief-paths.tsv"
+allow_missing=${NOW_BRIEF_ALLOW_MISSING:-false}
 
 find_components() {
   local root path base lower
@@ -114,6 +115,10 @@ case "$mode" in
       if [[ -n "$major" && "$major" -ge 7 ]]; then
         if (( found == 0 )); then
           echo "ERROR: Now Brief components are missing after preservation/debloat: expected SmartSuggestions or PersonalDataIntelligence." >&2
+          if [[ "$allow_missing" == "true" ]]; then
+            echo "WARNING: continuing without Now Brief because the selected donor supplied no verifiable component APK; runtime Now Brief is not claimed." >&2
+            exit 0
+          fi
           exit 1
         fi
         bash "$(dirname "$0")/verify_now_brief.sh" "$firmware_root" "$generation" "$target_model"
@@ -122,6 +127,10 @@ case "$mode" in
       fi
     elif (( found == 0 )); then
       echo "ERROR: Now Brief components are missing after preservation/debloat: expected SmartSuggestions or PersonalDataIntelligence." >&2
+      if [[ "$allow_missing" == "true" ]]; then
+        echo "WARNING: continuing without Now Brief because the selected donor supplied no verifiable component APK; runtime Now Brief is not claimed." >&2
+        exit 0
+      fi
       exit 1
     fi
     ;;

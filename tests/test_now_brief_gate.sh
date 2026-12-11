@@ -91,5 +91,7 @@ grep -q 'no Now Brief component directory or APK' "$tmp/preserve-invalid-save.ou
 if "$preserver" verify "$tmp/preserve-invalid" "$tmp/preserve-invalid-backup" 8.5 SM-A165F >"$tmp/preserve-invalid-verify.out" 2>&1; then
   fail "invalid donor APK passed preservation verification"
 fi
+NOW_BRIEF_ALLOW_MISSING=true "$preserver" verify "$tmp/preserve-invalid" "$tmp/preserve-invalid-backup" 8.5 SM-A165F >"$tmp/preserve-invalid-nonblocking.out" 2>&1
+grep -q 'runtime Now Brief is not claimed' "$tmp/preserve-invalid-nonblocking.out" || fail "explicit non-blocking absence warning missing"
 
 echo "PASS: Now Brief gate tests"

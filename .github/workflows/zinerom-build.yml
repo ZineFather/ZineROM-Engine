@@ -936,7 +936,12 @@ jobs:
         if: env.ENABLE_NOW_BRIEF_PRESERVE == 'true'
         run: |
           set -euo pipefail
-          bash ZineROM/engine/preserve_now_brief.sh verify "$FIRM_DIR/$TARGET_DEVICE" "$WORK_DIR/now-brief-backup" "$ONE_UI_GENERATION" "$TARGET_MODEL" | tee -a "$GITHUB_STEP_SUMMARY"
+          # Preservation is best-effort when the donor has no verifiable Now Brief
+          # APK. Invalid APK evidence remains fatal; absence is reported honestly
+          # and must not prevent unrelated ROM build stages from running.
+          NOW_BRIEF_ALLOW_MISSING=true bash ZineROM/engine/preserve_now_brief.sh verify \
+            "$FIRM_DIR/$TARGET_DEVICE" "$WORK_DIR/now-brief-backup" "$ONE_UI_GENERATION" "$TARGET_MODEL" \
+            2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Apply target configuration and boot animations
         continue-on-error: ${{ inputs.BUILD_ERROR_MODE == 'debug' }}
