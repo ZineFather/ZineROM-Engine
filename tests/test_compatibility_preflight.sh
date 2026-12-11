@@ -43,6 +43,18 @@ grep -q '| 5 | APPLY_CUSTOM_FEATURES | none | none | system |' "$TMP/out/report.
 grep -q '| 11 | PATCH_SECURE_FOLDER | none | none | system/system/framework/services.jar |' "$TMP/out/report.md"
 grep -q 'does not prove a patch applies cleanly' "$TMP/out/report.md"
 
+# The generic custom-feature function is also declared for A34; this must not
+# silently broaden the unsupported security/framework patch allowlists.
+sed 's/TARGET_NAME=A52s/TARGET_NAME=A34/; s/TARGET_MODEL=SM-A528B/TARGET_MODEL=SM-A346E/; s/STOCK_DEVICE_CHIPSET=Qualcomm/STOCK_DEVICE_CHIPSET=MediaTek/' \
+  "$TARGET/config" > "$TMP/a34-target-config.tmp"
+mkdir -p "$TMP/a34-target-config"
+mv "$TMP/a34-target-config.tmp" "$TMP/a34-target-config/config"
+if ! PATCH_FLAG_SECURE=false PATCH_SECURE_FOLDER=false PATCH_BLUETOOTH_LIBRARY=false ADD_CUSTOM_FEATURES=true \
+  bash "$SCRIPT" "$TMP/a34-target-config" "$FW" 8.5 full-installer ext4 "$TMP/out/a34-custom.md" >/dev/null; then
+  echo "ERROR: A34 custom features were rejected despite the generic target declaration." >&2; exit 1
+fi
+grep -q '| 5 | APPLY_CUSTOM_FEATURES | none | none | system |' "$TMP/out/a34-custom.md"
+
 # Disabled opt-in patches must not be reported as selected by default.
 env -u PATCH_FLAG_SECURE -u PATCH_SECURE_FOLDER -u PATCH_BLUETOOTH_LIBRARY \
   -u ADD_CUSTOM_FEATURES -u PATCH_SELINUX_COMPAT -u DISABLE_SECURITY_FEATURES \
